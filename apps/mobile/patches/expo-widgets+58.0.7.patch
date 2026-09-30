@@ -1,0 +1,15 @@
+diff --git a/node_modules/expo-widgets/bundle/react-stub.ts b/node_modules/expo-widgets/bundle/react-stub.ts
+index dc78634..e09819e 100644
+--- a/node_modules/expo-widgets/bundle/react-stub.ts
++++ b/node_modules/expo-widgets/bundle/react-stub.ts
+@@ -27,4 +27,10 @@ export const createContext = <T>(defaultValue: T): StubContext<T> => ({
+   _currentValue: defaultValue,
+ });
+ 
++// NEXIQ patch: @expo/ui 58.0.7's list recycling (`useRecycledRows`) calls
++// `memo()` at module load, which throws in the widget runtime before any layout
++// runs ("Could not create context for layout evaluation."). Widgets render
++// once per timeline entry, so memoisation has nothing to do: pass through.
++export const memo = <T>(component: T): T => component;
++
+ export const useContext = <T>(context: StubContext<T>): T => context._currentValue;

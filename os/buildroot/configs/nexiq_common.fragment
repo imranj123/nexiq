@@ -1,0 +1,202 @@
+# NEXIQ appliance — symbols applied on top of an upstream Raspberry Pi
+# defconfig by scripts/gen-defconfig.sh. This file is the single source of
+# truth for what makes an image a NEXIQ image; never hand-edit the generated
+# nexiq_*_defconfig files.
+
+# ---- Toolchain -------------------------------------------------------------
+# flutter-pi/flutter-engine hard-require glibc, C++, wchar and dynamic libs.
+#
+# The upstream Raspberry Pi defconfigs use the prebuilt EXTERNAL Bootlin
+# toolchain, not Buildroot's internal one, so BR2_TOOLCHAIN_BUILDROOT_* are
+# inert here and must not be set. What flutter-pi actually depends on is the
+# capability symbols below, which the external toolchain already provides — and
+# a prebuilt toolchain builds far faster than compiling our own.
+BR2_USE_WCHAR=y
+BR2_ENABLE_LOCALE=y
+BR2_INSTALL_LIBSTDCPP=y
+
+# ---- Init and base system --------------------------------------------------
+# systemd is mandatory: BR2_PACKAGE_FLUTTER_PI depends on BR2_PACKAGE_SYSTEMD.
+BR2_INIT_SYSTEMD=y
+BR2_SYSTEM_ENABLE_NLS=y
+BR2_TARGET_GENERIC_HOSTNAME="nexiq"
+BR2_TARGET_GENERIC_ISSUE="NEXIQ Signage"
+BR2_SYSTEM_BIN_SH_BASH=y
+BR2_PACKAGE_BASH=y
+BR2_PACKAGE_UTIL_LINUX=y
+BR2_PACKAGE_UTIL_LINUX_BINARIES=y
+# partx: prepare-data.sh grows the DATA partition on first boot and tells the
+# kernel about p4 alone (the root slot on the same disk is mounted).
+BR2_PACKAGE_UTIL_LINUX_PARTX=y
+# mkfs.ext4 and resize2fs for nexiq-data-format.service, which grows and
+# formats the DATA partition on first boot (see rootfs-overlay/etc/fstab).
+BR2_PACKAGE_E2FSPROGS=y
+BR2_PACKAGE_E2FSPROGS_RESIZE2FS=y
+# fw_printenv/fw_setenv on the raw U-Boot environment (/etc/fw_env.config),
+# which RAUC uses for BOOT_ORDER and BOOT_<slot>_LEFT (ADR 0008).
+BR2_PACKAGE_LIBUBOOTENV=y
+# A/B updates (docs/adr/0007-0009). Standalone, without D-Bus: the recovery
+# initramfs runs the same rauc with no bus. JSON for `rauc status` in tools.
+BR2_PACKAGE_RAUC=y
+BR2_PACKAGE_RAUC_JSON=y
+# rauc on the build host signs bundles (os/rauc/build-bundle.sh).
+BR2_PACKAGE_HOST_RAUC=y
+# OpenSSL's pkcs11 engine for it: release bundles are signed with a key held
+# in the KMS/HSM, reached through a PKCS#11 module (ADR 0009).
+BR2_PACKAGE_HOST_LIBP11=y
+
+# Serial console on every board. On Bluetooth-capable Pis the miniuart-bt
+# overlay in config.txt hands UART0 to the console.
+BR2_TARGET_GENERIC_GETTY=y
+BR2_TARGET_GENERIC_GETTY_PORT="ttyAMA0"
+BR2_TARGET_GENERIC_GETTY_BAUDRATE_115200=y
+
+# ---- Root filesystem: read-only squashfs -----------------------------------
+BR2_TARGET_ROOTFS_SQUASHFS=y
+BR2_TARGET_ROOTFS_SQUASHFS4_ZSTD=y
+# BR2_TARGET_ROOTFS_EXT2 is not set
+# BR2_TARGET_ROOTFS_TAR is not set
+
+# ---- Graphics: KMS/DRM for flutter-pi --------------------------------------
+BR2_PACKAGE_MESA3D=y
+BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_VC4=y
+BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_V3D=y
+BR2_PACKAGE_MESA3D_GBM=y
+BR2_PACKAGE_MESA3D_OPENGL_ES=y
+BR2_PACKAGE_MESA3D_OPENGL_EGL=y
+BR2_PACKAGE_LIBDRM=y
+
+# ---- flutter-pi ------------------------------------------------------------
+# The gstreamer video/audio plugins are deliberately NOT enabled here; the
+# player's media engine is a later spec and pulls in a large gstreamer stack.
+BR2_PACKAGE_FLUTTER_PI=y
+BR2_PACKAGE_FLUTTER_PI_TEXT_INPUT_PLUGIN=y
+BR2_PACKAGE_FLUTTER_PI_RAW_KEYBOARD_PLUGIN=y
+BR2_PACKAGE_FLUTTER_PI_GSTREAMER_VIDEO_PLAYER_PLUGIN=y
+BR2_PACKAGE_FLUTTER_PI_GSTREAMER_AUDIO_PLAYER_PLUGIN=y
+
+# ---- NEXIQ packages --------------------------------------------------------
+BR2_PACKAGE_NEXIQD=y
+# The boot screen's Linux stage (package/nexiq-splash).
+BR2_PACKAGE_NEXIQ_SPLASH=y
+BR2_PACKAGE_NEXIQ_PLAYER=y
+
+# ---- Networking: Wi-Fi client and SoftAP ----------------------------------
+# nexiqd drives Wi-Fi and SoftAP through nmcli (10 call sites in
+# daemon/internal/{wifi,ap}), so NetworkManager is a hard runtime dependency —
+# without it every provisioning call fails on the device.
+BR2_PACKAGE_NETWORK_MANAGER=y
+BR2_PACKAGE_NETWORK_MANAGER_CLI=y
+
+# NetworkManager uses wpa_supplicant as its Wi-Fi backend
+# (-Dconfig_wifi_backend_default=wpa_supplicant), including for AP mode, which
+# is why hostapd is NOT installed: nmcli "mode ap" never invokes it.
+BR2_PACKAGE_WPA_SUPPLICANT=y
+BR2_PACKAGE_WPA_SUPPLICANT_NL80211=y
+BR2_PACKAGE_WPA_SUPPLICANT_AP_SUPPORT=y
+BR2_PACKAGE_WPA_SUPPLICANT_CLI=y
+BR2_PACKAGE_WPA_SUPPLICANT_PASSPHRASE=y
+# NetworkManager drives wpa_supplicant only over D-Bus. Without this the
+# package disables that interface and ships no D-Bus activation file, so NM
+# logs "Failed to D-Bus activate wpa_supplicant service" and the screen can
+# neither join Wi-Fi nor raise its setup network.
+BR2_PACKAGE_WPA_SUPPLICANT_DBUS=y
+
+# dnsmasq is required for NetworkManager's ipv4.method=shared, used when the
+# device raises the NEXIQ-XXXX setup access point.
+BR2_PACKAGE_DNSMASQ=y
+BR2_PACKAGE_IW=y
+BR2_PACKAGE_WIRELESS_REGDB=y
+# rpi-wifi-firmware was folded into brcmfmac_sdio-firmware-rpi in newer
+# Buildroot; the old symbol is legacy and fails the build outright.
+BR2_PACKAGE_BRCMFMAC_SDIO_FIRMWARE_RPI=y
+BR2_PACKAGE_BRCMFMAC_SDIO_FIRMWARE_RPI_WIFI=y
+
+# ---- Bluetooth LE: phone setup (ADR 0018) --------------------------------
+# nexiqd publishes the setup service through BlueZ over D-Bus (hal/bluez).
+# The Pi's Broadcom chip is on a UART (dtoverlay=miniuart-bt) and needs its
+# patch RAM firmware; bluetoothctl is for the bench.
+BR2_PACKAGE_BLUEZ5_UTILS=y
+BR2_PACKAGE_BLUEZ5_UTILS_CLIENT=y
+BR2_PACKAGE_BRCMFMAC_SDIO_FIRMWARE_RPI_BT=y
+BR2_PACKAGE_CA_CERTIFICATES=y
+BR2_PACKAGE_LIBCURL=y
+
+# Time without an RTC.
+BR2_PACKAGE_TZDATA=y
+BR2_TARGET_TZ_INFO=y
+
+# ---- Firmware and bootloader ----------------------------------------------
+# BR2_PACKAGE_RPI_FIRMWARE_INSTALL_DTBS is deliberately NOT set: it depends on
+# !BR2_LINUX_KERNEL_DTS_SUPPORT and exists for kernels <= 3.18. Our kernel builds
+# its own DTBs. What matters for dtoverlay=vc4-kms-v3d is the overlays, and the
+# upstream defconfig already sets INSTALL_DTB_OVERLAYS=y.
+BR2_PACKAGE_RPI_FIRMWARE=y
+BR2_PACKAGE_RPI_FIRMWARE_INSTALL_DTB_OVERLAYS=y
+
+# One U-Boot binary covers every ARM64 Pi (CONFIG_TARGET_RPI_ARM64). The
+# fragment adds SquashFS, bootcount and splash support, which rpi_arm64
+# does not ship.
+BR2_TARGET_UBOOT=y
+BR2_TARGET_UBOOT_BUILD_SYSTEM_KCONFIG=y
+BR2_TARGET_UBOOT_USE_DEFCONFIG=y
+BR2_TARGET_UBOOT_BOARD_DEFCONFIG="rpi_arm64"
+BR2_TARGET_UBOOT_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_NEXIQ_PATH)/board/nexiq/common/uboot.fragment"
+# Fixes a NULL dereference that hangs U-Boot before its console exists when the
+# stdout-path UART fails to probe (e.g. PL011 console with GPIO14/15 unmuxed).
+BR2_TARGET_UBOOT_PATCH="$(BR2_EXTERNAL_NEXIQ_PATH)/board/nexiq/common/uboot-patches"
+BR2_TARGET_UBOOT_NEEDS_DTC=y
+BR2_TARGET_UBOOT_NEEDS_PYTHON3=y
+BR2_TARGET_UBOOT_NEEDS_PYLIBFDT=y
+BR2_TARGET_UBOOT_NEEDS_OPENSSL=y
+BR2_TARGET_UBOOT_FORMAT_BIN=y
+# U-Boot boot-script generation moved from the uboot target to uboot-tools;
+# the BR2_TARGET_UBOOT_BOOT_SCRIPT* symbols are legacy.
+BR2_PACKAGE_HOST_UBOOT_TOOLS=y
+BR2_PACKAGE_HOST_UBOOT_TOOLS_BOOT_SCRIPT=y
+BR2_PACKAGE_HOST_UBOOT_TOOLS_BOOT_SCRIPT_SOURCE="$(BR2_EXTERNAL_NEXIQ_PATH)/board/nexiq/common/boot.cmd"
+
+# ---- Image assembly --------------------------------------------------------
+BR2_PACKAGE_HOST_GENIMAGE=y
+BR2_PACKAGE_HOST_DOSFSTOOLS=y
+BR2_PACKAGE_HOST_MTOOLS=y
+BR2_ROOTFS_OVERLAY="$(BR2_EXTERNAL_NEXIQ_PATH)/board/nexiq/common/rootfs-overlay"
+BR2_ROOTFS_POST_BUILD_SCRIPT="$(BR2_EXTERNAL_NEXIQ_PATH)/board/nexiq/common/post-build.sh"
+BR2_ROOTFS_POST_IMAGE_SCRIPT="$(BR2_EXTERNAL_NEXIQ_PATH)/board/nexiq/common/post-image.sh"
+BR2_ROOTFS_POST_FAKEROOT_SCRIPT="$(BR2_EXTERNAL_NEXIQ_PATH)/board/nexiq/common/post-fakeroot.sh"
+
+# Kernel config on top of the Pi defconfig: squashfs built in, because the root
+# slot is mounted without an initramfs. Boards with their own upstream kernel
+# fragment (the Pi 5) must list this one alongside it in their board fragment.
+BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_NEXIQ_PATH)/board/nexiq/common/linux.fragment"
+
+# ---- video (P8) ---------------------------------------------------------------
+# What the player's GStreamer pipeline needs to play the cloud's renditions:
+# MP4 (isomp4), H.264 on the Pi 3, Zero 2 W and Pi 4 through the stateful V4L2
+# decoder (bcm2835-codec, gst-plugins-good v4l2), HEVC on the Pi 4 and 5
+# through the stateless one (rpi-hevc-dec, gst-plugins-bad v4l2codecs), the
+# parsers both need, and libav as the software fallback nexiqd reports
+# (playback.software_decode). ffmpeg is built for decoding only.
+BR2_PACKAGE_GSTREAMER1=y
+BR2_PACKAGE_GST1_PLUGINS_BASE=y
+BR2_PACKAGE_GST1_PLUGINS_BASE_PLUGIN_APP=y
+BR2_PACKAGE_GST1_PLUGINS_BASE_PLUGIN_PLAYBACK=y
+BR2_PACKAGE_GST1_PLUGINS_BASE_PLUGIN_TYPEFIND=y
+BR2_PACKAGE_GST1_PLUGINS_BASE_PLUGIN_VIDEOCONVERTSCALE=y
+BR2_PACKAGE_GST1_PLUGINS_BASE_PLUGIN_AUDIOCONVERT=y
+BR2_PACKAGE_GST1_PLUGINS_BASE_PLUGIN_AUDIORESAMPLE=y
+BR2_PACKAGE_GST1_PLUGINS_BASE_PLUGIN_VOLUME=y
+BR2_PACKAGE_GST1_PLUGINS_BASE_PLUGIN_ALSA=y
+BR2_PACKAGE_GST1_PLUGINS_GOOD=y
+BR2_PACKAGE_GST1_PLUGINS_GOOD_PLUGIN_ISOMP4=y
+BR2_PACKAGE_GST1_PLUGINS_GOOD_PLUGIN_V4L2=y
+# The stateful decoders (v4l2h264dec) are registered only if the plugin
+# probes its devices when it loads. Without it a Pi 3 had "No decoder
+# available for type video/x-h264" and fell back to software.
+BR2_PACKAGE_GST1_PLUGINS_GOOD_PLUGIN_V4L2_PROBE=y
+BR2_PACKAGE_GST1_PLUGINS_GOOD_PLUGIN_AUTODETECT=y
+BR2_PACKAGE_GST1_PLUGINS_BAD=y
+BR2_PACKAGE_GST1_PLUGINS_BAD_PLUGIN_VIDEOPARSERS=y
+BR2_PACKAGE_GST1_PLUGINS_BAD_PLUGIN_V4L2CODECS=y
+BR2_PACKAGE_GST1_LIBAV=y
+BR2_PACKAGE_FFMPEG_EXTRACONF="--disable-programs --disable-doc --disable-encoders --disable-muxers --disable-outdevs --disable-indevs"

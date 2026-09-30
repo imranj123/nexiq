@@ -1,0 +1,7 @@
+{
+  "name": "nexiq-ble",
+  "version": "1.0.0",
+  "description": "The radio for BLE screen setup: scanning, one GATT connection, the system accessory card, and nearby-screen notifications (CoreBluetooth and AccessorySetupKit; Android BLE and CompanionDeviceManager)",
+  "main": "index.ts",
+  "private": true
+}

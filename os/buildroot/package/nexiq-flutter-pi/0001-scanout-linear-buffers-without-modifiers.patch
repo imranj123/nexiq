@@ -1,0 +1,37 @@
+flutter-pi: scan out linear buffers when the driver rejects modifiers
+
+virtio-gpu returns EINVAL from drmModeAddFB2WithModifiers. Retry the
+plain AddFB2 ioctl, and do not require a modifier when the buffer is
+linear, which is what Mesa's software renderer produces.
+
+--- a/src/modesetting.c	2026-09-24 14:00:42
++++ b/src/modesetting.c	2026-09-24 14:00:42
+@@ -1521,8 +1521,16 @@
+             DRM_MODE_FB_MODIFIERS
+         );
+         if (ok < 0) {
++            /* virtio-gpu rejects modifier framebuffers. A linear dumb
++             * buffer still scans out through the plain AddFB2 ioctl. */
+             LOG_ERROR("Couldn't add buffer as DRM fb. drmModeAddFB2WithModifiers: %s\n", strerror(-ok));
+-            goto fail_free_fb;
++            LOG_ERROR("Will retry without modifiers\n");
++            ok = drmModeAddFB2(drmdev->fd, width, height, get_pixfmt_info(pixel_format)->drm_format, bo_handles, pitches, offsets, &fb_id, 0);
++            if (ok < 0) {
++                LOG_ERROR("Couldn't add buffer as DRM fb. drmModeAddFB2: %s\n", strerror(-ok));
++                goto fail_free_fb;
++            }
++            fb->has_modifier = false;
+         }
+     } else {
+         ok = drmModeAddFB2(drmdev->fd, width, height, get_pixfmt_info(pixel_format)->drm_format, bo_handles, pitches, offsets, &fb_id, 0);
+--- a/src/egl_gbm_render_surface.c	2026-09-24 14:00:42
++++ b/src/egl_gbm_render_surface.c	2026-09-24 14:00:42
+@@ -520,7 +520,7 @@
+         &(const struct kms_fb_layer){
+             .drm_fb_id = fb_id,
+             .format = pixel_format,
+-            .has_modifier = gbm_bo_get_modifier(bo) != DRM_FORMAT_MOD_INVALID,
++            .has_modifier = gbm_bo_get_modifier(bo) != DRM_FORMAT_MOD_INVALID && gbm_bo_get_modifier(bo) != DRM_FORMAT_MOD_LINEAR,
+             .modifier = gbm_bo_get_modifier(bo),
+ 
+             .dst_x = (int32_t) props->aa_rect.offset.x,

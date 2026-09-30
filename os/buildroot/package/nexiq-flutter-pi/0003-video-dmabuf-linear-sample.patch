@@ -1,0 +1,72 @@
+From: NEXIQ <noreply@anthropic.com>
+Subject: [PATCH] gstreamer_video_player: dmabuf frames, drop late ones, sample linear
+
+v4l2h264dec does not match the "v4l2video*dec" check, so a Pi 3's decoder
+never exported dmabufs. flutter-pi copied every frame into a new GBM
+buffer; a 1080p clip played, then froze as those allocations fell behind.
+The same switch covers v4l2convert (the ISP). A late frame is dropped
+instead of holding the last picture. The texture is sampled linearly:
+the default min filter wants mipmaps, and a clip smaller than the screen
+looked blocky beside a photo.
+
+A local file has no HTTP headers. Logging that as an error looked like
+playback had failed.
+
+---
+--- a/src/plugins/gstreamer_video_player/player.c
++++ b/src/plugins/gstreamer_video_player/player.c
+@@ -662,7 +662,12 @@
+     factory = gst_element_get_factory(element);
+     factory_name = gst_plugin_feature_get_name(factory);
+ 
+-    if (g_str_has_prefix(factory_name, "v4l2video") && g_str_has_suffix(factory_name, "dec")) {
++    /* NEXIQ: v4l2h264dec does not match "v4l2video*dec", so the Pi's decoder
++     * never exported dmabufs and every frame was copied. v4l2convert is the
++     * ISP, which turns those frames into linear RGB. */
++    if (g_str_has_prefix(factory_name, "v4l2") &&
++        (g_str_has_suffix(factory_name, "dec") || g_str_has_suffix(factory_name, "convert")) &&
++        g_object_class_find_property(G_OBJECT_GET_CLASS(element), "capture-io-mode") != NULL) {
+         gst_util_set_object_arg(G_OBJECT(element), "capture-io-mode", "dmabuf");
+         fprintf(stderr, "[gstreamer video player] found gstreamer V4L2 video decoder element with name \"%s\"\n", GST_OBJECT_NAME(element));
+     }
+@@ -837,9 +842,8 @@
+ 
+     if (g_object_class_find_property(G_OBJECT_GET_CLASS(source), "extra-headers") != NULL) {
+         g_object_set(source, "extra-headers", (GstStructure *) userdata, NULL);
+-    } else {
+-        LOG_ERROR("Failed to set custom HTTP headers because gstreamer source element has no 'extra-headers' property.\n");
+-    }
++    }
++    /* A local file has no HTTP headers. That is not a playback failure. */
+ }
+ 
+ static int init(struct gstplayer *player, bool force_sw_decoders) {
+@@ -914,7 +918,9 @@
+     gst_base_sink_set_sync(GST_BASE_SINK(sink), TRUE);
+     gst_app_sink_set_max_buffers(GST_APP_SINK(sink), 2);
+     gst_app_sink_set_emit_signals(GST_APP_SINK(sink), TRUE);
+-    gst_app_sink_set_drop(GST_APP_SINK(sink), FALSE);
++    /* NEXIQ: holding a late frame stalled the picture on a Pi 3 once the
++     * copy fell behind. Drop it and keep the clock. */
++    gst_app_sink_set_drop(GST_APP_SINK(sink), TRUE);
+ 
+     // configure our caps
+     // we only accept video formats that we can actually upload to EGL
+--- a/src/plugins/gstreamer_video_player/frame.c
++++ b/src/plugins/gstreamer_video_player/frame.c
+@@ -1079,6 +1079,15 @@
+         LOG_ERROR("Couldn't attach EGL Image to OpenGL texture. glEGLImageTargetTexture2DOES: %" PRIu32 "\n", gl_error);
+         goto fail_unbind_texture;
+     }
++    /* NEXIQ: the default min filter is NEAREST_MIPMAP_LINEAR and there are
++     * no mipmaps, so a clip smaller than the screen looked blocky next to a
++     * photo. Linear, clamped. A driver that rejects the params still shows
++     * the frame. */
++    glTexParameteri(target, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
++    glTexParameteri(target, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
++    glTexParameteri(target, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++    glTexParameteri(target, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++    (void) glGetError();
+ 
+     glBindTexture(target, 0);
+ 

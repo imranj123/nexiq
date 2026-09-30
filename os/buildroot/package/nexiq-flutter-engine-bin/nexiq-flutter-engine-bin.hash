@@ -1,0 +1,20 @@
+# Locally computed from the pinned release: ardera/flutter-ci
+# engine/18b71d647a292a980abb405ac7d16fe1f0b20434, which is the engine revision
+# named by flutter/flutter@3.29.2:bin/internal/engine.version — the SDK version
+# Buildroot's host-flutter-sdk-bin installs.
+#
+# Every selectable CPU and host combination is listed: Buildroot fails hard on a
+# missing hash, so an unlisted variant would be a build error rather than a
+# fallback.
+
+# target engine, by CPU variant
+sha256  9a4dd3414a5ee454bd9169a515cb503d17cd10a45414032c674b3a32ecb97759  engine-aarch64-generic-release.tar.xz
+sha256  2304c499903c970c0cef8a652d34e1b3bf65fbb9bfde461c517449293cd5ab84  engine-pi3-64-release.tar.xz
+sha256  3e1c0c46204037b5bd6a722a2dbcc892065b35a481b9efaa8cdf5c3b276793dc  engine-pi4-64-release.tar.xz
+
+# icudtl.dat + flutter_embedder.h, shared by all variants
+sha256  6b2ef7951c5b1cb41f223352bdd89378f24760f242ba19588d87c8d9375600ab  universal.tar.xz
+
+# host AOT compiler, by BUILD host architecture
+sha256  3822a5332ed61ee11eee48785a592907fd6dcb48a29ff38e849df090c9e76c2d  gen-snapshot-Linux-X64-aarch64-generic-release.tar.xz
+sha256  f98a951de87f15cf09642a7f868b7a88ed04d1442261f511e1cff66d84ad108e  gen-snapshot-Linux-ARM64-aarch64-generic-release.tar.xz

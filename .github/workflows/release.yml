@@ -1,0 +1,119 @@
+# Cut a release of one train from main. git-cliff computes the next version
+# and the notes from Conventional Commits touching that train's paths. A
+# platform release retags the image main already built and signed (no
+# rebuild), then tags the commit; the tag starts the next workflow:
+#   platform-v*  deploy.yml → staging     device-v*  os-image.yml
+#   mobile-v*    mobile.yml → EAS builds, TestFlight and Play internal
+# Tags are pushed with a GitHub App token, because tags pushed with the
+# workflow's own token do not start workflows.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      train:
+        description: What to release
+        type: choice
+        options: [platform, device, mobile]
+        required: true
+      dry_run:
+        description: Only show the version and notes
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: release-${{ inputs.train }}
+  cancel-in-progress: false
+
+env:
+  # renovate: datasource=pypi depName=git-cliff
+  GIT_CLIFF_VERSION: 2.14.2
+
+jobs:
+  release:
+    name: Release ${{ inputs.train }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # retag the platform image
+    steps:
+      - name: Only from main
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::releases are cut from main, not ${GITHUB_REF}"
+            exit 1
+          fi
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install git-cliff
+        run: |
+          python3 -m venv "$RUNNER_TEMP/cliff"
+          "$RUNNER_TEMP/cliff/bin/pip" install --quiet "git-cliff==${GIT_CLIFF_VERSION}"
+          echo "$RUNNER_TEMP/cliff/bin" >>"$GITHUB_PATH"
+      - name: Next version and notes
+        id: version
+        env:
+          TRAIN: ${{ inputs.train }}
+        run: |
+          case "$TRAIN" in
+            platform) paths=('cloud/**' 'apps/admin/**' 'deploy/**' 'protocol/cloud-openapi.yaml') ;;
+            device) paths=('daemon/**' 'player/**' 'os/**' 'protocol/device/**') ;;
+            mobile) paths=('apps/mobile/**') ;;
+          esac
+          args=(--tag-pattern "^${TRAIN}-v")
+          for p in "${paths[@]}"; do args+=(--include-path "$p"); done
+          export GIT_CLIFF__BUMP__INITIAL_TAG="${TRAIN}-v0.1.0"
+          tag="$(git-cliff "${args[@]}" --bumped-version 2>/dev/null)"
+          if [[ ! "$tag" =~ ^${TRAIN}-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::git-cliff proposed '$tag'"
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "::error::$tag exists: nothing to release since it"
+            exit 1
+          fi
+          git-cliff "${args[@]}" --unreleased --tag "$tag" --strip all >"$RUNNER_TEMP/notes.md"
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
+          echo "version=${tag#"${TRAIN}"-}" >>"$GITHUB_OUTPUT"
+          { echo "## $tag"; echo; cat "$RUNNER_TEMP/notes.md"; } >>"$GITHUB_STEP_SUMMARY"
+      - name: Retag the tested image (platform)
+        if: inputs.train == 'platform' && !inputs.dry_run
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # The images of this exact commit, built and signed by images.yml.
+          for name in nexiq-cloud nexiq-media-worker; do
+            image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${name}"
+            if ! docker buildx imagetools inspect "${image}:sha-${GITHUB_SHA}" >/dev/null; then
+              echo "::error::no ${name} image for ${GITHUB_SHA}: wait for the Images run on main to finish"
+              exit 1
+            fi
+          done
+          for name in nexiq-cloud nexiq-media-worker; do
+            image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${name}"
+            docker buildx imagetools create --tag "${image}:${VERSION}" "${image}:sha-${GITHUB_SHA}"
+          done
+      - name: Token that can start workflows
+        if: ${{ !inputs.dry_run }}
+        id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          # Tags and releases only.
+          permission-contents: write
+      - name: Tag and publish the release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" \
+            --notes-file "$RUNNER_TEMP/notes.md"

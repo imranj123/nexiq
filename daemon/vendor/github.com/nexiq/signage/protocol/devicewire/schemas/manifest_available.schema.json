@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexiq.app/schemas/device/v1/manifest_available.schema.json",
+  "title": "manifest_available",
+  "description": "C→D: a new manifest is ready at GET /v1/device/manifest.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "etag": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    }
+  },
+  "required": [
+    "version",
+    "etag"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "id": "01J8ZQ4X3N5VX2E7M9K0AB000N",
+  "type": "claim_rejected",
+  "ts": "2026-09-26T10:00:00.000Z",
+  "payload": {
+    "reason": "expired"
+  }
+}

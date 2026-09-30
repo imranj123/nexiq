@@ -1,0 +1,22 @@
+[Unit]
+Description=Point the journal at the persistent data partition
+# /var is a tmpfs, so /var/log/journal is a symlink to /data/nexiq/journal,
+# created from usr/lib/tmpfiles.d/nexiq-journal.conf. It must exist BEFORE
+# systemd-journal-flush runs. The stock systemd-tmpfiles-setup.service is too
+# late: journal-flush is ordered Before= it, so journald would create a plain
+# /var/log/journal on the tmpfs, the symlink could no longer replace it, and
+# every log line would be lost on reboot. This runs just that one file, early.
+DefaultDependencies=no
+RequiresMountsFor=/data /var
+After=systemd-remount-fs.service
+Before=systemd-journal-flush.service
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/systemd-tmpfiles --create /usr/lib/tmpfiles.d/nexiq-journal.conf
+
+[Install]
+WantedBy=systemd-journal-flush.service

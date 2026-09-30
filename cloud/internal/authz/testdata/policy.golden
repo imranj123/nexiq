@@ -1,0 +1,192 @@
+abort-media-upload           org editor+
+accept-invite                public
+approve-approval             org publisher+ unpaid:locked
+assign-inventory-device      platform platform_admin
+cancel-rollout               platform platform_admin
+change-org-slug              platform platform_admin
+change-password              session
+check-signup-slug            public
+check-slug                   platform platform_admin
+claim-device                 org admin+ unpaid:locked
+clear-device-clone-suspicion org admin+
+clear-product-offer          org editor+ unpaid:locked
+command-device               org publisher+
+complete-media-upload        org editor+ unpaid:locked
+complete-os-release-upload   platform platform_admin
+confirm-mfa-setup            session
+create-approval              org editor+ unpaid:locked
+create-ble-owner-grant       org publisher+
+create-ble-setup-grant       org admin+
+create-checkout-session      org owner+
+create-claim-intent          org admin+ unpaid:locked
+create-folder                org editor+ unpaid:locked
+create-group                 org editor+ unpaid:locked
+create-handoff               account
+create-invite                org admin+ unpaid:frozen
+create-layout                org editor+ unpaid:locked
+create-media-asset           org editor+ unpaid:locked
+create-media-upload          org editor+ unpaid:locked
+create-menu                  org editor+ unpaid:locked
+create-mesh-server           org admin+ feature:mesh unpaid:locked
+create-org-session           account
+create-os-release            platform platform_admin
+create-plan                  platform platform_admin
+create-platform-org          platform platform_admin
+create-playlist              org editor+ unpaid:locked
+create-portal-session        org owner+
+create-product               org editor+ unpaid:locked
+create-rollout               platform platform_admin
+create-schedule              org editor+ unpaid:locked
+create-wall                  org editor+ feature:walls unpaid:locked
+create-widget                org editor+ unpaid:locked
+create-workspace             org admin+ unpaid:frozen
+delete-account               account
+delete-device                org admin+
+delete-folder                org editor+ unpaid:locked
+delete-group                 org editor+ unpaid:locked
+delete-layout                org editor+ unpaid:locked
+delete-media-asset           org editor+ unpaid:locked
+delete-menu                  org editor+ unpaid:locked
+delete-mesh-server           org admin+ feature:mesh
+delete-org                   platform platform_admin
+delete-playlist              org editor+ unpaid:locked
+delete-product               org editor+ unpaid:locked
+delete-schedule              org editor+ unpaid:locked
+delete-wall                  org editor+ feature:walls unpaid:locked
+delete-widget                org editor+ unpaid:locked
+delete-workspace             org admin+ unpaid:frozen
+disable-mfa                  session
+duplicate-layout             org editor+ unpaid:locked
+end-support-session          platform platform_admin,platform_support
+enroll-mfa-confirm           public
+enroll-mfa-start             public
+export-account               account
+find-workspaces              public
+forgot-password              public
+get-billing                  org admin+
+get-claim-intent             org admin+
+get-device                   org viewer+
+get-device-update            org viewer+
+get-fleet-report             org viewer+
+get-folder                   org viewer+
+get-inventory-device         platform platform_admin,platform_support
+get-invite                   public
+get-layout                   org viewer+
+get-me                       signed
+get-media-asset              org viewer+
+get-menu                     org viewer+
+get-meta                     public
+get-org                      org viewer+
+get-org-ble                  org publisher+
+get-platform-org             platform platform_admin,platform_support
+get-platform-org-billing     platform platform_admin,platform_support
+get-platform-series          platform platform_admin,platform_support
+get-platform-stats           platform platform_admin,platform_support
+get-playlist                 org viewer+
+get-plays-report             org viewer+
+get-product                  org viewer+
+get-rollout                  platform platform_admin,platform_support
+get-shopify                  org viewer+
+get-update-policy            org viewer+
+get-uptime-report            org viewer+
+get-wall                     org viewer+ feature:walls
+get-widget                   org viewer+
+import-inventory             platform platform_admin
+import-menu-csv              org editor+ unpaid:locked
+invite-staff                 platform platform_admin
+list-activity                org viewer+
+list-approvals               org viewer+
+list-device-commands         org viewer+
+list-device-updates          org viewer+
+list-devices                 org viewer+
+list-folders                 org viewer+
+list-groups                  org viewer+
+list-inventory               platform platform_admin,platform_support
+list-invites                 org admin+
+list-layouts                 org viewer+
+list-media-assets            org viewer+
+list-members                 org admin+
+list-menus                   org viewer+
+list-mesh-servers            org viewer+ feature:mesh
+list-my-orgs                 account
+list-org-audit               org admin+
+list-orgs                    platform platform_admin,platform_support
+list-os-releases             platform platform_admin,platform_support
+list-plans                   platform platform_admin,platform_support
+list-platform-device-updates platform platform_admin,platform_support
+list-platform-org-members    platform platform_admin,platform_support
+list-platform-org-workspaces platform platform_admin,platform_support
+list-playlists               org viewer+
+list-products                org viewer+
+list-rollouts                platform platform_admin,platform_support
+list-schedules               org viewer+
+list-sessions                session
+list-signup-plans            public
+list-staff                   platform platform_admin,platform_support
+list-staff-invites           platform platform_admin,platform_support
+list-support-sessions        platform platform_admin,platform_support
+list-walls                   org viewer+ feature:walls
+list-widgets                 org viewer+
+list-workspaces              org viewer+
+login                        public
+logout                       public
+pause-rollout                platform platform_admin
+publish-layout               org publisher+ unpaid:locked
+publish-menu                 org publisher+ unpaid:locked
+publish-playlist             org publisher+ unpaid:locked
+put-shopify                  org editor+ unpaid:locked
+reactivate-org               platform platform_admin
+reboot-device                org publisher+
+redeem-handoff               public
+regenerate-recovery-codes    session
+register-inventory-device    platform platform_admin
+reject-approval              org editor+
+remove-member                org admin+
+resend-invite                org admin+ unpaid:frozen
+resend-verification          session
+reset-password               public
+restore-org                  platform platform_admin
+resume-rollout               platform platform_admin
+retire-inventory-device      platform platform_admin
+revoke-invite                org admin+
+revoke-other-sessions        session
+revoke-session               session
+revoke-staff-invite          platform platform_admin
+search-audit                 platform platform_admin,platform_support
+set-mesh-consent             org admin+ feature:mesh unpaid:locked
+set-product-offer            org editor+ unpaid:locked
+set-product-upsell           org editor+ unpaid:locked
+sign-media-upload-parts      org editor+ unpaid:locked
+sign-os-release-parts        platform platform_admin
+signup                       public
+start-mfa-setup              session
+start-support-session        platform platform_admin,platform_support
+stripe-webhook               public
+suspend-org                  platform platform_admin
+sync-shopify                 org editor+ unpaid:locked
+unassign-inventory-device    platform platform_admin
+update-device                org publisher+ unpaid:frozen
+update-device-os             org publisher+
+update-folder                org editor+ unpaid:locked
+update-group                 org editor+ unpaid:locked
+update-layout                org editor+ unpaid:locked
+update-media-asset           org editor+ unpaid:locked
+update-member                org admin+ unpaid:frozen
+update-menu                  org editor+ unpaid:locked
+update-org                   org owner+ unpaid:frozen
+update-plan                  platform platform_admin
+update-platform-org          platform platform_admin
+update-platform-org-billing  platform platform_admin
+update-playlist              org editor+ unpaid:locked
+update-product               org editor+ unpaid:locked
+update-profile               session
+update-schedule              org editor+ unpaid:locked
+update-staff                 platform platform_admin
+update-update-policy         org admin+
+update-wall                  org editor+ feature:walls unpaid:locked
+update-widget                org editor+ unpaid:locked
+update-workspace             org admin+ unpaid:frozen
+verify-email                 public
+verify-mfa                   public
+verify-signup                public
+yank-os-release              platform platform_admin

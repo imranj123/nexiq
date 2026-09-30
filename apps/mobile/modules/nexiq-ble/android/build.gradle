@@ -1,0 +1,21 @@
+apply plugin: 'com.android.library'
+apply plugin: 'expo-module-gradle-plugin'
+
+group = 'app.nexiq.ble'
+version = '1.0.0'
+
+// Nothing here is published; it only ever builds from source.
+expoModule {
+  canBePublished false
+}
+
+android {
+  namespace "app.nexiq.ble"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}

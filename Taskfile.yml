@@ -1,0 +1,150 @@
+# Cross-platform task runner (https://taskfile.dev). `task --list` shows all.
+version: "3"
+
+vars:
+  TEST_DB: postgres://nexiq:nexiq@localhost:5433/nexiq?sslmode=disable
+  # Browsers resolve *.localhost to this machine: app.nexiq.localhost,
+  # admin.nexiq.localhost and <slug>.nexiq.localhost all reach the dev server.
+  BASE_DOMAIN: nexiq.localhost
+  # renovate: datasource=docker depName=grafana/k6
+  K6_VERSION: 2.3.0
+
+tasks:
+  default:
+    cmds: [task --list]
+    silent: true
+
+  gen:sqlc:
+    desc: Regenerate the typed content queries (cloud/internal/store/contentdb) from cloud/sql/queries
+    dir: cloud
+    cmds: [sqlc generate]
+
+  # ── Local development ─────────────────────────────────────────────
+  dev:deps:
+    desc: Start Postgres, S3, Mailpit and stripe-mock
+    cmds: [docker compose up -d --wait postgres s3 mailpit stripe-mock]
+  dev:down:
+    desc: Stop the local stack (data volumes are kept)
+    cmds: [docker compose down]
+  dev:reset:
+    desc: Stop the local stack and delete its data (database, S3, mail), then start it again
+    prompt: This deletes the local database, S3 bucket and caught emails. Continue?
+    cmds:
+      - docker compose down --volumes
+      - task: dev:deps
+  dev:cloud:
+    desc: Run the whole cloud (API, device gateway, worker) on :8787; metrics on :9090
+    dir: cloud
+    env:
+      NEXIQ_DATABASE_URL: "{{.TEST_DB}}"
+      NEXIQ_AUTO_MIGRATE: "true"
+      NEXIQ_BASE_DOMAIN: "{{.BASE_DOMAIN}}"
+      # Links in emails open the Vite dev server (task dev:admin).
+      NEXIQ_PUBLIC_PORT: "5173"
+    cmds: [go run ./cmd/nexiq-cloud all]
+  dev:migrate:
+    desc: Apply database migrations to the compose database
+    dir: cloud
+    env:
+      NEXIQ_DATABASE_URL: "{{.TEST_DB}}"
+    cmds: [go run ./cmd/nexiq-cloud migrate]
+  dev:seed:
+    desc: Create a platform admin (boss@nexiq.test / nexiq-dev-password) and the demo org
+    dir: cloud
+    env:
+      NEXIQ_DATABASE_URL: "{{.TEST_DB}}"
+    cmds:
+      - printf 'nexiq-dev-password\n' | go run ./cmd/nexiqctl create-platform-admin -email boss@nexiq.test -name Boss
+      - go run ./cmd/nexiqctl seed-demo
+  dev:sim:
+    desc: Run simulated screens (nexiq-sim) against the local cloud; codes at http://127.0.0.1:7070/devices
+    dir: daemon
+    cmds:
+      - go run ./cmd/nexiq-sim -insecure -cloud ws://localhost:8787/v1/connect -n {{.SCREENS | default 3}}
+  dev:admin:
+    desc: Run the web consoles (Vite) on http://app.nexiq.localhost:5173 (and admin., acme.)
+    dir: apps/admin
+    cmds: [npm run dev]
+  dev:mobile:
+    desc: Start the Expo dev server for the mobile app
+    dir: apps/mobile
+    cmds: [npx expo start]
+
+  # ── Tests ─────────────────────────────────────────────────────────
+  test:
+    desc: Run every test suite that runs without special hardware
+    cmds:
+      - task: test:cloud
+      - task: test:daemon
+      - task: test:admin
+      - task: test:mobile
+      - task: test:os
+  test:cloud:
+    desc: Cloud Go tests (needs `task dev:deps` for Postgres)
+    dir: cloud
+    env:
+      NEXIQ_TEST_DATABASE_URL: "{{.TEST_DB}}"
+      # The Stripe client's contract test (compose's stripe-mock).
+      NEXIQ_TEST_STRIPE_URL: http://localhost:12111
+    cmds: [go test -race -count=1 ./...]
+  test:daemon:
+    desc: Device daemon Go tests
+    dir: daemon
+    cmds: [go test -race -count=1 ./...]
+  test:admin:
+    desc: Admin web unit tests
+    dir: apps/admin
+    cmds: [npm test]
+  test:e2e:
+    desc: Browser tests against the cloud with the consoles embedded (needs `task dev:deps`; wipes the nexiq_e2e database)
+    dir: apps/admin
+    env:
+      E2E_DATABASE_URL: postgres://nexiq:nexiq@localhost:5433/nexiq_e2e?sslmode=disable
+      # Beside a running `task dev:cloud` (:8787).
+      E2E_PORT: "8788"
+    cmds:
+      - psql -q postgres://nexiq:nexiq@localhost:5433/nexiq -c 'CREATE DATABASE nexiq_e2e' 2>/dev/null || true
+      - npm run e2e
+  test:mobile:
+    desc: Mobile app unit tests
+    dir: apps/mobile
+    cmds: [npm test]
+  test:player:
+    desc: Flutter player tests (Flutter 3.29.2)
+    dir: player
+    cmds: [flutter test]
+  test:os:
+    desc: Appliance OS static assertions
+    cmds: [bash os/tests/run-all.sh]
+  test:load:
+    desc: "Device gateway load test (k6) against the local cloud: DEVICES=100 RAMP=30s HOLD=2m URLS=ws://… (deploy/load/README.md)"
+    cmds:
+      - >-
+        docker run --rm -i --network host
+        -e NEXIQ_URLS={{.URLS | default "ws://127.0.0.1:8787/v1/connect"}}
+        -e DEVICES={{.DEVICES | default "100"}} -e RAMP={{.RAMP | default "30s"}} -e HOLD={{.HOLD | default "2m"}}
+        grafana/k6:{{.K6_VERSION}} run - < deploy/load/k6-devices.js
+
+  # ── Lint and format ───────────────────────────────────────────────
+  lint:
+    desc: Lint everything
+    cmds:
+      - task: lint:go
+      - task: lint:admin
+      - task: lint:mobile
+  lint:go:
+    cmds:
+      - cd cloud && golangci-lint run ./...
+      - cd daemon && golangci-lint run ./...
+  lint:admin:
+    dir: apps/admin
+    cmds: [npm run lint, npm run typecheck]
+  lint:mobile:
+    dir: apps/mobile
+    cmds: [npm run lint, npm run typecheck]
+  fmt:
+    desc: Format Go, TypeScript and Dart sources
+    cmds:
+      - cd cloud && golangci-lint fmt ./...
+      - cd daemon && golangci-lint fmt ./...
+      - cd apps/admin && npm run format

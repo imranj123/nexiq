@@ -1,0 +1,6 @@
+# Cloud keys a development image trusts for Bluetooth grants
+# (protocol/ble-setup.md, "Grants"): "<kid> <base64 Ed25519 public key>".
+# "dev" is the fixed key a development cloud signs with
+# (cloud/internal/config, NEXIQ_BLE_GRANT_KEY unset); a test in
+# cloud/internal/blegrant checks this line matches it.
+dev qdHqY0/FG3HAFuLOBpXkOeg/sK6CICT0jQ9WD5OgrcY=

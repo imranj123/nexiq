@@ -1,0 +1,6 @@
+[Unit]
+Description=Reboot the Nexiq Box
+
+[Service]
+Type=oneshot
+ExecStart=/sbin/reboot

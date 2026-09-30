@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexiq.app/schemas/device/v1/event.schema.json",
+  "title": "event",
+  "description": "D→C: something an operator should know.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "level": {
+      "enum": [
+        "info",
+        "warn",
+        "error"
+      ]
+    },
+    "code": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.]{0,63}$"
+    },
+    "ctx": {
+      "type": "object",
+      "maxProperties": 32
+    }
+  },
+  "required": [
+    "level",
+    "code"
+  ]
+}

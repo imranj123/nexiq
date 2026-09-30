@@ -1,0 +1,31 @@
+# Area labels for pull requests (actions/labeler v5), applied by pr-hygiene.yml.
+"area: cloud":
+  - changed-files:
+      - any-glob-to-any-file: ["cloud/**"]
+"area: daemon":
+  - changed-files:
+      - any-glob-to-any-file: ["daemon/**"]
+"area: admin":
+  - changed-files:
+      - any-glob-to-any-file: ["apps/admin/**"]
+"area: mobile":
+  - changed-files:
+      - any-glob-to-any-file: ["apps/mobile/**"]
+"area: player":
+  - changed-files:
+      - any-glob-to-any-file: ["player/**"]
+"area: os":
+  - changed-files:
+      - any-glob-to-any-file: ["os/**", "assets/brand/boot-splash/**"]
+"area: protocol":
+  - changed-files:
+      - any-glob-to-any-file: ["protocol/**"]
+"area: deploy":
+  - changed-files:
+      - any-glob-to-any-file: ["deploy/**", "compose.yaml", "**/Dockerfile"]
+"area: ci":
+  - changed-files:
+      - any-glob-to-any-file: [".github/**", "Taskfile.yml", ".mise.toml", "renovate.json"]
+"area: docs":
+  - changed-files:
+      - any-glob-to-any-file: ["docs/**", "**/*.md"]

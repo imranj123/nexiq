@@ -1,0 +1,53 @@
+[Unit]
+Description=NEXIQ device daemon (cloud link, content, setup network)
+# nexiqd drives Wi-Fi and the setup network through nmcli, as the
+# unprivileged nexiq user, so NetworkManager and polkit (which lets that user
+# use it: usr/share/polkit-1/rules.d/50-nexiq-networkmanager.rules) must be up.
+After=NetworkManager.service polkit.service systemd-timesyncd.service systemd-tmpfiles-setup.service bluetooth.service
+Wants=NetworkManager.service polkit.service bluetooth.service
+# The player refuses to start without the daemon's player API.
+Before=nexiq-player.service
+
+[Service]
+# nexiqd says READY once its APIs are up, and pets the watchdog while its
+# loop is healthy; a wedged daemon is restarted.
+Type=notify
+NotifyAccess=main
+WatchdogSec=30s
+ExecStart=/usr/bin/nexiqd
+User=nexiq
+Group=nexiq
+# The device key, state, manifest, media cache and play journal. /var is a
+# tmpfs on this image, so they live on the persistent data partition, in a
+# directory of nexiqd's own (usr/lib/tmpfiles.d/nexiq-data.conf).
+Environment=NEXIQ_DATA=/data/nexiq/daemon
+# The cloud this image belongs to (NEXIQ_CLOUD_URL), fixed per release channel
+# at build time; see board/nexiq/common/channels/.
+EnvironmentFile=/usr/lib/nexiq/channel.env
+Environment=NEXIQ_PLAYER_API=127.0.0.1:8090
+# The phone's setup API: only while the setup network is up, and only on it.
+Environment=NEXIQ_SETUP_API=192.168.4.1:8080
+# Reboot/poweroff flags go in a runtime directory only nexiqd (and root) can
+# write, which the nexiq-{reboot,poweroff}.path units watch.
+Environment=NEXIQ_RUN_DIR=/run/nexiq
+RuntimeDirectory=nexiq
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+Restart=always
+RestartSec=3
+# No privileges to gain and nothing to write outside its own directories.
+# ProtectSystem=strict makes the whole hierarchy read-only except /dev, /proc
+# and /sys; RuntimeDirectory above makes /run/nexiq writable.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ReadWritePaths=/data/nexiq/daemon
+
+[Install]
+WantedBy=multi-user.target

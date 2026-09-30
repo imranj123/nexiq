@@ -1,0 +1,361 @@
+openapi: 3.1.0
+info:
+  title: NEXIQ screen setup API
+  version: 1.0.0
+  license:
+    name: Proprietary
+    identifier: LicenseRef-NEXIQ-Proprietary
+  description: |
+    The API a phone uses to set a screen up (served by nexiqd's internal/setup).
+
+    It exists only while the screen's setup network is up, and only on it: the
+    phone joins the WPA2 network `NEXIQ-XXXX` with the passphrase shown on the TV
+    (or read from the TV's `nexiq://setup?...` QR code), then calls
+    `http://192.168.4.1:8080`. The API is off once the screen has reached the
+    cloud; someone at the screen can raise it again from its settings.
+
+    Every route but `GET /v1/info` and `POST /v1/session` needs a session, opened
+    with the 6-digit PIN shown on the TV (new each time the setup network comes
+    up). After 5 wrong PINs, sessions are refused for 30 seconds, doubling with
+    each further miss up to an hour.
+
+    The phone mints a claim intent (`POST /v1/claim-intents` on the cloud API)
+    while it still has internet, before joining the setup network, and hands it
+    over here; the screen presents it to the cloud, which claims it for the
+    phone's organization. Errors are `application/problem+json` with a `code`.
+servers:
+  - url: http://192.168.4.1:8080
+security: []
+paths:
+  /v1/info:
+    get:
+      summary: What this screen is, and how provisioning is going
+      operationId: getInfo
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Info" }
+  /v1/session:
+    post:
+      summary: Open a session with the PIN on the TV
+      operationId: openSession
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pin]
+              properties:
+                pin: { type: string, pattern: "^[0-9]{6}$" }
+      responses:
+        "200":
+          description: A session, for the Authorization header (15 minutes)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, expires_at]
+                properties:
+                  token: { type: string }
+                  expires_at: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Problem" }
+        "429":
+          description: Too many wrong PINs; retry after the Retry-After header's seconds
+          headers:
+            Retry-After: { schema: { type: integer } }
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/wifi/networks:
+    get:
+      summary: Wi-Fi networks in range, strongest first
+      operationId: listNetworks
+      security: [{ session: [] }]
+      responses:
+        "200":
+          description: OK (the list may be from just before the setup network came up)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [networks]
+                properties:
+                  networks:
+                    type: array
+                    items: { $ref: "#/components/schemas/Network" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /v1/provision:
+    post:
+      summary: Join the venue's network and reach the cloud with a claim intent
+      description: |
+        Answers at once (202); about a second later the screen takes the setup
+        network down to join the venue's Wi-Fi, so the phone loses its
+        connection here. If joining fails, or the cloud can't be reached within
+        two minutes, the setup network comes back (same PIN, same sessions) and
+        `GET /v1/provision` says why. Otherwise the phone follows the claim
+        intent on the cloud API. Leave `wifi` out for a screen that is already
+        online (Ethernet). Unknown fields are refused: nothing here can change
+        which cloud the screen talks to.
+      operationId: provision
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProvisionRequest" }
+      responses:
+        "202":
+          description: Under way
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProvisionStatus" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+    get:
+      summary: How provisioning is going
+      operationId: getProvision
+      security: [{ session: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProvisionStatus" }
+        "401": { $ref: "#/components/responses/Problem" }
+  /v1/ota/uploads:
+    post:
+      summary: Start (or resume) carrying an update bundle to the screen
+      description: |
+        For a screen that can't reach the cloud: the phone downloaded the bundle
+        while online (`GET /v1/devices/{id}/update` on the cloud gives the link,
+        checksum and size), and sends it here in chunks. Starting again with the
+        same checksum carries on where the last attempt stopped.
+      operationId: startSideload
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [sha256, size, version]
+              properties:
+                sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+                size: { type: integer, minimum: 1, maximum: 4294967296 }
+                version: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        "201":
+          description: A new upload
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Upload" }
+        "200":
+          description: The same bundle's upload, to carry on
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Upload" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "507": { $ref: "#/components/responses/Problem" }
+  /v1/ota/uploads/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, pattern: "^[0-9a-f]{16}$" } }
+    get:
+      summary: What has arrived
+      operationId: getSideload
+      security: [{ session: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Upload" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+    delete:
+      summary: Give up on an upload
+      operationId: deleteSideload
+      security: [{ session: [] }]
+      responses:
+        "204": { description: Gone }
+        "401": { $ref: "#/components/responses/Problem" }
+  /v1/ota/uploads/{id}/chunks/{n}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, pattern: "^[0-9a-f]{16}$" } }
+      - { name: n, in: path, required: true, schema: { type: integer, minimum: 0 } }
+    put:
+      summary: Send chunk n (0-based) of the bundle
+      description: |
+        Chunks are `chunk_size` bytes (the last may be shorter) and come in
+        order: `next_chunk` says which. A chunk already received is accepted
+        again (its answer may have been lost). One that did not arrive whole is
+        dropped, so send it again.
+      operationId: putSideloadChunk
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "200":
+          description: Stored
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Upload" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409":
+          description: Out of order; `next_chunk` is the one to send
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - type: object
+                    properties:
+                      next_chunk: { type: integer }
+  /v1/ota/uploads/{id}/install:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, pattern: "^[0-9a-f]{16}$" } }
+    post:
+      summary: Check the whole bundle and install it
+      description: |
+        The screen installs it, reboots into it and confirms it once healthy
+        (or goes back to the old version). Follow `GET /v1/ota/status` until
+        the setup network goes away for the reboot.
+      operationId: installSideload
+      security: [{ session: [] }]
+      responses:
+        "202":
+          description: Installing
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OtaStatus" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/ota/status:
+    get:
+      summary: The update in progress
+      operationId: getOtaStatus
+      security: [{ session: [] }]
+      responses:
+        "200":
+          description: OK (`phase` idle when there is none)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OtaStatus" }
+        "401": { $ref: "#/components/responses/Problem" }
+components:
+  securitySchemes:
+    session:
+      type: http
+      scheme: bearer
+      description: The token from POST /v1/session
+  responses:
+    Problem:
+      description: An error
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+  schemas:
+    Info:
+      type: object
+      required: [device_id, name, version, claimed, online, provision]
+      properties:
+        device_id: { type: string, pattern: "^[a-z2-7]{20}$" }
+        name: { type: string }
+        board: { type: string }
+        version: { type: string, description: nexiqd's version }
+        claimed: { type: boolean }
+        online: { type: boolean, description: The screen's link to the cloud is up }
+        provision: { $ref: "#/components/schemas/ProvisionStatus" }
+    Network:
+      type: object
+      required: [ssid, signal, security]
+      properties:
+        ssid: { type: string }
+        signal: { type: integer, minimum: 0, maximum: 100 }
+        security: { type: string, description: 'e.g. "WPA2", "" for open' }
+    ProvisionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        wifi:
+          type: object
+          additionalProperties: false
+          required: [ssid]
+          properties:
+            ssid: { type: string, minLength: 1, maxLength: 32 }
+            psk:
+              type: string
+              description: 8 to 63 printable ASCII characters (or 64 hex digits); empty for an open network
+            hidden: { type: boolean }
+        claim_intent: { type: string, pattern: "^[A-Za-z0-9_-]{16,128}$" }
+        timezone: { type: string, description: 'IANA zone, e.g. "Europe/London"' }
+        name: { type: string, maxLength: 120, description: Used until the cloud names the screen }
+    ProvisionStatus:
+      type: object
+      required: [state]
+      properties:
+        state: { enum: [idle, connecting, online, claimed, failed] }
+        error:
+          type: string
+          description: When failed
+          enum: [wifi_join_failed, cloud_unreachable, storage]
+        claim_rejected:
+          type: string
+          description: The cloud did not accept the claim intent
+          enum: [expired, used, wrong_org, invalid, plan_limit]
+    Upload:
+      type: object
+      required: [id, sha256, size, version, chunk_size, received_bytes, next_chunk]
+      properties:
+        id: { type: string }
+        sha256: { type: string }
+        size: { type: integer }
+        version: { type: string }
+        chunk_size: { type: integer, description: 4 MiB }
+        received_bytes: { type: integer }
+        next_chunk: { type: integer }
+    OtaStatus:
+      type: object
+      required: [phase]
+      properties:
+        phase:
+          enum: [idle, offered, downloading, verifying, installing, reboot_pending, confirming,
+                 succeeded, failed, rolled_back, deferred, cancelled]
+        offer_id: { type: string }
+        version: { type: string }
+        progress: { type: number, minimum: 0, maximum: 1 }
+        mandatory: { type: boolean }
+        error: { type: string, description: For people }
+        error_code: { type: string }
+        slot: { type: string }
+        sideload: { type: boolean }
+        deferred_until: { type: string, format: date-time }
+    Problem:
+      type: object
+      required: [status, code, detail]
+      properties:
+        status: { type: integer }
+        code:
+          type: string
+          description: |
+            wrong_pin, locked, no_session, bad_request, scan_failed, busy,
+            invalid_ssid, invalid_psk, invalid_claim_intent, invalid_timezone,
+            invalid_name, failed; for updates also unsupported, no_space,
+            out_of_order, bad_chunk, interrupted, incomplete, checksum_mismatch,
+            storage
+        detail: { type: string }

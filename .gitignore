@@ -1,0 +1,42 @@
+node_modules/
+**/node_modules/
+build/
+.dart_tool/
+dist/
+**/.expo/
+**/dist/
+data/uploads/
+data/hq.json
+data/device.json
+*.img
+*.img.xz
+*.log
+.DS_Store
+.env
+apps/admin/.env
+cloud/data/
+apps/mobile/app.json.*
+assets/brand/c__Users_*
+daemon/nexiqd
+cloud/nexiq-cloud
+# The admin build the cloud embeds: only the placeholder is committed, so
+# `go build` works without it (the container build fills it in).
+!cloud/internal/web/dist/
+cloud/internal/web/dist/*
+!cloud/internal/web/dist/.gitkeep
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# nexiqd run locally keeps its state here.
+daemon/.data/
+
+# A machine's own compose overrides (e.g. publishing S3 on the LAN for a Pi)
+compose.override.yaml
+
+# Local development / AI tooling.cache/.claude/
+
+**/.claude/
+
+/.cache/

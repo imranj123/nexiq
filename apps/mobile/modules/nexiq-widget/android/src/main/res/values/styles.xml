@@ -1,0 +1,30 @@
+<resources>
+  <!--
+    The configuration screen is a bottom sheet, so its Activity must not paint
+    a background of its own — the home screen stays visible above the sheet.
+    Compose's ModalBottomSheet draws its own scrim, hence backgroundDimEnabled
+    is off: two scrims read as a much darker, muddier overlay.
+  -->
+  <style name="Theme.NexiqWidgetConfig" parent="@android:style/Theme.Translucent.NoTitleBar">
+    <item name="android:windowIsTranslucent">true</item>
+    <item name="android:windowBackground">@android:color/transparent</item>
+    <item name="android:backgroundDimEnabled">false</item>
+    <item name="android:windowContentOverlay">@null</item>
+
+    <!--
+      This flag is why the status bar was a solid black strip while the rest of
+      the sheet showed the home screen through. Without it the window does not
+      extend behind the system bars at all, so the platform fills that band
+      itself and a transparent statusBarColor has nothing to be transparent
+      over. `enableEdgeToEdge()` cannot substitute for it: that sets the
+      colours and the decor-fits flag, not FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS.
+    -->
+    <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+    <item name="android:statusBarColor">@android:color/transparent</item>
+    <item name="android:navigationBarColor">@android:color/transparent</item>
+
+    <!-- Or the platform re-adds its own scrim behind each bar for contrast. -->
+    <item name="android:enforceStatusBarContrast">false</item>
+    <item name="android:enforceNavigationBarContrast">false</item>
+  </style>
+</resources>

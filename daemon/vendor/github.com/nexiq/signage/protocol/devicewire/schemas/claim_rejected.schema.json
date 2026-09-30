@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexiq.app/schemas/device/v1/claim_rejected.schema.json",
+  "title": "claim_rejected",
+  "description": "C→D: the claim intent presented in hello can't be used.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "reason": {
+      "enum": [
+        "expired",
+        "used",
+        "wrong_org",
+        "invalid",
+        "plan_limit"
+      ]
+    }
+  },
+  "required": [
+    "reason"
+  ]
+}

@@ -1,0 +1,9 @@
+menu "NEXIQ appliance"
+
+source "$BR2_EXTERNAL_NEXIQ_PATH/package/nexiqd/Config.in"
+source "$BR2_EXTERNAL_NEXIQ_PATH/package/nexiq-flutter-engine-bin/Config.in"
+source "$BR2_EXTERNAL_NEXIQ_PATH/package/nexiq-flutter-pi/Config.in"
+source "$BR2_EXTERNAL_NEXIQ_PATH/package/nexiq-player/Config.in"
+source "$BR2_EXTERNAL_NEXIQ_PATH/package/nexiq-splash/Config.in"
+
+endmenu

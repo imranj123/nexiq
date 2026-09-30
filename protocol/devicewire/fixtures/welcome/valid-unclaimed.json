@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "01J8ZQ4X3N5VX2E7M9K0AB0006",
+  "type": "welcome",
+  "ts": "2026-09-26T10:00:00.000Z",
+  "payload": {
+    "state": "unclaimed",
+    "device_name": "NEXIQ Display",
+    "config": {
+      "metrics_interval_s": 60,
+      "pop": true
+    },
+    "manifest_version": 0,
+    "access_token": {
+      "token": "dev_k5xq2m7a4bz3cdefgh2j.1790420400.Zm9vYmFyYmF6",
+      "expires_at": "2026-09-26T11:00:00Z"
+    }
+  }
+}

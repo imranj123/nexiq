@@ -1,0 +1,9 @@
+{{- if .Values.mediaWorker.enabled }}
+{{- $c := deepCopy .Values.mediaWorker }}
+{{- $env := list (dict "name" "NEXIQ_MEDIA_CONCURRENCY" "value" (toString $c.concurrency)) (dict "name" "NEXIQ_MEDIA_WORK_DIR" "value" "/tmp") }}
+{{- with $c.clamavAddr }}
+{{- $env = append $env (dict "name" "NEXIQ_CLAMAV_ADDR" "value" .) }}
+{{- end }}
+{{- $_ := set $c "extraEnv" (concat $env ($c.extraEnv | default list)) }}
+{{- include "nexiq.deployment" (dict "root" $ "component" "media-worker" "c" $c "public" false "image" (include "nexiq.mediaImage" $)) }}
+{{- end }}

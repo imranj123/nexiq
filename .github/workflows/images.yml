@@ -1,0 +1,193 @@
+# Build the cloud image once per commit on main: multi-arch, with an SBOM and
+# provenance, vulnerability-gated, then signed. Everything downstream (deploy,
+# release) promotes this digest; nothing rebuilds it.
+name: Images
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    outputs:
+      digest:
+        description: The image digest (sha256:…)
+        value: ${{ jobs.cloud.outputs.digest }}
+      image:
+        description: The image repository
+        value: ${{ jobs.cloud.outputs.image }}
+
+permissions: {}
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # renovate: datasource=go depName=github.com/sigstore/cosign/v3
+  COSIGN_VERSION: v3.1.3
+  # renovate: datasource=docker depName=aquasec/trivy
+  TRIVY_VERSION: 0.74.0
+
+jobs:
+  cloud:
+    name: nexiq-cloud
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write # push to GHCR
+      id-token: write # keyless signing
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+      image: ${{ steps.build.outputs.image }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - name: Install cosign
+        run: go install "github.com/sigstore/cosign/v3/cmd/cosign@${COSIGN_VERSION}"
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Build and push (linux/amd64, linux/arm64)
+        id: build
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          image="ghcr.io/${owner}/nexiq-cloud"
+          tag="sha-${GITHUB_SHA}"
+          docker buildx create --name nexiq --driver docker-container --use
+          docker buildx build \
+            --platform linux/amd64,linux/arm64 \
+            --file cloud/Dockerfile \
+            --build-arg "VERSION=${tag:0:16}" \
+            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --label "org.opencontainers.image.title=nexiq-cloud" \
+            --sbom=true --provenance=mode=max \
+            --cache-from "type=registry,ref=${image}:buildcache" \
+            --cache-to "type=registry,ref=${image}:buildcache,mode=max" \
+            --metadata-file /tmp/build.json \
+            --tag "${image}:${tag}" \
+            --push .
+          digest="$(jq -r '."containerimage.digest"' /tmp/build.json)"
+          [[ "$digest" == sha256:* ]] || { echo "::error::no digest in the build metadata"; exit 1; }
+          echo "image=${image}" >>"$GITHUB_OUTPUT"
+          echo "digest=${digest}" >>"$GITHUB_OUTPUT"
+      - name: Vulnerability gate (fixable CRITICAL fails)
+        env:
+          REF: ${{ steps.build.outputs.image }}@${{ steps.build.outputs.digest }}
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for platform in linux/amd64 linux/arm64; do
+            docker run --rm -e TRIVY_USERNAME -e TRIVY_PASSWORD "aquasec/trivy:${TRIVY_VERSION}" image \
+              --platform "$platform" --severity CRITICAL --ignore-unfixed --exit-code 1 --no-progress "$REF"
+          done
+      - name: Sign (keyless, bound to this workflow)
+        env:
+          REF: ${{ steps.build.outputs.image }}@${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "$REF"
+      - name: Summary
+        env:
+          IMAGE: ${{ steps.build.outputs.image }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          {
+            echo "### nexiq-cloud"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Image | \`${IMAGE}:sha-${GITHUB_SHA}\` |"
+            echo "| Digest | \`${DIGEST}\` |"
+            echo "| Platforms | linux/amd64, linux/arm64 |"
+            echo "| Attestations | SBOM, SLSA provenance (max) |"
+            echo "| Signature | cosign keyless, \`${GITHUB_WORKFLOW_REF}\` |"
+          } >>"$GITHUB_STEP_SUMMARY"
+
+  media-worker:
+    # The same commit's media worker: the binary with ffmpeg (cloud/Dockerfile
+    # target media-worker), tagged alike so deploys pin both by one version.
+    name: nexiq-media-worker
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write # push to GHCR
+      id-token: write # keyless signing
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - name: Install cosign
+        run: go install "github.com/sigstore/cosign/v3/cmd/cosign@${COSIGN_VERSION}"
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Emulate arm64 (the stage installs ffmpeg with apt)
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+        with:
+          platforms: arm64
+      - name: Build and push (linux/amd64, linux/arm64)
+        id: build
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          image="ghcr.io/${owner}/nexiq-media-worker"
+          tag="sha-${GITHUB_SHA}"
+          docker buildx create --name nexiq --driver docker-container --use
+          docker buildx build \
+            --platform linux/amd64,linux/arm64 \
+            --file cloud/Dockerfile --target media-worker \
+            --build-arg "VERSION=${tag:0:16}" \
+            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --label "org.opencontainers.image.title=nexiq-media-worker" \
+            --sbom=true --provenance=mode=max \
+            --cache-from "type=registry,ref=${image}:buildcache" \
+            --cache-to "type=registry,ref=${image}:buildcache,mode=max" \
+            --metadata-file /tmp/build.json \
+            --tag "${image}:${tag}" \
+            --push .
+          digest="$(jq -r '."containerimage.digest"' /tmp/build.json)"
+          [[ "$digest" == sha256:* ]] || { echo "::error::no digest in the build metadata"; exit 1; }
+          echo "image=${image}" >>"$GITHUB_OUTPUT"
+          echo "digest=${digest}" >>"$GITHUB_OUTPUT"
+      - name: Vulnerability gate (fixable CRITICAL fails)
+        env:
+          REF: ${{ steps.build.outputs.image }}@${{ steps.build.outputs.digest }}
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for platform in linux/amd64 linux/arm64; do
+            docker run --rm -e TRIVY_USERNAME -e TRIVY_PASSWORD "aquasec/trivy:${TRIVY_VERSION}" image \
+              --platform "$platform" --severity CRITICAL --ignore-unfixed --exit-code 1 --no-progress "$REF"
+          done
+      - name: Sign (keyless, bound to this workflow)
+        env:
+          REF: ${{ steps.build.outputs.image }}@${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "$REF"
+      - name: Summary
+        env:
+          IMAGE: ${{ steps.build.outputs.image }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          {
+            echo "### nexiq-media-worker"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Image | \`${IMAGE}:sha-${GITHUB_SHA}\` |"
+            echo "| Digest | \`${DIGEST}\` |"
+            echo "| Platforms | linux/amd64, linux/arm64 |"
+            echo "| Attestations | SBOM, SLSA provenance (max) |"
+            echo "| Signature | cosign keyless, \`${GITHUB_WORKFLOW_REF}\` |"
+          } >>"$GITHUB_STEP_SUMMARY"

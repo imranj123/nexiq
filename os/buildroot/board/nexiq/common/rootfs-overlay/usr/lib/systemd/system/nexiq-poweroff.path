@@ -1,0 +1,8 @@
+[Unit]
+Description=Power off when nexiqd asks
+
+[Path]
+PathExists=/run/nexiq/poweroff
+
+[Install]
+WantedBy=multi-user.target

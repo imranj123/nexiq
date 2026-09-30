@@ -1,0 +1,363 @@
+{
+  "title": "NEXIQ cost",
+  "uid": "nexiq-cost",
+  "schemaVersion": 39,
+  "tags": [
+    "nexiq"
+  ],
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "type": "datasource",
+        "query": "prometheus",
+        "label": "Data source"
+      },
+      {
+        "name": "namespace",
+        "type": "query",
+        "label": "Namespace",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "query": {
+          "query": "label_values(nexiq_build_info, namespace)",
+          "refId": "ns"
+        },
+        "refresh": 2
+      },
+      {
+        "name": "release",
+        "type": "query",
+        "label": "Release",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "query": {
+          "query": "label_values(nexiq_build_info{namespace=\"$namespace\"}, service)",
+          "refId": "rel"
+        },
+        "regex": "/^(.*)-(?:api|gateway|worker)$/",
+        "refresh": 2
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "stat",
+      "title": "CPU requested (cores)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(kube_pod_container_resource_requests{namespace=\"$namespace\", pod=~\"$release-(api|gateway|worker|media-worker)-.*\", resource=\"cpu\"})"
+        }
+      ],
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "description": "What the cluster reserves for NEXIQ: this is what you pay for."
+    },
+    {
+      "type": "stat",
+      "title": "CPU used (cores)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"$namespace\", pod=~\"$release-(api|gateway|worker|media-worker)-.*\", container!=\"\"}[5m]))"
+        }
+      ],
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 0
+      },
+      "id": 2
+    },
+    {
+      "type": "stat",
+      "title": "Memory requested",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(kube_pod_container_resource_requests{namespace=\"$namespace\", pod=~\"$release-(api|gateway|worker|media-worker)-.*\", resource=\"memory\"})"
+        }
+      ],
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 0
+      },
+      "id": 3
+    },
+    {
+      "type": "stat",
+      "title": "Memory used",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(container_memory_working_set_bytes{namespace=\"$namespace\", pod=~\"$release-(api|gateway|worker|media-worker)-.*\", container!=\"\"})"
+        }
+      ],
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 0
+      },
+      "id": 4
+    },
+    {
+      "type": "timeseries",
+      "title": "CPU: requested vs used, by component",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (component) (label_replace(kube_pod_container_resource_requests{namespace=\"$namespace\", pod=~\"$release-(api|gateway|worker|media-worker)-.*\", resource=\"cpu\"}, \"component\", \"$1\", \"pod\", \"$release-(api|gateway|worker|media-worker)-.*\"))",
+          "legendFormat": "{{component}} requested"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (component) (label_replace(rate(container_cpu_usage_seconds_total{namespace=\"$namespace\", pod=~\"$release-(api|gateway|worker|media-worker)-.*\", container!=\"\"}[5m]), \"component\", \"$1\", \"pod\", \"$release-(api|gateway|worker|media-worker)-.*\"))",
+          "legendFormat": "{{component}} used"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 4
+      },
+      "id": 5,
+      "description": "A wide gap between requested and used is money reserved for nothing: lower the requests in the environment's values."
+    },
+    {
+      "type": "timeseries",
+      "title": "Memory: requested vs used, by component",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (component) (label_replace(kube_pod_container_resource_requests{namespace=\"$namespace\", pod=~\"$release-(api|gateway|worker|media-worker)-.*\", resource=\"memory\"}, \"component\", \"$1\", \"pod\", \"$release-(api|gateway|worker|media-worker)-.*\"))",
+          "legendFormat": "{{component}} requested"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (component) (label_replace(container_memory_working_set_bytes{namespace=\"$namespace\", pod=~\"$release-(api|gateway|worker|media-worker)-.*\", container!=\"\"}, \"component\", \"$1\", \"pod\", \"$release-(api|gateway|worker|media-worker)-.*\"))",
+          "legendFormat": "{{component}} used"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 4
+      },
+      "id": 6
+    },
+    {
+      "type": "timeseries",
+      "title": "Replicas by component",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (deployment) (kube_deployment_status_replicas{namespace=\"$namespace\", deployment=~\"$release-.*\"})",
+          "legendFormat": "{{deployment}}"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 12
+      },
+      "id": 7,
+      "description": "Autoscaled components: sustained high counts at quiet hours mean the targets are too low."
+    },
+    {
+      "type": "timeseries",
+      "title": "Database connections in use",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service) (nexiq_db_pool_acquired_conns{namespace=\"$namespace\", service=~\"$release-.*\"})",
+          "legendFormat": "{{service}} in use"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (service) (nexiq_db_pool_max_conns{namespace=\"$namespace\", service=~\"$release-.*\"})",
+          "legendFormat": "{{service}} max"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 12
+      },
+      "id": 8,
+      "description": "The database instance is sized by connections as much as by CPU: keep the sum of the maxima under max_connections, and no higher than needed."
+    },
+    {
+      "type": "timeseries",
+      "title": "Screens connected, and cores per 1,000 screens",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(nexiq_gateway_connected_devices{namespace=\"$namespace\", service=\"$release-gateway\"})",
+          "legendFormat": "screens"
+        },
+        {
+          "refId": "B",
+          "expr": "1000 * sum(rate(container_cpu_usage_seconds_total{namespace=\"$namespace\", pod=~\"$release-(api|gateway|worker|media-worker)-.*\", container!=\"\"}[1h])) / clamp_min(sum(nexiq_gateway_connected_devices{namespace=\"$namespace\", service=\"$release-gateway\"}), 1)",
+          "legendFormat": "cores per 1,000 screens"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 20
+      },
+      "id": 9,
+      "description": "Unit cost: compute per screen served. Bucket storage and egress are billed by the provider and its CDN; see their consoles."
+    }
+  ],
+  "description": "What NEXIQ reserves and uses in the cluster, and per screen. Storage and egress are in the cloud provider's billing."
+}

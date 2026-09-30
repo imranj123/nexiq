@@ -1,0 +1,152 @@
+#!/bin/sh
+# NEXIQ recovery. U-Boot boots this when every slot is out of boot attempts:
+# neither root filesystem came up, and the screen shows nothing.
+#
+# It keeps the unit reachable and repairable:
+#   - DATA is mounted, so the unit keeps its identity, Wi-Fi and state;
+#   - the network comes up (Ethernet, or the Wi-Fi the unit last used);
+#   - nexiqd connects to the cloud as this unit and reports it is in recovery;
+#   - a signed bundle, left on DATA for recovery or on a USB stick, is
+#     installed with rauc, which marks the slot it wrote to boot next; then
+#     the unit reboots into it.
+# Cloud-pulled updates arrive with the OTA agent (P10).
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mount -t tmpfs -o mode=0755 tmpfs /run
+mount -t tmpfs tmpfs /tmp
+mkdir -p /run/lock /var
+ln -sf /run /var/run
+ln -sf /run/lock /var/lock
+exec </dev/console >/dev/console 2>&1
+
+# Every console the kernel was given: the screen (tty1) and a serial cable.
+say() {
+	msg="NEXIQ recovery: $*"
+	consoles=$(cat /sys/class/tty/console/active 2>/dev/null)
+	[ -n "$consoles" ] || { echo "$msg"; return; }
+	for t in $consoles; do echo "$msg" >"/dev/$t"; done
+}
+say "every slot failed to boot; starting recovery"
+
+# No RTC: until NTP, the clock starts at 1970, which fails every certificate
+# check. Start it at the build instead (post-build's clock-epoch).
+floor=$(stat -c %Y /usr/lib/clock-epoch 2>/dev/null || echo 0)
+[ "$(date +%s)" -lt "$floor" ] && date -s "@$floor" >/dev/null
+
+# DATA: identity, Wi-Fi profiles, update state. SD boot (as fw_env.config).
+if mount -t ext4 -o rw,noatime /dev/mmcblk0p4 /data; then
+	say "DATA mounted"
+else
+	say "no DATA partition; the unit cannot identify itself"
+fi
+
+# rauc finds the slots by PARTUUID (system.conf), and there is no udev here
+# to make those links: ...-02 is partition 2 of the card.
+mkdir -p /dev/disk/by-partuuid
+for id in $(sed -n 's|^device=/dev/disk/by-partuuid/||p' /etc/rauc/system.conf); do
+	ln -sf "../../mmcblk0p${id##*-0}" "/dev/disk/by-partuuid/$id"
+done
+
+for m in brcmfmac lan78xx smsc95xx usb-storage uas vfat exfat; do
+	kmod modprobe "$m" 2>/dev/null
+done
+sleep 2
+ip link set lo up
+
+# Ethernet, when there is a cable.
+for i in eth0 end0; do
+	[ -e "/sys/class/net/$i" ] || continue
+	ip link set "$i" up
+	udhcpc -b -i "$i" -s /usr/share/udhcpc/default.script >/dev/null 2>&1
+done
+
+# Wi-Fi: the newest client profile NetworkManager saved (keyfiles: ssid= in
+# [wifi], psk= in [wifi-security]). The unit's own setup network (mode=ap)
+# is not one to join.
+wifi_profile() {
+	best="" newest=0
+	for f in /data/nexiq/network-connections/*.nmconnection; do
+		[ -f "$f" ] && grep -q '^type=wifi' "$f" || continue
+		grep -q '^mode=ap' "$f" && continue
+		t=$(stat -c %Y "$f")
+		if [ "$t" -ge "$newest" ]; then best="$f" newest="$t"; fi
+	done
+	echo "$best"
+}
+p=$(wifi_profile)
+if [ -n "$p" ] && [ -e /sys/class/net/wlan0 ]; then
+	ssid=$(sed -n 's/^ssid=//p' "$p" | head -1)
+	psk=$(sed -n 's/^psk=//p' "$p" | head -1)
+	{
+		echo "ctrl_interface=/run/wpa_supplicant"
+		echo "network={"
+		echo "  ssid=\"$ssid\""
+		if [ -n "$psk" ]; then echo "  psk=\"$psk\""; else echo "  key_mgmt=NONE"; fi
+		echo "}"
+	} > /run/wpa.conf
+	chmod 600 /run/wpa.conf
+	ip link set wlan0 up
+	wpa_supplicant -B -i wlan0 -c /run/wpa.conf >/dev/null 2>&1 &&
+		udhcpc -b -i wlan0 -s /usr/share/udhcpc/default.script >/dev/null 2>&1
+	say "joining Wi-Fi \"$ssid\""
+fi
+
+# The cloud: nexiqd, as this unit.
+if [ -f /usr/lib/nexiq/channel.env ]; then
+	set -a
+	. /usr/lib/nexiq/channel.env
+	set +a
+fi
+if [ -d /data/nexiq ]; then
+	mkdir -p /data/nexiq/daemon
+	(while true; do NEXIQ_DATA=/data/nexiq/daemon nexiqd recovery; sleep 10; done) &
+fi
+
+# A development image opens a shell on the console; a release image doesn't.
+if grep -q '^VARIANT_ID=development' /usr/lib/os-release 2>/dev/null; then
+	(while true; do setsid sh -c 'exec sh </dev/console >/dev/console 2>&1'; done) &
+fi
+
+# An update: a signed bundle left on DATA for recovery (/data/nexiq/ota/recovery,
+# by a technician or the A/B test), or on a USB stick (*.raucb). rauc checks it
+# exactly as a slot would (signature, CRL, compatible, anti-rollback); the
+# post-install handler puts the new slot on trial, so it still has to prove
+# itself after the reboot. A refused bundle is not tried again.
+refused=/run/nexiq-refused
+: >"$refused"
+install_and_reboot() { # bundle -> returns only if refused
+	key="$1 $(stat -c %s-%Y "$1")"
+	grep -qxF "$key" "$refused" && return 1
+	say "installing $1"
+	if rauc install "$1"; then
+		say "installed; rebooting into it"
+		case "$1" in /data/*) rm -f "$1" ;; esac
+		umount /mnt/usb 2>/dev/null
+		sync
+		umount /data 2>/dev/null
+		reboot -f
+	fi
+	say "the bundle was refused: $1"
+	echo "$key" >>"$refused"
+	return 1
+}
+
+say "waiting for an update: /data/nexiq/ota/recovery, or a USB stick with a *.raucb"
+mkdir -p /mnt/usb
+while true; do
+	for b in /data/nexiq/ota/recovery/*.raucb; do
+		[ -f "$b" ] && install_and_reboot "$b"
+	done
+	for dev in /dev/sd[a-z][0-9] /dev/sd[a-z]; do
+		[ -b "$dev" ] || continue
+		mount -o ro "$dev" /mnt/usb 2>/dev/null || continue
+		for b in /mnt/usb/*.raucb; do
+			[ -f "$b" ] && install_and_reboot "$b"
+		done
+		umount /mnt/usb
+	done
+	sleep 5
+done

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexiq.app/schemas/device/v1/command_result.schema.json",
+  "title": "command_result",
+  "description": "D→C: how a command went.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "command_id": {
+      "$ref": "defs.schema.json#/$defs/id"
+    },
+    "status": {
+      "enum": [
+        "succeeded",
+        "failed",
+        "unsupported"
+      ]
+    },
+    "error": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "result": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "command_id",
+    "status"
+  ]
+}

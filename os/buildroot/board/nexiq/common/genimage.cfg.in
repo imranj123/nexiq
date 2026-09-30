@@ -1,0 +1,75 @@
+# NEXIQ appliance image layout (docs/adr/0007-appliance-partition-layout.md).
+#
+# #BOOT_FILES# is substituted by post-image.sh with the Pi firmware blobs, the
+# DTBs and overlays, u-boot.bin, boot.scr, config.txt, the splash and the
+# recovery kernel and initramfs.
+#
+# MBR, not GPT: the Pi 3 bootcode.bin GPT path is the weakest link in the boot
+# chain and that is not where this design takes a risk. Every region has an
+# explicit offset because the offsets are a contract with U-Boot, RAUC and
+# fw_env.config; os/tests/image-layout.sh asserts them.
+#
+#   0      – 4 MiB     MBR, then the raw U-Boot environment: two 16 KiB
+#                      copies at 1 MiB and 1.25 MiB (ADR 0008). Written by
+#                      U-Boot's first saveenv; nothing is placed here.
+#   4 MiB  – 516 MiB   boot region for RAUC's boot-mbr-switch: two 256 MiB
+#                      halves. p1 points at the active half; an update writes
+#                      the other half and then switches p1's MBR entry, so a
+#                      power cut leaves the old boot files intact. The image
+#                      fills the first half; the second starts empty.
+#   516 MiB            p2 ROOT_A, 1 GiB, read-only squashfs with /boot/Image
+#   1540 MiB           p3 ROOT_B, 1 GiB, empty until the first update
+#   2564 MiB           p4 DATA ext4. 64 MiB in the image; the first boot grows
+#                      it to the end of the card (prepare-data.sh).
+#
+# The disk signature is pinned because boot.cmd builds root=PARTUUID=... from
+# it, and RAUC and fstab name the partitions by it. boot-mbr-switch rewrites
+# only p1's entry, never the signature.
+
+image boot.vfat {
+	vfat {
+		files = {
+#BOOT_FILES#
+		}
+	}
+	size = 256M
+}
+
+image sdcard.img {
+	hdimage {
+		partition-table-type = "mbr"
+		disk-signature = 0x0e5f1c2a
+		# Write the image out to the end of DATA. Otherwise the file stops
+		# after ROOT_A, and flashing it over a used card keeps the old ROOT_B
+		# and the old DATA filesystem (identity, Wi-Fi, cache), which
+		# prepare-data.sh would then mount instead of starting clean.
+		fill = true
+	}
+
+	partition boot {
+		partition-type = 0xC
+		bootable = "true"
+		image = "boot.vfat"
+		offset = 4M
+		size = 256M
+	}
+
+	partition root-a {
+		partition-type = 0x83
+		image = "rootfs.squashfs"
+		offset = 516M
+		size = 1G
+	}
+
+	partition root-b {
+		partition-type = 0x83
+		offset = 1540M
+		size = 1G
+	}
+
+	partition data {
+		partition-type = 0x83
+		offset = 2564M
+		size = 64M
+	}
+}

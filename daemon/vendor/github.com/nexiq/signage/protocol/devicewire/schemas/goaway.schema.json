@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexiq.app/schemas/device/v1/goaway.schema.json",
+  "title": "goaway",
+  "description": "C→D: reconnect after the delay; this replica is going.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "reconnect_after_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 600000
+    }
+  },
+  "required": [
+    "reconnect_after_ms"
+  ]
+}

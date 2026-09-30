@@ -1,0 +1,42 @@
+# The kind install in CI: the image built from the checkout, one small replica
+# each, and the database Secret deploy/scripts/kind-smoke.sh creates.
+image:
+  registry: ""
+  repository: nexiq-cloud
+  tag: ci
+  pullPolicy: Never
+# Names the hosts (NEXIQ_BASE_DOMAIN); nothing routes to it in kind.
+domain: nexiq.test
+config:
+  env: staging
+# Nothing is uploaded in the smoke test; the cloud only needs a bucket named.
+storage:
+  endpoint: http://s3.invalid:9000
+  # Never dialled here (presigning is local; readiness doesn't gate on S3),
+  # but outside development the cloud requires an https content domain.
+  publicEndpoint: https://content.nexiq.test
+  bucket: nexiq-ci
+  pathStyle: true
+secrets:
+  existingSecret: nexiq-env
+api:
+  replicas: 1
+  autoscaling: {enabled: false, minReplicas: 1, maxReplicas: 1, targetCPUUtilizationPercentage: 70}
+  resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 512Mi}}
+  shutdown: {delaySeconds: 2, finishSeconds: 10}
+gateway:
+  replicas: 2
+  resources: {requests: {cpu: 25m, memory: 64Mi}, limits: {memory: 256Mi}}
+  shutdown: {delaySeconds: 2, drainSeconds: 5, finishSeconds: 5}
+# Only the cloud image is built for the smoke test.
+mediaWorker:
+  enabled: false
+worker:
+  replicas: 1
+  resources: {requests: {cpu: 25m, memory: 64Mi}, limits: {memory: 256Mi}}
+  shutdown: {delaySeconds: 0, finishSeconds: 5}
+migrate:
+  resources: {requests: {cpu: 25m, memory: 32Mi}, limits: {memory: 256Mi}}
+# kind's CNI enforces network policies, so the install exercises them.
+networkPolicy:
+  enabled: true

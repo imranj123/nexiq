@@ -1,0 +1,10 @@
+<resources>
+  <!-- Light, from the wallpaper palette, so the preview matches the widget. -->
+  <color name="nexiq_preview_bg">@android:color/system_neutral1_50</color>
+  <color name="nexiq_preview_on">@android:color/system_neutral1_900</color>
+  <color name="nexiq_preview_dim">@android:color/system_neutral2_700</color>
+  <color name="nexiq_preview_tile">@android:color/system_neutral2_100</color>
+  <color name="nexiq_preview_on_tile">@android:color/system_neutral2_700</color>
+  <color name="nexiq_preview_accent">@android:color/system_accent1_100</color>
+  <color name="nexiq_preview_on_accent">@android:color/system_accent1_900</color>
+</resources>

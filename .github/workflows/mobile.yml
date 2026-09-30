@@ -1,0 +1,174 @@
+# The phone app's releases (docs/runbooks/mobile-release.md).
+#
+#   mobile-v*   (a tag from release.yml) builds the store binaries on EAS
+#               and submits them: TestFlight, and Play's internal track
+#   dispatch    publish: an over-the-air update to the preview channel, for
+#               testers and staging
+#               promote: republish one tested update group to production,
+#               after a reviewer approves the mobile-production environment
+#
+# Production builds and promotions refuse prerelease dependencies (the SDK 58
+# preview) through check:prerelease. The only secret here is EXPO_TOKEN. The
+# store credentials (App Store Connect API key, Play service account) are in
+# EAS's credentials, and SENTRY_DSN, SENTRY_ORG, SENTRY_PROJECT,
+# SENTRY_AUTH_TOKEN and EAS_PROJECT_ID are in the EAS project's environment
+# variables.
+name: Mobile
+
+on:
+  push:
+    tags: ["mobile-v*"]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: publish (to preview) or promote (a tested update group to production)
+        type: choice
+        options: [publish, promote]
+        required: true
+      group:
+        description: "promote: the update group id to republish (from the publish run's summary)"
+        type: string
+        default: ""
+      rollout:
+        description: "promote: percent of production installs that get it at first"
+        type: number
+        default: 100
+      message:
+        description: What the update changes
+        type: string
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: mobile-${{ github.ref }}-${{ inputs.action || 'build' }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "22"
+  # Which EAS project; app.config.ts reads it where eas-cli evaluates it.
+  EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+  # renovate: datasource=npm depName=eas-cli
+  EAS_CLI_VERSION: 24.8.0
+
+defaults:
+  run:
+    working-directory: apps/mobile
+
+jobs:
+  build:
+    name: Store builds
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          # No cache: what ships is built from what the lockfile says.
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - name: No prerelease dependencies
+        run: npm run check:prerelease
+      - run: npm run typecheck
+      - run: npm test -- --ci
+      - name: Version from the tag
+        run: |
+          version="${GITHUB_REF_NAME#mobile-v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::tag $GITHUB_REF_NAME is not mobile-v<major>.<minor>.<patch>"
+            exit 1
+          fi
+          echo "APP_VERSION=$version" >>"$GITHUB_ENV"
+      - name: Build and submit
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          npx --yes "eas-cli@${EAS_CLI_VERSION}" build --profile production --platform all \
+            --non-interactive --no-wait --auto-submit \
+            --message "$GITHUB_REF_NAME"
+          {
+            echo "## $GITHUB_REF_NAME"
+            echo "Building on EAS and submitting to TestFlight and Play (internal)."
+            echo "Follow it at https://expo.dev under the project's builds."
+          } >>"$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publish to preview
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'publish'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          # No cache: what ships is built from what the lockfile says.
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test -- --ci
+      - name: Publish
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          APP_ENV: preview
+          MESSAGE: ${{ inputs.message }}
+        run: |
+          npx --yes "eas-cli@${EAS_CLI_VERSION}" update --channel preview --environment preview \
+            --message "${MESSAGE:-$(git log -1 --format=%s)}" --non-interactive --json >"$RUNNER_TEMP/update.json"
+          group="$(jq -r '.[0].group' "$RUNNER_TEMP/update.json")"
+          {
+            echo "## Published to preview"
+            echo "Update group: \`$group\`"
+            echo "Once it's tested, promote it: run this workflow with action promote and this group."
+          } >>"$GITHUB_STEP_SUMMARY"
+
+  promote:
+    name: Promote to production
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'promote'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Required reviewers approve before this runs.
+    environment: mobile-production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          # No cache: what ships is built from what the lockfile says.
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - name: No prerelease dependencies
+        run: npm run check:prerelease
+      - name: Republish the tested group
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          GROUP: ${{ inputs.group }}
+          ROLLOUT: ${{ inputs.rollout }}
+          MESSAGE: ${{ inputs.message }}
+        run: |
+          if [[ ! "$GROUP" =~ ^[0-9a-f-]{36}$ ]]; then
+            echo "::error::give the update group id from the publish run"
+            exit 1
+          fi
+          if [[ ! "$ROLLOUT" =~ ^[0-9]+$ ]] || ((ROLLOUT < 1 || ROLLOUT > 100)); then
+            echo "::error::rollout is a percent from 1 to 100"
+            exit 1
+          fi
+          npx --yes "eas-cli@${EAS_CLI_VERSION}" update:republish --group "$GROUP" \
+            --destination-channel production --rollout-percentage "$ROLLOUT" \
+            --message "${MESSAGE:-promoted from preview}" --non-interactive
+          echo "## Promoted \`$GROUP\` to production (${ROLLOUT}%)" >>"$GITHUB_STEP_SUMMARY"

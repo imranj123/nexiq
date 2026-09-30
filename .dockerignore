@@ -1,0 +1,13 @@
+# The only image built from the repository root is the cloud's
+# (cloud/Dockerfile): send it the cloud, the device protocol module it
+# imports, and the admin sources, nothing else.
+*
+!cloud/
+!protocol/devicewire/
+!apps/admin/
+**/node_modules
+**/dist
+**/*_test.go
+**/.env
+cloud/nexiq-cloud
+cloud/nexiqctl

@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexiq.app/schemas/device/v1/status.schema.json",
+  "title": "status",
+  "description": "D→C: sent when any of it changes.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "net": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "interface": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "ssid": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "signal": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "ip": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": []
+    },
+    "display": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "on": {
+          "type": "boolean"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "on"
+      ]
+    },
+    "ntp_synced": {
+      "type": "boolean"
+    },
+    "storage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "free_mb": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total_mb": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "free_mb",
+        "total_mb"
+      ]
+    },
+    "playing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "playlist",
+            "layout",
+            "none"
+          ]
+        },
+        "ref": {
+          "$ref": "defs.schema.json#/$defs/id"
+        },
+        "item_id": {
+          "$ref": "defs.schema.json#/$defs/id"
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    }
+  },
+  "required": [
+    "ntp_synced"
+  ]
+}

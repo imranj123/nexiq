@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexiq.app/schemas/device/v1/ota_offer.schema.json",
+  "title": "ota_offer",
+  "description": "C→D: an update is available (acted on from P10).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "offer_id": {
+      "$ref": "defs.schema.json#/$defs/id"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "channel": {
+      "enum": [
+        "dev",
+        "beta",
+        "stable"
+      ]
+    },
+    "compatible": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "bundle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sha256": {
+          "$ref": "defs.schema.json#/$defs/sha256"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "sha256",
+        "size"
+      ]
+    },
+    "mandatory": {
+      "type": "boolean"
+    },
+    "window": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "$ref": "defs.schema.json#/$defs/hhmm"
+        },
+        "end": {
+          "$ref": "defs.schema.json#/$defs/hhmm"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ]
+    }
+  },
+  "required": [
+    "offer_id",
+    "version",
+    "channel",
+    "compatible",
+    "bundle",
+    "mandatory"
+  ]
+}

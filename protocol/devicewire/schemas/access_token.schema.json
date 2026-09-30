@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexiq.app/schemas/device/v1/access_token.schema.json",
+  "title": "access_token",
+  "description": "C→D: a fresh access token before the last expires.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "token": {
+      "type": "string",
+      "minLength": 16,
+      "maxLength": 512
+    },
+    "expires_at": {
+      "$ref": "defs.schema.json#/$defs/timestamp"
+    }
+  },
+  "required": [
+    "token",
+    "expires_at"
+  ]
+}

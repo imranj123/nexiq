@@ -1,0 +1,1 @@
+{{- include "nexiq.deployment" (dict "root" $ "component" "worker" "c" .Values.worker "public" false) }}

@@ -1,0 +1,3 @@
+# The module builds with the toolchain in go.mod (not the `go` minimum), so
+# stdlib vulnerabilities are matched against that version.
+GoVersionOverride = "1.26.8"

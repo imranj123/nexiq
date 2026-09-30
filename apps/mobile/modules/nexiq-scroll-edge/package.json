@@ -1,0 +1,7 @@
+{
+  "name": "nexiq-scroll-edge",
+  "version": "1.0.0",
+  "description": "Links a SwiftUI list to the native navigation bar it scrolls under (iOS)",
+  "main": "index.tsx",
+  "private": true
+}

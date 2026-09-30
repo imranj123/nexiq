@@ -1,0 +1,35 @@
+From: NEXIQ <noreply@nexiq.app>
+Subject: [PATCH] rpi: splash at video init, and keep U-Boot text off the display
+
+For the NEXIQ appliance the display must show nothing but the boot splash
+from power-on. With the stock environment U-Boot prints its bootflow chatter
+(Net:, starting USB..., Scanning...) to the display for several seconds, and
+the splash only appears once the boot script runs.
+
+Send stdout/stderr to serial only, and set the splash* variables so that
+splash_display() loads splash.bmp from the boot FAT and paints it centred as
+soon as the video console is registered (needs CONFIG_SPLASH_SOURCE).
+
+--- a/board/raspberrypi/rpi/rpi.env
++++ b/board/raspberrypi/rpi/rpi.env
+@@ -6,8 +6,18 @@
+ 
+ /* Environment */
+ stdin=serial,usbkbd
+-stdout=serial,vidconsole
+-stderr=serial,vidconsole
++/*
++ * NEXIQ: a signage appliance never shows U-Boot text on the display; the
++ * serial console carries it. The screen shows only the splash, painted as
++ * soon as video is up (CONFIG_SPLASH_SOURCE) from splash.bmp on the boot FAT,
++ * centred. splashimage is a load address clear of kernel_addr_r..ramdisk.
++ */
++stdout=serial
++stderr=serial
++splashimage=0x08000000
++splashsource=mmc_fs
++splashfile=splash.bmp
++splashpos=m,m
+ 
+ /* DFU over USB/UDC */
+ #ifdef CONFIG_CMD_DFU

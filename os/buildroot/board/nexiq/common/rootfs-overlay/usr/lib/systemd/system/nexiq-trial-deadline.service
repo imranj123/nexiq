@@ -1,0 +1,8 @@
+[Unit]
+Description=Reboot an updated slot that did not confirm in time
+# An update may break nexiqd itself; the deadline must still hold.
+OnFailure=nexiq-trial-failsafe.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/nexiqd system deadline

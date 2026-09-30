@@ -1,0 +1,4 @@
+# The player's Compose table (XCOMPOSEFILE in nexiq-player.service). Empty on
+# purpose: a TV remote or keyboard needs no compose sequences, but
+# libxkbcommon needs a table, and without X11 there's no locale one, so
+# flutter-pi would otherwise run with no keyboard input at all.

@@ -1,0 +1,14 @@
+# Every optional feature on at once: rendered and schema-checked in CI.
+domain: nexiq-staging.app
+image: {digest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}
+config: {env: staging, trustedProxies: [10.0.0.0/8], otel: {endpoint: http://tempo.monitoring:4318}, extraEnv: {NEXIQ_FOO: bar}}
+secrets:
+  externalSecret:
+    enabled: true
+    secretStoreRef: {name: aws}
+    data: [{secretKey: NEXIQ_DATABASE_URL, remoteRef: {key: nexiq/staging/db, property: url}}]
+storage: {endpoint: "http://rustfs.storage:9000", publicEndpoint: "https://content-staging.nexiq-usercontent.net", bucket: nexiq-staging-media, pathStyle: true}
+gateway: {autoscaling: {enabled: true}}
+edge: {enabled: true, gateway: {create: true}, certificate: {enabled: true}}
+networkPolicy: {ingressNamespaces: [envoy-gateway-system], monitoringNamespaces: [monitoring], egress: [{ports: [{port: 5432}]}, {ports: [{port: 443}]}]}
+metrics: {serviceMonitor: {enabled: true}, prometheusRule: {enabled: true}, grafanaDashboard: {enabled: true}}

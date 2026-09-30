@@ -1,0 +1,19 @@
+[Unit]
+Description=Settle the A/B update state for the booted slot
+# Every boot: a slot not on trial is marked good (U-Boot gets its attempts
+# back); a slot that just replaced one on trial means U-Boot fell back, which
+# is recorded as a rollback. See os/rauc/README.md and internal/slot.
+DefaultDependencies=no
+RequiresMountsFor=/data
+After=local-fs.target systemd-tmpfiles-setup.service
+Before=nexiqd.service sysinit.target
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/nexiqd system boot
+
+[Install]
+WantedBy=sysinit.target

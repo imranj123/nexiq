@@ -1,0 +1,40 @@
+# git-cliff: changelogs and next versions from Conventional Commits.
+# release.yml runs it per train (platform, device, mobile) with that train's
+# tag pattern and paths, so each train versions independently.
+
+[changelog]
+header = ""
+body = """
+{% if version %}## {{ version }} — {{ timestamp | date(format="%Y-%m-%d") }}{% else %}## Unreleased{% endif %}
+{% for group, commits in commits | group_by(attribute="group") %}
+### {{ group | striptags | trim }}
+{% for commit in commits %}
+- {% if commit.scope %}**{{ commit.scope }}:** {% endif %}{% if commit.breaking %}**BREAKING** {% endif %}{{ commit.message | upper_first }} ({{ commit.id | truncate(length=7, end="") }})\
+{% endfor %}
+{% endfor %}
+"""
+footer = ""
+trim = true
+
+[git]
+conventional_commits = true
+filter_unconventional = true
+split_commits = false
+protect_breaking_commits = true
+filter_commits = false
+sort_commits = "oldest"
+commit_parsers = [
+  { message = "^feat", group = "<!-- 0 -->Features" },
+  { message = "^fix", group = "<!-- 1 -->Fixes" },
+  { message = "^perf", group = "<!-- 2 -->Performance" },
+  { message = "^refactor", group = "<!-- 3 -->Refactoring" },
+  { message = "^docs", group = "<!-- 4 -->Documentation" },
+  { message = "^(build|ci)", group = "<!-- 5 -->Build and delivery" },
+  { message = "^revert", group = "<!-- 6 -->Reverts" },
+  { message = "^(chore|style|test)", skip = true },
+]
+
+[bump]
+# Before 1.0, a breaking change bumps the minor version and a feature the patch.
+features_always_bump_minor = false
+breaking_always_bump_major = false

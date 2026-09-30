@@ -1,0 +1,8 @@
+You're invited to {{.org_name}} on NEXIQ
+Hello,
+
+{{.inviter}} invited you to join {{.org_name}} on NEXIQ as {{.role}}.
+
+Accept the invitation: {{.action_url}}
+
+The invitation expires on {{.expires}}. If you weren't expecting it, you can ignore this email.

@@ -1,0 +1,18 @@
+apiVersion: v2
+name: nexiq
+description: >-
+  The NEXIQ digital-signage cloud: the API with the web app embedded, the
+  device gateway and the background worker. All three are one image.
+type: application
+# The chart version follows the platform release train (release.yml bumps it).
+version: 0.1.0
+# The image tag used when no digest is pinned is "v" + appVersion.
+appVersion: "0.1.0"
+kubeVersion: ">=1.30.0-0"
+home: https://github.com/arshadaiyoob/digi-menu
+sources:
+  - https://github.com/arshadaiyoob/digi-menu/tree/main/cloud
+  - https://github.com/arshadaiyoob/digi-menu/tree/main/deploy/charts/nexiq
+keywords:
+  - digital-signage
+  - nexiq

@@ -1,0 +1,33 @@
+# The nightly smoke test (.github/workflows/mobile-e2e.yml): a preview build
+# against staging, signed in as the app store reviewer (nexiqctl
+# seed-review). Run locally with a preview build installed:
+#   maestro test -e REVIEW_EMAIL=… -e REVIEW_PASSWORD=… .maestro
+appId: app.nexiq.mobile.preview
+name: Sign in, see the fleet, find account deletion, sign out
+---
+- launchApp:
+    clearState: true
+- tapOn: "Email"
+- inputText: ${REVIEW_EMAIL}
+- tapOn: "Password"
+- inputText: ${REVIEW_PASSWORD}
+- hideKeyboard
+- tapOn: "Sign in"
+# A fresh install walks through onboarding once.
+- runFlow:
+    when:
+      visible: "Skip setup"
+    commands:
+      - tapOn: "Skip setup"
+- extendedWaitUntil:
+    visible: "Fleet"
+    timeout: 20000
+- tapOn: "More"
+# Store review needs deletion reachable from inside the app.
+- scrollUntilVisible:
+    element: "Delete account"
+- assertVisible: "Delete account"
+- tapOn: "Sign [oO]ut"
+- extendedWaitUntil:
+    visible: "Sign in"
+    timeout: 10000

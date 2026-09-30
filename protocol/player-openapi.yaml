@@ -1,0 +1,293 @@
+openapi: 3.1.0
+info:
+  title: NEXIQ player API
+  version: 1.0.0
+  license:
+    name: Proprietary
+    identifier: LicenseRef-NEXIQ-Proprietary
+  description: |
+    The loopback API between nexiqd (internal/playerapi) and the TV player.
+    It listens on 127.0.0.1:8090 only and has no route that touches the
+    device's identity or its cloud link.
+
+    The player follows `GET /v1/player/events`, a server-sent event stream:
+    on connect the daemon sends the current `state` and `program`, then each
+    again whenever it changes, and `command` events for the player to act on.
+    A comment line (`: keepalive`) comes every 15 seconds; a stream silent for
+    much longer is dead, and the player reconnects. Asset URLs in a program
+    point back at this API (`/v1/player/assets/{id}`), served from the
+    daemon's cache, so the screen plays offline.
+servers:
+  - url: http://127.0.0.1:8090
+security: []
+paths:
+  /v1/player/events:
+    get:
+      summary: The event stream (state, program, command)
+      operationId: events
+      responses:
+        "200":
+          description: |
+            `text/event-stream`. Each event is `event: <name>` then
+            `data: <JSON>`: `state` carries a State, `program` a Program,
+            `command` a Command.
+          content:
+            text/event-stream:
+              schema: { type: string }
+  /v1/player/program:
+    get:
+      summary: What plays now (the same as the latest program event)
+      operationId: getProgram
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Program" }
+  /v1/player/manifest:
+    get:
+      summary: The manifest in use, as the cloud sent it (protocol/devicewire manifest.schema.json)
+      operationId: getManifest
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object }
+        "404":
+          description: No manifest yet (unclaimed, or not fetched)
+  /v1/player/assets/{id}:
+    get:
+      summary: A cached asset of the current manifest
+      operationId: getAsset
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The file (Range requests are honoured)
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "404":
+          description: Not in the manifest, or not downloaded yet
+  /v1/player/pop:
+    post:
+      summary: Report plays (proof of play)
+      description: |
+        The daemon numbers the plays, journals them on the data partition and
+        sends them to the cloud in batches. At most 200 per request.
+      operationId: postPlays
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [events]
+              properties:
+                events:
+                  type: array
+                  maxItems: 200
+                  items: { $ref: "#/components/schemas/Play" }
+      responses:
+        "200":
+          description: Journalled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accepted: { type: integer }
+        "400": { description: An event is invalid (the reason is in the body) }
+        "413": { description: Too many events in one request }
+        "507": { description: The journal is full (the screen has been offline too long) }
+  /v1/player/frame:
+    post:
+      summary: The player painted past the splash (the OS health gate waits for it after an update)
+      operationId: postFrame
+      responses:
+        "204": { description: Recorded }
+  /v1/player/setup:
+    post:
+      summary: Save the TV's first-run settings
+      operationId: postSetup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                region: { type: string, maxLength: 8 }
+                language: { type: string, maxLength: 16 }
+                name: { type: string, maxLength: 120, description: Used until the screen is claimed }
+                done: { type: boolean, description: The first-run screens are finished }
+      responses:
+        "200": { description: Saved }
+        "400": { description: "A value is too long, or the body is not JSON" }
+  /v1/player/network-setup:
+    post:
+      summary: Raise the setup network again (someone at the screen wants another Wi-Fi)
+      operationId: postNetworkSetup
+      responses:
+        "204": { description: The setup network is coming up; state events carry its details }
+        "409": { description: It is already up }
+  /v1/player/power:
+    post:
+      summary: Restart or shut down
+      operationId: postPower
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { enum: [reboot, shutdown] }
+      responses:
+        "204": { description: "The power screen shows (state.power), then the device acts" }
+        "400": { description: Unknown action }
+  /v1/player/ota:
+    post:
+      summary: Record Download or Later for an offered update
+      operationId: postOta
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [download]
+              properties:
+                download: { type: boolean }
+      responses:
+        "200": { description: Recorded }
+components:
+  schemas:
+    State:
+      type: object
+      required: [device_id, name, claimed, cloud_online, network_ssid, region, language, setup_complete, power, display_on]
+      properties:
+        device_id: { type: string }
+        name: { type: string }
+        claimed: { type: boolean }
+        org: { type: string, description: "The organization's name, when claimed" }
+        cloud_online: { type: boolean }
+        network_ssid: { type: string, description: The Wi-Fi the screen is on ("" for none) }
+        setup:
+          description: The setup network, while it is up
+          type: object
+          required: [ssid, psk, pin, url]
+          properties:
+            ssid: { type: string }
+            psk: { type: string }
+            pin: { type: string, pattern: "^[0-9]{6}$" }
+            url: { type: string, description: 'What the setup QR code carries: nexiq://setup?device=&pin=&psk=&ssid=' }
+        pairing:
+          description: The code and link an unclaimed screen shows (absent once expired)
+          type: object
+          required: [code, claim_url, expires_at]
+          properties:
+            code: { type: string, description: XXXX-XXXX }
+            claim_url: { type: string }
+            expires_at: { type: string, format: date-time }
+        claim_rejected:
+          type: string
+          enum: [expired, used, wrong_org, invalid, plan_limit]
+          description: Why a phone's claim intent was not accepted
+        region: { type: string }
+        language: { type: string }
+        setup_complete: { type: boolean }
+        power: { enum: [reboot, shutdown, ""] }
+        display_on: { type: boolean, description: False while the cloud has the display off }
+        identify_until: { type: string, format: date-time, description: Show the screen's name until then }
+        about:
+          type: object
+          description: The box, for Settings > General > About. Absent fields are unknown.
+          properties:
+            model: { type: string, description: "The board, as its device tree names it" }
+            os_version: { type: string }
+            daemon_version: { type: string }
+            player_version: { type: string }
+            storage_free_mb: { type: integer }
+            storage_total_mb: { type: integer }
+            memory_used_mb: { type: integer }
+            memory_total_mb: { type: integer }
+            wifi:
+              type: object
+              properties:
+                ssid: { type: string }
+                signal: { type: integer, minimum: 0, maximum: 100 }
+                ip: { type: string }
+                mac: { type: string }
+            bluetooth: { type: string, description: "The adapter's address; absent without one" }
+        ota:
+          type: object
+          description: The update under way, when there is one (nexiqd's internal/ota). Absent when none.
+          required: [phase]
+          properties:
+            phase:
+              enum: [offered, downloading, verifying, installing, reboot_pending, confirming, deferred]
+            version: { type: string }
+            progress: { type: number, minimum: 0, maximum: 1 }
+            mandatory: { type: boolean, description: No Later on the TV }
+            error: { type: string, description: "What went wrong, for people" }
+            deferred_until: { type: string, format: date-time, description: When a deferred update goes on }
+            sideload: { type: boolean, description: The bundle came from a phone }
+        ble:
+          type: object
+          description: "Bluetooth setup (protocol/ble-setup.md). Absent on hardware without Bluetooth, or once the screen is claimed."
+          required: [phase]
+          properties:
+            phase:
+              enum: [advertising, connected, confirm, authorized, locked]
+              description: "advertising: ask for a phone to come close. confirm: show code. locked: too many wrong codes, for a few minutes."
+            code: { type: string, pattern: "^[0-9]{4}$", description: "The digits to match on the phone, in confirm" }
+            phone: { type: string, maxLength: 40, description: What the connected phone calls itself }
+    Program:
+      type: object
+      required: [manifest_version, target, playlists, layouts, widgets, assets]
+      properties:
+        manifest_version: { type: integer }
+        target:
+          type: object
+          required: [kind]
+          properties:
+            kind: { enum: [playlist, layout, none] }
+            ref: { type: string }
+        schedule_id: { type: string, description: The schedule showing the target; absent for the default }
+        until: { type: string, format: date-time, description: When the program may next change }
+        playlists: { type: object, description: As in the manifest }
+        layouts: { type: object, description: As in the manifest }
+        widgets: { type: object, description: As in the manifest }
+        assets:
+          type: object
+          additionalProperties:
+            type: object
+            required: [kind, name, url, cached]
+            properties:
+              kind: { type: string }
+              name: { type: string }
+              url: { type: string, description: "http://127.0.0.1:8090/v1/player/assets/{id}" }
+              path: { type: string, description: "The cached file, once cached: video plays from it (GStreamer)" }
+              cached: { type: boolean }
+    Command:
+      type: object
+      required: [name]
+      properties:
+        name: { enum: [identify, refresh, display_power] }
+        args: { type: object }
+    Play:
+      type: object
+      required: [started_at, outcome]
+      properties:
+        started_at: { type: string, format: date-time }
+        duration_ms: { type: integer, minimum: 0, maximum: 86400000 }
+        playlist_id: { type: string, maxLength: 128 }
+        item_id: { type: string, maxLength: 128 }
+        layout_id: { type: string, maxLength: 128 }
+        zone_id: { type: string, maxLength: 128 }
+        asset_id: { type: string, maxLength: 128 }
+        asset_sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+        outcome: { enum: [played, skipped, error] }

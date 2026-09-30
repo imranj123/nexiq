@@ -1,0 +1,8 @@
+[Unit]
+Description=Confirm the updated slot when nexiqd finds it healthy
+
+[Path]
+PathExists=/run/nexiq/confirm
+
+[Install]
+WantedBy=multi-user.target

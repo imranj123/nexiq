@@ -1,0 +1,6 @@
+[Unit]
+Description=Power off the Nexiq Box
+
+[Service]
+Type=oneshot
+ExecStart=/sbin/poweroff

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexiq.app/schemas/device/v1/claimed.schema.json",
+  "title": "claimed",
+  "description": "C→D: an organization claimed the device.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "org": {
+      "$ref": "defs.schema.json#/$defs/org"
+    },
+    "device_name": {
+      "type": "string",
+      "maxLength": 200
+    }
+  },
+  "required": [
+    "org",
+    "device_name"
+  ]
+}

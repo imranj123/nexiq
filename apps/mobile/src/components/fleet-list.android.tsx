@@ -1,0 +1,259 @@
+import { Column, FilterChip, Icon, Row, Text } from "@expo/ui/jetpack-compose";
+import { fillMaxWidth, padding } from "@expo/ui/jetpack-compose/modifiers";
+import type { Device } from "@/lib/api";
+import { typeScale } from "@/constants/m3";
+import { palette } from "@/theme/material";
+import { VenueButton } from "@/components/venue-button";
+import { M3Banner, M3Empty, M3Screen } from "@/components/m3";
+import {
+  BigValue,
+  Card,
+  CardCaption,
+  CardHeading,
+  CardPair,
+  CardRow,
+  CardTitle,
+  Gap,
+  Grow,
+  HalfFiller,
+  IconBlob,
+  StatusPill,
+  stateColors,
+  Ticks,
+} from "@/components/m3/cards.android";
+import { FLEET_FILTERS, type FleetListProps } from "./fleet-list-types";
+
+/** A tick per screen on the headline card — enough to read at a glance. */
+const MAX_TICKS = 24;
+
+/**
+ * Fleet for Android, in the NEXIQ card language drawn in Material 3
+ * Expressive: the headline card in the wallpaper's primary container with how
+ * much of the fleet is live, what needs attention first, then every screen as
+ * a card in a two-column grid. iOS draws the same layout in Liquid Glass
+ * (`ios/fleet-list.tsx`).
+ *
+ * The Material large top app bar, pull-to-refresh and filter chips stay.
+ */
+export function FleetList({
+  devices,
+  total,
+  onlineCount,
+  filter,
+  onFilterChange,
+  playlistName,
+  deliveryLabel,
+  lastSeen,
+  attentionCount,
+  loading,
+  refreshing,
+  onRefresh,
+  onSelect,
+  error,
+  onRetry,
+  onDismissError,
+  venue,
+  updatedAt,
+  notice,
+  updates,
+}: FleetListProps) {
+  const offline = total - onlineCount;
+  const rows: Device[][] = [];
+  for (let i = 0; i < devices.length; i += 2) rows.push(devices.slice(i, i + 2));
+  const ticks = Math.min(total, MAX_TICKS);
+
+  return (
+    <M3Screen
+      leading={<VenueButton />}
+      title="Fleet"
+      subtitle={
+        [
+          venue?.name,
+          updatedAt ? `Updated ${freshness(updatedAt)}` : null,
+          attentionCount ? `${attentionCount} need attention` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ") || `${total} screen${total === 1 ? "" : "s"}`
+      }
+      refreshing={refreshing}
+      onRefresh={onRefresh}
+      snackbar={{ message: error, actionLabel: "Retry", onAction: onRetry, onDismiss: onDismissError }}
+    >
+      {notice ? <M3Banner message={notice} /> : null}
+      {updates ? (
+        <Card tone="tonal" onPress={updates.onPress}>
+          <CardRow>
+            <IconBlob icon={require("@/assets/icons/system_update.xml")} shape="puffy" emphasis size={44} tone="tonal" />
+            <Grow>
+              <CardTitle tone="tonal">{updates.title}</CardTitle>
+              <CardCaption tone="tonal">{updates.meta}</CardCaption>
+            </Grow>
+          </CardRow>
+        </Card>
+      ) : null}
+      <Card tone="hero" spacing={16}>
+        <CardRow>
+          <Grow>
+            <CardCaption tone="hero">Screens online</CardCaption>
+            <BigValue value={String(onlineCount)} unit={`of ${total}`} tone="hero" />
+          </Grow>
+          <IconBlob icon={require("@/assets/icons/sensors.xml")} shape="cookie" emphasis size={60} />
+        </CardRow>
+        {total > 0 ? <Ticks total={ticks} lit={Math.round((onlineCount / total) * ticks)} /> : null}
+        <StatusPill
+          tone="hero"
+          color={offline > 0 ? palette.error : stateColors().online}
+          label={offline > 0 ? `${offline} offline` : "All reporting"}
+        />
+      </Card>
+
+      <NeedsAttention
+        offline={devices.filter((device) => !device.online)}
+        count={offline}
+        lastSeen={lastSeen}
+        onOpen={onSelect}
+        onShowAll={() => onFilterChange("offline")}
+      />
+
+      <CardHeading title="Screens" count={devices.length} />
+      <Row modifiers={[fillMaxWidth(), padding(0, 0, 0, 8)]} horizontalArrangement={{ spacedBy: 8 }}>
+        {FLEET_FILTERS.map((item) => (
+          <FilterChip
+            key={item.key}
+            selected={filter === item.key}
+            onClick={() => onFilterChange(item.key)}
+            border={{ width: 1, color: filter === item.key ? "#00000000" : palette.outlineVariant }}
+            colors={{
+              containerColor: palette.surfaceContainerLow,
+              labelColor: palette.onSurfaceVariant,
+              selectedContainerColor: palette.secondaryContainer,
+              selectedLabelColor: palette.onSecondaryContainer,
+            }}
+          >
+            <FilterChip.Label>
+              <Text style={typeScale.labelLarge}>{item.label}</Text>
+            </FilterChip.Label>
+          </FilterChip>
+        ))}
+      </Row>
+
+      {rows.map((row) => (
+        <CardPair key={row.map((device) => device.id).join("+")}>
+          {row.map((device) => (
+            <ScreenCard
+              key={device.id}
+              device={device}
+              playlist={playlistName(device.playlist_id)}
+              delivery={deliveryLabel?.(device)}
+              seen={lastSeen(device.last_seen)}
+              onPress={() => onSelect(device.id)}
+            />
+          ))}
+          {row.length === 1 ? <HalfFiller /> : null}
+        </CardPair>
+      ))}
+
+      {!loading && devices.length === 0 ? (
+        <M3Empty
+          title={total === 0 ? "No screens yet" : `No ${filter} screens`}
+          icon={require("@/assets/icons/monitor.xml")}
+          body={
+            total === 0
+              ? "Tap Setup to put a player on Wi-Fi and pair it with the code it shows."
+              : "Change the filter to see the rest of the fleet."
+          }
+        />
+      ) : null}
+    </M3Screen>
+  );
+}
+
+/** "just now", "5 min ago" — how fresh the fleet picture is. */
+function freshness(at: number): string {
+  const minutes = Math.floor((Date.now() - at) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  return `${Math.floor(minutes / 60)} h ago`;
+}
+
+/**
+ * The first thing to fix, as a tonal card under the headline: one offline
+ * screen opens straight to it, several open the offline filter.
+ */
+function NeedsAttention({
+  offline,
+  count,
+  lastSeen,
+  onOpen,
+  onShowAll,
+}: {
+  offline: Device[];
+  count: number;
+  lastSeen: (iso: string | null) => string;
+  onOpen: (id: string) => void;
+  onShowAll: () => void;
+}) {
+  if (count === 0) return null;
+  const only = count === 1 ? offline[0] : undefined;
+  const title = only ? `${only.name || only.id} is offline` : `${count} screens are offline`;
+  const detail = only
+    ? `Last seen ${lastSeen(only.last_seen)} · check its power and Wi-Fi`
+    : offline
+        .slice(0, 3)
+        .map((device) => device.name || device.id)
+        .join(", ");
+  return (
+    <>
+      <Gap />
+      <Card tone="tonal" onPress={only ? () => onOpen(only.id) : onShowAll}>
+        <CardRow>
+          <IconBlob icon={require("@/assets/icons/warning.xml")} shape="burst" emphasis size={44} />
+          <Grow>
+            <CardTitle tone="tonal">{title}</CardTitle>
+            <CardCaption tone="tonal" lines={2}>
+              {detail}
+            </CardCaption>
+          </Grow>
+          <Icon source={require("@/assets/icons/chevron_right.xml")} size={24} tint={palette.onSecondaryContainer} />
+        </CardRow>
+      </Card>
+    </>
+  );
+}
+
+function ScreenCard({
+  device,
+  playlist,
+  delivery,
+  seen,
+  onPress,
+}: {
+  device: Device;
+  playlist: string;
+  delivery?: string;
+  seen: string;
+  onPress: () => void;
+}) {
+  return (
+    <Card half onPress={onPress} spacing={10}>
+      <CardRow>
+        <IconBlob
+          icon={device.online ? require("@/assets/icons/monitor_fill.xml") : require("@/assets/icons/monitor.xml")}
+          shape={device.online ? "cookie" : "circle"}
+          emphasis={device.online}
+          size={44}
+        />
+        <Grow />
+        <Icon source={require("@/assets/icons/arrow_outward.xml")} size={20} tint={palette.onSurfaceVariant} />
+      </CardRow>
+      <Column verticalArrangement={{ spacedBy: 2 }}>
+        <CardTitle>{device.name || device.id}</CardTitle>
+        <CardCaption lines={1}>{[delivery, playlist].filter(Boolean).join(" · ")}</CardCaption>
+      </Column>
+      <StatusPill
+        color={device.online ? stateColors().online : stateColors().offline}
+        label={device.online ? "Online" : seen}
+      />
+    </Card>
+  );
+}

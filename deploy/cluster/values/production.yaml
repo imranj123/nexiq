@@ -1,0 +1,4 @@
+clusterName: nexiq-production
+domain: nexiq.app
+monitoring:
+  retention: 30d

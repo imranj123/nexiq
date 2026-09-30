@@ -1,0 +1,8 @@
+You're invited to the NEXIQ platform team
+Hello,
+
+{{.inviter}} invited you to the NEXIQ platform team as {{.role}}.
+
+Accept the invitation: {{.action_url}}
+
+You'll set a password and an authenticator app. The invitation expires on {{.expires}}.

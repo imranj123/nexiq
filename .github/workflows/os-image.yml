@@ -1,0 +1,254 @@
+# Appliance OS images, built on the self-hosted Buildroot runner, whose named
+# volumes (nexiq-br-<board>, nexiq-br-dl) keep toolchains, downloads and
+# outputs between builds so a nightly is incremental.
+#
+#   nightly      every production board plus QEMU; dev channel, development
+#                flavour; update bundles signed with the development key; then
+#                the emulated A/B update test on the Pi 3 image
+#   device-v*    every production board, release flavour, beta and stable
+#                channels, bundles signed through PKCS#11 by the release key
+#                (os/rauc/README.md), attached to the GitHub release
+#                release.yml created
+#   dispatch     any board, channel and flavour; `hosted` builds one board on a
+#                GitHub-hosted runner when the self-hosted one is unavailable
+#
+# Never runs for pull requests: the self-hosted runner only ever builds code
+# that is already on this repository's main branch or a release tag.
+name: OS image
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  push:
+    tags: ["device-v*"]
+  workflow_dispatch:
+    inputs:
+      board:
+        description: Board (or "all" for every production board)
+        type: choice
+        default: rpi4_64_prebuilt
+        options:
+          - all
+          - rpi4_64_prebuilt
+          - rpi5_prebuilt
+          - rpizero2w_64_prebuilt
+          - rpi3_64_prebuilt
+          - qemu_aarch64
+      channel:
+        description: Which cloud the image talks to
+        type: choice
+        default: dev
+        options: [dev, beta, stable]
+      flavor:
+        description: development allows root on the console; release does not
+        type: choice
+        default: development
+        options: [development, release]
+      runner:
+        description: Where to build
+        type: choice
+        default: self-hosted
+        options: [self-hosted, hosted]
+
+permissions: {}
+
+concurrency:
+  group: os-image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # Scheduled runs only in the canonical repository, never in forks.
+    if: github.event_name != 'schedule' || github.repository == 'arshadaiyoob/digi-menu'
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      runner: ${{ steps.plan.outputs.runner }}
+      version: ${{ steps.plan.outputs.version }}
+      signing: ${{ steps.plan.outputs.signing }}
+      ab-test: ${{ steps.plan.outputs.ab-test }}
+    steps:
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          BOARD: ${{ inputs.board }}
+          CHANNEL: ${{ inputs.channel }}
+          FLAVOR: ${{ inputs.flavor }}
+          RUNNER: ${{ inputs.runner }}
+        run: |
+          production='["rpi4_64_prebuilt","rpi5_prebuilt","rpizero2w_64_prebuilt","rpi3_64_prebuilt"]'
+          case "$EVENT" in
+            schedule)
+              boards="$(jq -c '. + ["qemu_aarch64"]' <<<"$production")"
+              builds='[{"channel":"dev","flavor":"development"}]'
+              version="0.0.0-nightly.$(date -u +%Y%m%d)"
+              runner=self-hosted ;;
+            push)
+              boards="$production"
+              builds='[{"channel":"beta","flavor":"release"},{"channel":"stable","flavor":"release"}]'
+              version="${GITHUB_REF_NAME#device-v}"
+              runner=self-hosted ;;
+            workflow_dispatch)
+              if [[ "$BOARD" == all ]]; then boards="$production"; else boards="[\"$BOARD\"]"; fi
+              if [[ "$CHANNEL" == stable && "$FLAVOR" != release ]]; then
+                echo "::error::stable images are release flavour"
+                exit 1
+              fi
+              if [[ "$RUNNER" == hosted && "$BOARD" == all ]]; then
+                echo "::error::a hosted runner builds one board at a time (disk)"
+                exit 1
+              fi
+              builds="[{\"channel\":\"$CHANNEL\",\"flavor\":\"$FLAVOR\"}]"
+              version="0.0.0-dev.${GITHUB_RUN_NUMBER}"
+              runner="$RUNNER" ;;
+          esac
+          # Release bundles are signed only for release tags; the key lives
+          # in the KMS/HSM behind the self-hosted runner.
+          if [[ "$EVENT" == push ]]; then signing=pkcs11; else signing=dev; fi
+          # The A/B test runs on the Pi 3 development image, where it was built.
+          ab=false
+          if [[ "$EVENT" == schedule ]]; then ab=true; fi
+          if [[ "$EVENT" == workflow_dispatch && "$RUNNER" != hosted && "$FLAVOR" == development &&
+                ( "$BOARD" == all || "$BOARD" == rpi3_64_prebuilt ) ]]; then ab=true; fi
+          echo "signing=$signing" >>"$GITHUB_OUTPUT"
+          echo "ab-test=$ab" >>"$GITHUB_OUTPUT"
+          if [[ "$runner" == hosted ]]; then
+            echo 'runner="ubuntu-24.04"' >>"$GITHUB_OUTPUT"
+          else
+            echo 'runner=["self-hosted","linux","buildroot"]' >>"$GITHUB_OUTPUT"
+          fi
+          echo "matrix=$(jq -cn --argjson b "$boards" --argjson x "$builds" '{board: $b, build: [$x]}')" >>"$GITHUB_OUTPUT"
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+
+  build:
+    name: ${{ matrix.board }}
+    needs: plan
+    runs-on: ${{ fromJSON(needs.plan.outputs.runner) }}
+    timeout-minutes: 600
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      # One board at a time: they share the download cache and the disk.
+      max-parallel: 1
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      BOARD: ${{ matrix.board }}
+      NEXIQ_OS_VERSION: ${{ needs.plan.outputs.version }}
+      NEXIQ_GIT_SHA: ${{ github.sha }}
+      SIGNING: ${{ needs.plan.outputs.signing }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Free disk (hosted runner)
+        if: runner.environment == 'github-hosted'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache && df -h
+      - name: Build, verify and package each channel
+        env:
+          BUILDS: ${{ toJSON(matrix.build) }}
+          # Release signing (repository variables; the runner's own
+          # environment when they are unset). Never a secret: the key stays
+          # in the KMS/HSM, and its PIN with the runner (deploy/runners).
+          VAR_PKCS11_URI: ${{ vars.NEXIQ_PKCS11_URI }}
+          VAR_PKCS11_MODULE: ${{ vars.RAUC_PKCS11_MODULE }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          # The heavy build happens once; another channel or flavour only
+          # re-runs the rootfs finalisation and image assembly.
+          for row in $(jq -c '.[]' <<<"$BUILDS"); do
+            channel="$(jq -r .channel <<<"$row")"
+            flavor="$(jq -r .flavor <<<"$row")"
+            echo "::group::${BOARD} ${channel}/${flavor}"
+            NEXIQ_CHANNEL="$channel" NEXIQ_FLAVOR="$flavor" bash os/docker/build.sh "$BOARD"
+            name="nexiq-os-${NEXIQ_OS_VERSION}-${BOARD}-${channel}"
+            if [[ "$BOARD" == qemu_aarch64 ]]; then
+              bash os/qemu/boot-smoke.sh
+              docker run --rm -v "nexiq-br-${BOARD}:/work:ro" -v "$PWD/out:/out" debian:bookworm-slim sh -euc "
+                cd /work/buildroot/output/images && tar -cJf /out/${name}.tar.xz Image rootfs.ext2"
+            else
+              bash os/tests/verify-image.sh "$BOARD"
+              docker run --rm -v "nexiq-br-${BOARD}:/work:ro" -v "$PWD/out:/out" debian:bookworm-slim sh -euc "
+                xz -T0 -6 -c /work/buildroot/output/images/sdcard.img >/out/${name}.img.xz"
+              # The same build as an update bundle (os/rauc/README.md).
+              if [[ "$SIGNING" == dev && "$flavor" == release ]]; then
+                echo "::notice::${BOARD} ${channel}: no bundle; release images trust only the release signer (device-v* tags)"
+              else
+                if [[ "$SIGNING" == pkcs11 ]]; then
+                  export NEXIQ_PKCS11_URI="${VAR_PKCS11_URI:-${NEXIQ_PKCS11_URI:-}}"
+                  export RAUC_PKCS11_MODULE="${VAR_PKCS11_MODULE:-${RAUC_PKCS11_MODULE:-}}"
+                fi
+                NEXIQ_SIGNING="$SIGNING" bash os/rauc/build-bundle.sh "$BOARD" out --out "/out/${name}.raucb"
+              fi
+            fi
+            echo "::endgroup::"
+          done
+          # Licences and versions of everything in the image.
+          bash os/docker/build.sh "$BOARD" legal-info >/dev/null
+          docker run --rm -v "nexiq-br-${BOARD}:/work:ro" -v "$PWD/out:/out" debian:bookworm-slim sh -euc "
+            cp /work/buildroot/output/legal-info/manifest.csv /out/nexiq-os-${NEXIQ_OS_VERSION}-${BOARD}-packages.csv"
+          # Container-written files are root's; the runner must be able to
+          # clean its workspace next time.
+          docker run --rm -v "$PWD/out:/out" debian:bookworm-slim chown -R "$(id -u):$(id -g)" /out
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: os-${{ matrix.board }}
+          path: out/
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'schedule' && 7 || 30 }}
+
+  ab-test:
+    name: A/B update test (emulated Pi 3)
+    needs: [plan, build]
+    # Only on a build that fully succeeded: a failed leg would leave the Pi 3
+    # volume holding an older image.
+    if: needs.plan.outputs.ab-test == 'true' && needs.build.result == 'success'
+    runs-on: ["self-hosted", "linux", "buildroot"]
+    timeout-minutes: 240
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Bundles, USB sticks and the SD copy
+        run: bash os/qemu/ab-prepare.sh "$RUNNER_TEMP/ab" rpi3_64_prebuilt
+      - name: Install, power cut, rollback, recovery
+        run: python3 os/qemu/ab-test.py "$RUNNER_TEMP/ab"
+      - name: Console logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ab-test-console
+          path: ${{ runner.temp }}/ab/logs/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Clean up
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/ab"
+
+  publish:
+    name: Attach to the release
+    needs: [plan, build]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write # release assets
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Checksums and upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd assets
+          sha256sum -- * >SHA256SUMS
+          cat SHA256SUMS
+          gh release upload "$GITHUB_REF_NAME" -- * --repo "$GITHUB_REPOSITORY" --clobber

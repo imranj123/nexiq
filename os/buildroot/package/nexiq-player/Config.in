@@ -1,0 +1,20 @@
+config BR2_PACKAGE_NEXIQ_PLAYER
+	bool "nexiq-player"
+	depends on BR2_PACKAGE_FLUTTER_PI || BR2_PACKAGE_NEXIQ_FLUTTER_PI
+	select BR2_PACKAGE_HOST_FLUTTER_SDK_BIN
+	help
+	  NEXIQ signage player: the Flutter application rendered by
+	  flutter-pi on the appliance display.
+
+	  Built from player/ in this repository and AOT-compiled to
+	  libapp.so, installed in the meta-flutter filesystem layout
+	  that flutter-pi expects.
+
+	  Works with either embedder: BR2_PACKAGE_FLUTTER_PI (which
+	  builds the Flutter engine from source) or
+	  BR2_PACKAGE_NEXIQ_FLUTTER_PI (which uses prebuilt engine
+	  binaries). The prebuilt route is strongly preferred — see
+	  nexiq-flutter-engine-bin for why.
+
+comment "nexiq-player needs flutter-pi (upstream or the prebuilt-engine variant)"
+	depends on !BR2_PACKAGE_FLUTTER_PI && !BR2_PACKAGE_NEXIQ_FLUTTER_PI

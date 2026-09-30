@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexiq.app/schemas/device/v1/pairing_code_request.schema.json",
+  "title": "pairing_code_request",
+  "description": "D→C: the last code expired; send a new one.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {},
+  "required": []
+}

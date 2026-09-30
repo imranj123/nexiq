@@ -1,0 +1,7 @@
+# Labels of the self-hosted runners: the Buildroot runner
+# (deploy/runners/README.md) and the restore-drill runner in production's
+# network (docs/runbooks/disaster-recovery.md).
+self-hosted-runner:
+  labels:
+    - buildroot
+    - nexiq-dr

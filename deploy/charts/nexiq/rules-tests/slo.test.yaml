@@ -1,0 +1,77 @@
+# promtool unit tests for the SLO alerts, run by deploy/scripts/chart-check.sh
+# against the rules rendered from ci/full-values.yaml (release "nexiq" in
+# namespace "nexiq").
+rule_files: [rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  # 2% of requests failing: 20× the 0.1% budget, so the fast burn pages.
+  - interval: 1m
+    input_series:
+      - series: 'nexiq_http_requests_total{namespace="nexiq", service="nexiq-api", code="200"}'
+        values: '0+980x120'
+      - series: 'nexiq_http_requests_total{namespace="nexiq", service="nexiq-api", code="500"}'
+        values: '0+20x120'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: NexiqAPIErrorBudgetBurnFast
+        exp_alerts:
+          - exp_labels: {severity: critical, slo: api-availability}
+            exp_annotations:
+              runbook_url: "https://github.com/arshadaiyoob/digi-menu/blob/main/docs/runbooks/alerts.md#nexiqapierrorbudgetburnfast"
+              summary: "The API is spending its 99.9% availability budget 14× too fast"
+              description: "At this rate the month's error budget is gone in about two days."
+
+  # 0.05% failing is within budget: nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'nexiq_http_requests_total{namespace="nexiq", service="nexiq-api", code="200"}'
+        values: '0+9995x400'
+      - series: 'nexiq_http_requests_total{namespace="nexiq", service="nexiq-api", code="500"}'
+        values: '0+5x400'
+    alert_rule_test:
+      - eval_time: 390m
+        alertname: NexiqAPIErrorBudgetBurnFast
+        exp_alerts: []
+      - eval_time: 390m
+        alertname: NexiqAPIErrorBudgetBurnSlow
+        exp_alerts: []
+
+  # 0.8% failing for hours: the slow burn tickets, the fast one stays quiet.
+  - interval: 1m
+    input_series:
+      - series: 'nexiq_http_requests_total{namespace="nexiq", service="nexiq-api", code="200"}'
+        values: '0+992x400'
+      - series: 'nexiq_http_requests_total{namespace="nexiq", service="nexiq-api", code="500"}'
+        values: '0+8x400'
+    alert_rule_test:
+      - eval_time: 390m
+        alertname: NexiqAPIErrorBudgetBurnSlow
+        exp_alerts:
+          - exp_labels: {severity: warning, slo: api-availability}
+            exp_annotations:
+              runbook_url: "https://github.com/arshadaiyoob/digi-menu/blob/main/docs/runbooks/alerts.md#nexiqapierrorbudgetburnslow"
+              summary: "The API is spending its 99.9% availability budget 6× too fast"
+      - eval_time: 390m
+        alertname: NexiqAPIErrorBudgetBurnFast
+        exp_alerts: []
+
+  # Screens taking about a minute to apply changes.
+  - interval: 1m
+    input_series:
+      - series: 'nexiq_manifest_propagation_seconds_bucket{namespace="nexiq", service="nexiq-gateway", le="30"}'
+        values: '0+1x60'
+      - series: 'nexiq_manifest_propagation_seconds_bucket{namespace="nexiq", service="nexiq-gateway", le="60"}'
+        values: '0+10x60'
+      - series: 'nexiq_manifest_propagation_seconds_bucket{namespace="nexiq", service="nexiq-gateway", le="+Inf"}'
+        values: '0+10x60'
+      - series: 'nexiq_manifest_propagation_seconds_count{namespace="nexiq", service="nexiq-gateway"}'
+        values: '0+10x60'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: NexiqManifestPropagationSlow
+        exp_alerts:
+          - exp_labels: {severity: warning, slo: manifest-propagation}
+            exp_annotations:
+              runbook_url: "https://github.com/arshadaiyoob/digi-menu/blob/main/docs/runbooks/alerts.md#nexiqmanifestpropagationslow"
+              summary: "Changes take more than 30 s to reach screens (p95)"

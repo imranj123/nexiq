@@ -1,0 +1,18 @@
+<resources>
+  <string name="nexiq_widget_label">NEXIQ Fleet</string>
+  <string name="nexiq_widget_description">Which screens are online, and what each is playing.</string>
+
+  <string name="nexiq_widget_config_title">Widget settings</string>
+  <string name="nexiq_widget_config_subtitle">Choose which screens this widget shows.</string>
+  <string name="nexiq_widget_config_saving">Updating the widget…</string>
+  <string name="nexiq_widget_config_status">Show</string>
+  <string name="nexiq_widget_config_all">All</string>
+  <string name="nexiq_widget_config_online">Online only</string>
+  <string name="nexiq_widget_config_offline">Offline only</string>
+  <string name="nexiq_widget_config_whole_fleet">Follow the whole fleet</string>
+  <string name="nexiq_widget_config_whole_fleet_hint">New screens appear automatically</string>
+  <string name="nexiq_widget_config_search">Search screens</string>
+  <string name="nexiq_widget_config_empty">Open NEXIQ once to load your screens</string>
+  <string name="nexiq_widget_config_save">Save</string>
+  <string name="nexiq_widget_config_cancel">Cancel</string>
+</resources>

@@ -1,0 +1,51 @@
+config BR2_PACKAGE_NEXIQ_FLUTTER_ENGINE_BIN
+	bool "nexiq-flutter-engine-bin (prebuilt Flutter engine)"
+	depends on BR2_aarch64
+	depends on BR2_TOOLCHAIN_USES_GLIBC
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on !BR2_STATIC_LIBS
+	help
+	  Prebuilt Flutter engine for ARM, from ardera/flutter-ci — the
+	  same binaries flutter-pi is normally deployed with.
+
+	  This exists as an alternative to BR2_PACKAGE_FLUTTER_ENGINE,
+	  which does not download a prebuilt engine: it gclient-syncs the
+	  entire Flutter engine source tree (7.7 GB before compiling
+	  anything) and builds it with gn/ninja at Chromium scale,
+	  needing roughly 30-60 GB and many hours. That is not viable on
+	  a normal build host.
+
+	  The binaries are pinned to the engine revision belonging to the
+	  Flutter SDK that host-flutter-sdk-bin installs, because the AOT
+	  snapshot format and embedder ABI are version-locked: a mismatch
+	  builds cleanly and then fails at runtime.
+
+	  Enabling this means NOT enabling BR2_PACKAGE_FLUTTER_PI, whose
+	  Config.in selects the from-source engine. Use
+	  BR2_PACKAGE_NEXIQ_FLUTTER_PI instead.
+
+if BR2_PACKAGE_NEXIQ_FLUTTER_ENGINE_BIN
+
+choice
+	prompt "engine CPU variant"
+	default BR2_PACKAGE_NEXIQ_FLUTTER_ENGINE_BIN_CPU_GENERIC
+	help
+	  ardera publishes CPU-tuned engine builds. Generic works on any
+	  ARM64 Pi; the tuned builds are compiled for that CPU.
+
+config BR2_PACKAGE_NEXIQ_FLUTTER_ENGINE_BIN_CPU_GENERIC
+	bool "aarch64-generic"
+
+config BR2_PACKAGE_NEXIQ_FLUTTER_ENGINE_BIN_CPU_PI3
+	bool "pi3-64 (Pi 3 / Zero 2 W)"
+
+config BR2_PACKAGE_NEXIQ_FLUTTER_ENGINE_BIN_CPU_PI4
+	bool "pi4-64 (Pi 4 / CM4)"
+
+endchoice
+
+endif
+
+comment "prebuilt Flutter engine needs an ARM64 glibc toolchain w/ C++ and dynamic libs"
+	depends on !BR2_aarch64 || !BR2_TOOLCHAIN_USES_GLIBC \
+		|| !BR2_INSTALL_LIBSTDCPP || BR2_STATIC_LIBS

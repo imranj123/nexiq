@@ -1,0 +1,24 @@
+[Unit]
+Description=NEXIQ boot screen (framebuffer stage)
+Documentation=file:///usr/share/nexiq/splash/geometry.env
+# Starts as early as systemd can: from sysinit.target when the framebuffer
+# already exists (a built-in fb driver), and from udev (70-nexiq-splash.rules)
+# when it appears later (vc4 fbdev emulation, a module). It is deliberately
+# NOT ordered after dev-fb0.device: that unit only goes active once udev
+# coldplug has processed it, seconds after /dev/fb0 exists, and those seconds
+# are exactly the black gap this program is here to close.
+DefaultDependencies=no
+ConditionPathExists=/dev/fb0
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/nexiq-splash
+# Progress is saved here on stop, so a restart and the player both continue
+# the bar instead of starting it over.
+RuntimeDirectory=nexiq-splash
+RuntimeDirectoryPreserve=yes
+
+[Install]
+WantedBy=sysinit.target

@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The picker's preview. Glance cannot generate one below API 35, and without
+  this the picker shows the app icon on a blank card, which says nothing about
+  what the widget does.
+
+  Two constraints shape this file:
+
+  - The launcher inflates it under RemoteViews restrictions, so only view
+    classes RemoteViews allows. An earlier version used Space elements and
+    layout includes and the picker refused it outright with "Couldn't add
+    widget." Hence one flat file of LinearLayout / TextView / ImageView, with
+    spacing done by margins and weights.
+  - Colours come from @color/nexiq_preview_* rather than fixed values, so the
+    preview follows light and dark like every other widget in the picker. The
+    widget itself gets this free from GlanceTheme; a plain layout does not.
+
+  It mirrors the real 4x2 layout: mark and count, tiles led by a screen icon
+  with a name and what each is playing, and the round refresh chip.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:orientation="vertical"
+  android:padding="12dp"
+  android:background="@drawable/nexiq_widget_card_single"
+  android:backgroundTint="@color/nexiq_preview_bg">
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical">
+
+    <ImageView
+      android:layout_width="26dp"
+      android:layout_height="26dp"
+      android:layout_marginEnd="7dp"
+      android:src="@drawable/nexiq_widget_mark"
+      android:tint="@color/nexiq_preview_on"
+      android:contentDescription="@null" />
+
+    <TextView
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:text="4"
+      android:textSize="20sp"
+      android:textStyle="bold"
+      android:textColor="@color/nexiq_preview_on" />
+
+    <TextView
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:text=" of 8 screens online"
+      android:textSize="13sp"
+      android:textColor="@color/nexiq_preview_dim" />
+  </LinearLayout>
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1"
+    android:layout_marginTop="6dp"
+    android:orientation="horizontal">
+
+    <LinearLayout
+      android:layout_width="0dp"
+      android:layout_height="match_parent"
+      android:layout_weight="1"
+      android:layout_marginEnd="6dp"
+      android:orientation="vertical"
+      android:padding="10dp"
+      android:background="@drawable/nexiq_widget_card_single"
+      android:backgroundTint="@color/nexiq_preview_tile">
+
+      <ImageView
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:layout_weight="1"
+        android:layout_gravity="start"
+        android:src="@drawable/nexiq_widget_screen"
+        android:tint="@color/nexiq_preview_on_tile"
+        android:contentDescription="@null" />
+
+      <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Kitchen Board"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:textColor="@color/nexiq_preview_on_tile" />
+
+      <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Offline"
+        android:maxLines="1"
+        android:textSize="10sp"
+        android:textColor="@color/nexiq_preview_on_tile" />
+    </LinearLayout>
+
+    <LinearLayout
+      android:layout_width="0dp"
+      android:layout_height="match_parent"
+      android:layout_weight="1"
+      android:orientation="vertical"
+      android:padding="10dp"
+      android:background="@drawable/nexiq_widget_card_single"
+      android:backgroundTint="@color/nexiq_preview_accent">
+
+      <ImageView
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:layout_weight="1"
+        android:layout_gravity="start"
+        android:src="@drawable/nexiq_widget_screen"
+        android:tint="@color/nexiq_preview_on_accent"
+        android:contentDescription="@null" />
+
+      <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Lobby Left"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:textColor="@color/nexiq_preview_on_accent" />
+
+      <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Daily Menu"
+        android:maxLines="1"
+        android:textSize="10sp"
+        android:textColor="@color/nexiq_preview_on_accent" />
+    </LinearLayout>
+  </LinearLayout>
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="6dp"
+    android:orientation="horizontal"
+    android:gravity="center_vertical">
+
+    <ImageView
+      android:layout_width="28dp"
+      android:layout_height="28dp"
+      android:layout_marginEnd="8dp"
+      android:padding="6dp"
+      android:src="@drawable/nexiq_widget_refresh"
+      android:tint="@color/nexiq_preview_dim"
+      android:background="@drawable/nexiq_widget_circle"
+      android:backgroundTint="@color/nexiq_preview_tile"
+      android:contentDescription="@null" />
+
+    <TextView
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:text="updated just now"
+      android:textSize="10sp"
+      android:textColor="@color/nexiq_preview_dim" />
+  </LinearLayout>
+</LinearLayout>

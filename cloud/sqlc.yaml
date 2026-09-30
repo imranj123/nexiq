@@ -1,0 +1,30 @@
+# Typed queries for the content tables (P5). The schema is the goose
+# migrations themselves; `task gen:sqlc` regenerates internal/store/contentdb
+# and CI fails when the committed code differs.
+version: "2"
+sql:
+  - engine: postgresql
+    schema: internal/db/migrations
+    queries: sql/queries
+    gen:
+      go:
+        package: contentdb
+        out: internal/store/contentdb
+        sql_package: pgx/v5
+        emit_pointers_for_null_types: true
+        emit_empty_slices: true
+        emit_result_struct_pointers: true
+        query_parameter_limit: 0 # always a params struct: no swapped org and id strings
+        overrides:
+          - db_type: jsonb
+            go_type: encoding/json.RawMessage
+          - db_type: jsonb
+            nullable: true
+            go_type: encoding/json.RawMessage
+          - db_type: timestamptz
+            go_type: time.Time
+          - db_type: timestamptz
+            nullable: true
+            go_type:
+              type: time.Time
+              pointer: true

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexiq.app/schemas/device/v1/ota_state.schema.json",
+  "title": "ota_state",
+  "description": "D→C: an update's progress.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "offer_id": {
+      "$ref": "defs.schema.json#/$defs/id"
+    },
+    "phase": {
+      "enum": [
+        "offered",
+        "downloading",
+        "verifying",
+        "installing",
+        "reboot_pending",
+        "confirming",
+        "succeeded",
+        "failed",
+        "rolled_back",
+        "deferred",
+        "cancelled"
+      ]
+    },
+    "progress": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "slot": {
+      "type": "string",
+      "maxLength": 8
+    },
+    "error_code": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "error": {
+      "description": "When failed: why, in words (the installer's reason), for the people looking after the screen.",
+      "type": "string",
+      "maxLength": 300
+    }
+  },
+  "required": [
+    "phase"
+  ]
+}

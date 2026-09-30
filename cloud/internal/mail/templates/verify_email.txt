@@ -1,0 +1,6 @@
+Confirm your email address
+Hello {{.name}},
+
+Confirm that {{.email}} is your address: {{.action_url}}
+
+The link expires in 24 hours. If you didn't create a NEXIQ account, ignore this email.

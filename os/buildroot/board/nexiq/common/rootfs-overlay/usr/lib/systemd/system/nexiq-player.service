@@ -1,0 +1,45 @@
+[Unit]
+Description=NEXIQ flutter-pi signage player
+After=nexiqd.service
+Requires=nexiqd.service
+# flutter-pi needs a DRM device; without dtoverlay=vc4-kms-v3d there is no
+# card0 and starting would only crash-loop.
+ConditionPathExists=/dev/dri/card0
+
+[Service]
+Type=simple
+# Keyboard input: libxkbcommon reads this Compose table first. The image has
+# no X11, so there is no locale one (see the file for why it's empty).
+Environment=XCOMPOSEFILE=/usr/share/nexiq/xkb/Compose
+# Video: the Pi's hardware H.264 decoder (bcm2835-codec) before FFmpeg's.
+# avdec_h264 outranks it by default, and its frames are in system memory,
+# which flutter-pi copies into a GBM buffer as wide as the frame is long: VC4
+# can't allocate that, so a Pi 3 dropped every frame and showed nothing.
+# FFmpeg's H.264 decoder is out altogether: ranked below the hardware one it
+# was still chosen, and a Pi 3 decoding 1080p in software dropped most frames
+# ("buffers are being dropped ... too late"). Other codecs keep FFmpeg.
+# The player then asks the ISP for linear RGB dmabufs (hardwareVideoPipeline).
+# Copying each frame instead froze a clip once the buffers piled up.
+Environment=GST_PLUGIN_FEATURE_RANK=v4l2h264dec:MAX,avdec_h264:NONE
+# The boot screen (nexiq-splash) stays up while flutter-pi loads, and the
+# player ends it once its first frame is on screen (endBootSplash in
+# player/lib/main.dart). Ending it here, at start, left the screen black for
+# the seconds flutter-pi takes to draw on a Pi 3.
+# The bundle path follows the meta-flutter layout that Buildroot's flutter-pi is
+# compiled with (FILESYSTEM_LAYOUT=meta-flutter).
+ExecStart=/usr/bin/flutter-pi --release /usr/share/flutter/nexiq_player/release
+# No NEXIQ_PLAYER_API here on purpose: the player hardcodes
+# http://127.0.0.1:8090 in player/lib/services/daemon.dart and never reads the
+# environment, so setting it would imply configurability that does not exist.
+# Note the same name means a BIND ADDRESS to nexiqd and a BASE URL to the
+# player - do not assume one value suits both.
+Restart=always
+RestartSec=3
+# A signage appliance has no user session; run on the console seat.
+TTYPath=/dev/tty1
+StandardInput=tty
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

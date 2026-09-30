@@ -1,0 +1,25 @@
+#!/bin/sh
+# The trial deadline without nexiqd. nexiq-trial-deadline.service runs this
+# when `nexiqd system deadline` itself failed: on a slot on trial, the update
+# that broke nexiqd must still be able to fall back. Past the deadline it
+# reboots, so U-Boot spends another of the slot's attempts; a slot that is not
+# on trial is left alone.
+#
+# NEXIQ_FAILSAFE_ROOT prefixes every path (os/tests/health-gate.sh).
+R="${NEXIQ_FAILSAFE_ROOT:-}"
+dir="$R/data/nexiq/ota"
+
+slot=$(sed -n 's/.*rauc\.slot=\([AB]\).*/\1/p' "$R/proc/cmdline")
+[ -n "$slot" ] || exit 0
+# trial.json is compact JSON (internal/slot): {"slot":"A",...}.
+grep -q "\"slot\":\"$slot\"" "$dir/trial.json" 2>/dev/null || exit 0
+
+limit=$(cat "$dir/confirm-deadline" 2>/dev/null)
+case "$limit" in '' | *[!0-9]*) limit=900 ;; esac
+[ "$limit" -ge 60 ] || limit=900
+read -r up _ < "$R/proc/uptime"
+up=${up%%.*}
+[ "$up" -ge "$limit" ] || exit 0
+
+echo "slot $slot is on trial and nexiqd cannot check it: rebooting" >&2
+exec systemctl reboot

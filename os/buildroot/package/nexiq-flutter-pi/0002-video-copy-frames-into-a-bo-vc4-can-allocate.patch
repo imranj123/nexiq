@@ -1,0 +1,86 @@
+From: NEXIQ <noreply@anthropic.com>
+Subject: [PATCH] gstreamer_video_player: copy frames into a BO VC4 can allocate
+
+A frame that isn't a dmabuf is copied into a GBM BO created one row as
+wide as the frame is long: 3,110,400 pixels for 1080p I420. VC4's limit
+is 2048, so on a Raspberry Pi 3 the BO couldn't be created ("Couldn't
+create GBM BO to copy video frame into") and every frame was dropped.
+
+Create the BO as rows of 2048 instead. With a pitch of exactly 2048
+the memory is one contiguous run, so the straight copy and the plane
+offsets and pitches from the video meta still describe it; a BO with
+any other pitch is refused rather than drawn wrong.
+
+---
+--- a/src/plugins/gstreamer_video_player/frame.c
++++ b/src/plugins/gstreamer_video_player/frame.c
+@@ -339,6 +339,9 @@
+ 
+ DEFINE_REF_OPS(frame_interface, n_refs)
+ 
++/* NEXIQ: the width of the GBM BO a frame is copied into (see below). */
++#define COPY_BO_WIDTH 2048u
++
+ /**
+  * @brief Create a dmabuf fd from the given GstBuffer.
+  *
+@@ -359,18 +362,27 @@
+         return -1;
+     }
+ 
+-    bo = gbm_bo_create(gbm_device, map_info.size, 1, GBM_FORMAT_R8, GBM_BO_USE_LINEAR);
++    /* NEXIQ: a BO one row as wide as the frame is long (3 MB for 1080p) is
++     * past VC4's 2048-pixel limit, so a Pi 3 dropped every frame. The same
++     * bytes as rows of COPY_BO_WIDTH: with a pitch of exactly that width the
++     * memory is laid out as one run, so the copy and the plane offsets hold. */
++    bo = gbm_bo_create(gbm_device, COPY_BO_WIDTH, (map_info.size + COPY_BO_WIDTH - 1) / COPY_BO_WIDTH, GBM_FORMAT_R8, GBM_BO_USE_LINEAR);
+     if (bo == NULL) {
+         LOG_ERROR("Couldn't create GBM BO to copy video frame into.\n");
+         goto fail_unmap_buffer;
+     }
+ 
+     map_data = NULL;
+-    map = gbm_bo_map(bo, 0, 0, map_info.size, 1, GBM_BO_TRANSFER_WRITE, &stride, &map_data);
++    map = gbm_bo_map(bo, 0, 0, COPY_BO_WIDTH, (map_info.size + COPY_BO_WIDTH - 1) / COPY_BO_WIDTH, GBM_BO_TRANSFER_WRITE, &stride, &map_data);
+     if (map == NULL) {
+         LOG_ERROR("Couldn't mmap GBM BO to copy video frame into it.\n");
+         goto fail_destroy_bo;
+     }
++    if (stride != COPY_BO_WIDTH) {
++        LOG_ERROR("GBM BO for a video frame copy has pitch %u, not %u.\n", stride, COPY_BO_WIDTH);
++        gbm_bo_unmap(bo, map_data);
++        goto fail_destroy_bo;
++    }
+ 
+     memcpy(map, map_info.data, map_info.size);
+ 
+@@ -415,18 +427,27 @@
+         return -1;
+     }
+ 
+-    bo = gbm_bo_create(gbm_device, map_info.size, 1, GBM_FORMAT_R8, GBM_BO_USE_LINEAR);
++    /* NEXIQ: a BO one row as wide as the frame is long (3 MB for 1080p) is
++     * past VC4's 2048-pixel limit, so a Pi 3 dropped every frame. The same
++     * bytes as rows of COPY_BO_WIDTH: with a pitch of exactly that width the
++     * memory is laid out as one run, so the copy and the plane offsets hold. */
++    bo = gbm_bo_create(gbm_device, COPY_BO_WIDTH, (map_info.size + COPY_BO_WIDTH - 1) / COPY_BO_WIDTH, GBM_FORMAT_R8, GBM_BO_USE_LINEAR);
+     if (bo == NULL) {
+         LOG_ERROR("Couldn't create GBM BO to copy video frame into.\n");
+         goto fail_unmap_buffer;
+     }
+ 
+     map_data = NULL;
+-    map = gbm_bo_map(bo, 0, 0, map_info.size, 1, GBM_BO_TRANSFER_WRITE, &stride, &map_data);
++    map = gbm_bo_map(bo, 0, 0, COPY_BO_WIDTH, (map_info.size + COPY_BO_WIDTH - 1) / COPY_BO_WIDTH, GBM_BO_TRANSFER_WRITE, &stride, &map_data);
+     if (map == NULL) {
+         LOG_ERROR("Couldn't mmap GBM BO to copy video frame into it.\n");
+         goto fail_destroy_bo;
+     }
++    if (stride != COPY_BO_WIDTH) {
++        LOG_ERROR("GBM BO for a video frame copy has pitch %u, not %u.\n", stride, COPY_BO_WIDTH);
++        gbm_bo_unmap(bo, map_data);
++        goto fail_destroy_bo;
++    }
+ 
+     memcpy(map, map_info.data, map_info.size);
+ 

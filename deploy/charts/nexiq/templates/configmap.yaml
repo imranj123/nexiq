@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "nexiq.fullname" . }}-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nexiq.labels" . | nindent 4 }}
+data:
+  {{- include "nexiq.configEnv" . | nindent 2 }}

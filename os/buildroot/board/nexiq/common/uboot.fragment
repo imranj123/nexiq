@@ -1,0 +1,57 @@
+# Symbols rpi_arm64_defconfig does not ship but the NEXIQ boot design needs.
+# Every symbol here was checked to exist in U-Boot's Kconfig; a misspelled
+# symbol in a fragment silently does nothing, which is the worst outcome.
+
+# SquashFS: the kernel Image lives inside the read-only rootfs slot so kernel
+# and rootfs are versioned atomically. Without these, U-Boot cannot read it.
+CONFIG_FS_SQUASHFS=y
+CONFIG_CMD_SQUASHFS=y
+CONFIG_CMD_FS_GENERIC=y
+# The rootfs is zstd-compressed (BR2_TARGET_ROOTFS_SQUASHFS4_ZSTD), and U-Boot's
+# squashfs only decompresses what its own lib config enables: rpi_arm64 ships
+# zlib alone. Without this, sqfsload fails with "unknown compression type".
+CONFIG_ZSTD=y
+
+# Persistent environment: raw and redundant on the card, before the boot
+# region (docs/adr/0008-uboot-environment.md). Two 16 KiB copies at 1 MiB and
+# 1.25 MiB; U-Boot always writes the older one, so a power cut during saveenv
+# leaves the other intact. The FAT is never written during a normal boot.
+# These offsets are a contract with rootfs-overlay/etc/fw_env.config (RAUC
+# reads and writes BOOT_ORDER/BOOT_x_LEFT through it); os/tests/uboot.sh
+# asserts the two agree. rpi_arm64 keeps its env on the boot FAT: off.
+# CONFIG_ENV_IS_IN_FAT is not set
+CONFIG_ENV_IS_IN_MMC=y
+CONFIG_ENV_REDUNDANT=y
+CONFIG_ENV_OFFSET=0x100000
+CONFIG_ENV_OFFSET_REDUND=0x140000
+CONFIG_ENV_SIZE=0x4000
+# The card U-Boot boots from (mmc 0 in boot.cmd), user area (not an eMMC
+# boot partition). U-Boot 2026.01 names: SYS_REDUNDAND_ENVIRONMENT and
+# SYS_MMC_ENV_DEV/PART were renamed, and an old name silently does nothing.
+CONFIG_ENV_MMC_DEVICE_INDEX=0
+CONFIG_ENV_MMC_EMMC_HW_PARTITION=0
+
+# Slot selection is done in the boot script with plain environment variables
+# (BOOT_ORDER, BOOT_<slot>_LEFT) and setexpr, which is how RAUC's U-Boot
+# integration works. The bootcount DRIVER (CONFIG_BOOTCOUNT_*) is a different
+# mechanism built around bootlimit/altbootcmd and is deliberately not used.
+CONFIG_CMD_SETEXPR=y
+CONFIG_HUSH_PARSER=y
+
+# Splash. rpi_arm64 already has CONFIG_VIDEO=y and CONFIG_VIDEO_BCM2835=y.
+CONFIG_CMD_BMP=y
+CONFIG_BMP=y
+CONFIG_VIDEO_BMP_RLE8=y
+CONFIG_BMP_16BPP=y
+CONFIG_BMP_24BPP=y
+CONFIG_BMP_32BPP=y
+CONFIG_SPLASH_SCREEN=y
+CONFIG_SPLASH_SCREEN_ALIGN=y
+# Paint splash.bmp as soon as video is up, before U-Boot prints anything,
+# using the splash* variables set in rpi.env (uboot-patches/0003).
+CONFIG_SPLASH_SOURCE=y
+# CONFIG_VIDEO_LOGO is not set
+
+# Quiet boot: no banner or countdown over the splash.
+CONFIG_BOOTDELAY=0
+CONFIG_SILENT_CONSOLE=y

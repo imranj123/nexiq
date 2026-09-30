@@ -1,0 +1,131 @@
+# Local development stack. Ports bind to 127.0.0.1 only: nothing here is
+# meant to be reachable from the network.
+#
+#   docker compose up -d                 # dependencies only
+#   docker compose --profile app up -d   # …plus the cloud and simulated screens
+#
+# Or use the Taskfile: `task dev:deps`, then `task dev:cloud` and `task dev:admin`.
+name: nexiq
+
+services:
+  postgres:
+    image: postgres:16.15-alpine
+    # The superuser administers; the cloud logs in as the ordinary role
+    # `nexiq` the init script creates (row-level security skips superusers).
+    # A data directory from before that (where nexiq was the superuser):
+    # `task dev:reset`.
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/compose/postgres-init.sql:/docker-entrypoint-initdb.d/10-nexiq.sql:ro
+    healthcheck:
+      # Over TCP, which the image opens only once initialisation is done.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U nexiq -d nexiq"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # S3-compatible object storage for media, exports and OTA bundles.
+  # (MinIO no longer publishes community images.)
+  s3:
+    image: rustfs/rustfs:1.0.0
+    environment:
+      RUSTFS_ACCESS_KEY: ${NEXIQ_S3_ACCESS_KEY:-nexiq-dev}
+      RUSTFS_SECRET_KEY: ${NEXIQ_S3_SECRET_KEY:-nexiq-dev-secret}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - s3data:/data
+
+  # Catches every email the cloud sends; UI on http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:v1.31.2
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
+  # Stripe API double for billing tests (no network, no account needed).
+  stripe-mock:
+    image: stripe/stripe-mock:v0.204.0
+    ports:
+      - "127.0.0.1:12111:12111"
+
+  cloud:
+    profiles: [app]
+    build:
+      context: .
+      dockerfile: cloud/Dockerfile
+    command: [all]
+    environment:
+      NEXIQ_DATABASE_URL: postgres://nexiq:nexiq@postgres:5432/nexiq?sslmode=disable
+      NEXIQ_AUTO_MIGRATE: "true"
+      # Open http://app.nexiq.localhost:8787 (admin., acme. likewise).
+      NEXIQ_BASE_DOMAIN: nexiq.localhost
+      NEXIQ_PUBLIC_PORT: "8787"
+      NEXIQ_SMTP_URL: smtp://mailpit:1025
+      # The cloud reaches S3 inside compose; browsers and screens through
+      # the published port.
+      NEXIQ_S3_ENDPOINT: http://s3:9000
+      NEXIQ_S3_PUBLIC_ENDPOINT: http://localhost:9000
+    ports:
+      - "127.0.0.1:8787:8787"
+      - "127.0.0.1:9090:9090"
+    healthcheck:
+      # The image has no shell or curl; the binary probes itself.
+      test: ["CMD", "/usr/local/bin/nexiq-cloud", "check", "http://127.0.0.1:9090/readyz"]
+      interval: 5s
+      timeout: 6s
+      retries: 20
+    depends_on:
+      postgres:
+        condition: service_healthy
+      s3:
+        condition: service_started
+
+  # The media worker: converts uploads with ffmpeg (the media-worker image).
+  media-worker:
+    profiles: [app]
+    build:
+      context: .
+      dockerfile: cloud/Dockerfile
+      target: media-worker
+    environment:
+      NEXIQ_DATABASE_URL: postgres://nexiq:nexiq@postgres:5432/nexiq?sslmode=disable
+      NEXIQ_BASE_DOMAIN: nexiq.localhost
+      NEXIQ_S3_ENDPOINT: http://s3:9000
+      NEXIQ_S3_PUBLIC_ENDPOINT: http://localhost:9000
+    depends_on:
+      cloud:
+        condition: service_healthy
+
+  # Simulated screens (nexiq-sim): real nexiqd agents on fake hardware,
+  # connected to the cloud above. Their pairing codes:
+  #   curl -s 127.0.0.1:7070/devices
+  sim:
+    profiles: [app]
+    build:
+      context: ./daemon
+      target: sim
+    command: ["-n", "${NEXIQ_SIM_SCREENS:-3}"]
+    environment:
+      NEXIQ_CLOUD_URL: ws://cloud:8787/v1/connect
+      NEXIQ_ALLOW_INSECURE: "1"
+    ports:
+      - "127.0.0.1:7070:7070"
+    depends_on:
+      cloud:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  s3data:

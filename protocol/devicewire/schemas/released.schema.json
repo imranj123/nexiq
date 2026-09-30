@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexiq.app/schemas/device/v1/released.schema.json",
+  "title": "released",
+  "description": "C→D: the device no longer belongs to an organization.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {},
+  "required": []
+}

@@ -1,0 +1,16 @@
+[Unit]
+Description=Grow the data partition and format it on first boot
+# Pulled in by /data's fstab entry (x-systemd.requires). Must finish before the
+# filesystem check and the mount; grows p4 to the end of the card and formats
+# it only when it has no filesystem.
+DefaultDependencies=no
+Requires=dev-disk-by\x2dpartuuid-0e5f1c2a\x2d04.device
+After=dev-disk-by\x2dpartuuid-0e5f1c2a\x2d04.device
+Before=systemd-fsck@dev-disk-by\x2dpartuuid-0e5f1c2a\x2d04.service data.mount
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh /usr/lib/nexiq/prepare-data.sh

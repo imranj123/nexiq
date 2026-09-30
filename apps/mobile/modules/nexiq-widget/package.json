@@ -1,0 +1,7 @@
+{
+  "name": "nexiq-widget",
+  "version": "1.0.0",
+  "description": "NEXIQ fleet home-screen widget (Android)",
+  "main": "index.ts",
+  "private": true
+}

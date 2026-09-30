@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["NexiqWifiModule"]
+  },
+  "android": {
+    "modules": ["app.nexiq.wifi.NexiqWifiModule"]
+  }
+}

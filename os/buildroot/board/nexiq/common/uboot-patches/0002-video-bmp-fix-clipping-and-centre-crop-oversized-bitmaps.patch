@@ -1,0 +1,118 @@
+From: NEXIQ <noreply@nexiq.app>
+Subject: [PATCH] video: bmp: fix clipping, and centre-crop oversized bitmaps
+
+video_bmp_display() mishandles any bitmap larger than the panel:
+
+- After drawing a clipped row it skips "padded_width - width" source bytes.
+  That is a pixel count, so for 16/24bpp the source pointer drifts off its
+  rows and the picture comes out as smeared garbage; the 32bpp loop never
+  skips at all.
+- Bitmaps are stored bottom-up, so clipping the height draws the picture's
+  bottom rows at the top of the panel.
+- With "m m" (centre) alignment an oversized picture is pinned to the
+  panel's top-left instead of being centred.
+
+Compute the source row stride in bytes from the bitmap's own width and
+depth, start at the bottom visible row, advance by that stride after every
+row, and when centring a picture larger than the panel start from a
+centre-crop origin. Pictures that fit the panel draw exactly as before.
+
+Found booting a 1920x1080 splash on a 640x480 framebuffer (QEMU raspi3b);
+the same happens on any panel smaller than the splash, e.g. a 720p TV.
+
+--- a/drivers/video/video_bmp.c
++++ b/drivers/video/video_bmp.c
+@@ -11,6 +11,7 @@
+ #include <video.h>
+ #include <watchdog.h>
+ #include <asm/unaligned.h>
++#include <linux/kernel.h>
+ 
+ #define BMP_RLE8_ESCAPE		0
+ #define BMP_RLE8_EOL		0
+@@ -262,6 +263,8 @@
+ 	uchar *bmap;
+ 	ushort padded_width;
+ 	unsigned long width, height, byte_width;
++	unsigned long orig_height, row_bytes, src_bpp;
++	unsigned long src_x = 0, src_y = 0;
+ 	unsigned long pwidth = priv->xsize;
+ 	unsigned colours, bpix, bmp_bpix;
+ 	enum video_format eformat;
+@@ -312,17 +315,40 @@
+ 
+ 	padded_width = (width & 0x3 ? (width & ~0x3) + 4 : width);
+ 
++	/*
++	 * Source geometry, in bytes: rows are padded to 4 bytes and stored
++	 * bottom-up. The 1/8bpp loops read one byte per pixel.
++	 */
++	src_bpp = bmp_bpix <= 8 ? 1 : bmp_bpix / 8;
++	row_bytes = bmp_bpix <= 8 ? padded_width :
++		    ALIGN(width * src_bpp, 4);
++	orig_height = height;
++
+ 	if (align) {
++		/* Centring a picture larger than the panel crops its centre */
++		if (x == BMP_ALIGN_CENTER && width > pwidth)
++			src_x = (width - pwidth) / 2;
++		if (y == BMP_ALIGN_CENTER && height > priv->ysize)
++			src_y = (height - priv->ysize) / 2;
+ 		video_splash_align_axis(&x, priv->xsize, width);
+ 		video_splash_align_axis(&y, priv->ysize, height);
+ 	}
+ 
++	width -= src_x;
++	height -= src_y;
+ 	if ((x + width) > pwidth)
+ 		width = pwidth - x;
+ 	if ((y + height) > priv->ysize)
+ 		height = priv->ysize - y;
+ 
+-	bmap = (uchar *)bmp + get_unaligned_le32(&bmp->header.data_offset);
++	/*
++	 * First stored row to draw is the bottom visible one. Each drawn row
++	 * then advances by row_bytes: when the picture is clipped, skipping
++	 * "padded_width - width" is in pixels, not bytes, and walks the source
++	 * off its rows for anything above 8bpp.
++	 */
++	bmap = (uchar *)bmp + get_unaligned_le32(&bmp->header.data_offset) +
++	       (orig_height - src_y - height) * row_bytes + src_x * src_bpp;
+ 	start = (uchar *)(priv->fb +
+ 		(y + height) * priv->line_length + x * bpix / 8);
+ 
+@@ -355,7 +381,7 @@
+ 				bmap++;
+ 				fb += bpix / 8;
+ 			}
+-			bmap += (padded_width - width);
++			bmap += row_bytes - width * src_bpp;
+ 			fb -= byte_width + priv->line_length;
+ 		}
+ 		break;
+@@ -367,7 +393,7 @@
+ 					*fb++ = *bmap++;
+ 					*fb++ = *bmap++;
+ 				}
+-				bmap += (padded_width - width);
++				bmap += row_bytes - width * src_bpp;
+ 				fb -= width * 2 + priv->line_length;
+ 			}
+ 		}
+@@ -413,7 +439,7 @@
+ 					}
+ 				}
+ 				fb -= priv->line_length + width * (bpix / 8);
+-				bmap += (padded_width - width);
++				bmap += row_bytes - width * src_bpp;
+ 			}
+ 		}
+ 		break;
+@@ -451,6 +477,7 @@
+ 					}
+ 				}
+ 				fb -= priv->line_length + width * (bpix / 8);
++				bmap += row_bytes - width * src_bpp;
+ 			}
+ 		}
+ 		break;

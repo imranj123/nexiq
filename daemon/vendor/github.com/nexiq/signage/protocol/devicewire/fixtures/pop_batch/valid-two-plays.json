@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "id": "01J8ZQ4X3N5VX2E7M9K0AB001A",
+  "type": "pop_batch",
+  "ts": "2026-09-26T10:00:00.000Z",
+  "payload": {
+    "batch_seq": 3,
+    "events": [
+      {
+        "seq": 481,
+        "started_at": "2026-09-26T09:59:40.120Z",
+        "duration_ms": 8000,
+        "playlist_id": "pl_lobby",
+        "item_id": "it_1",
+        "asset_id": "med_01",
+        "outcome": "played"
+      },
+      {
+        "seq": 482,
+        "started_at": "2026-09-26T09:59:48.130Z",
+        "duration_ms": 1200,
+        "layout_id": "lay_split",
+        "zone_id": "z1",
+        "playlist_id": "pl_lobby",
+        "item_id": "it_2",
+        "outcome": "error",
+        "clock_unsynced": true
+      }
+    ]
+  }
+}

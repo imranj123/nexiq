@@ -1,0 +1,85 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":semanticCommits",
+    ":dependencyDashboard",
+    "helpers:pinGitHubActionDigests",
+    "docker:pinDigests"
+  ],
+  "timezone": "UTC",
+  "schedule": ["before 6am on monday"],
+  "labels": ["dependencies"],
+  "postUpdateOptions": ["gomodTidy"],
+  "packageRules": [
+    {
+      "description": "Group routine updates per ecosystem to keep PR volume sane.",
+      "matchUpdateTypes": ["minor", "patch", "digest", "pin"],
+      "groupName": "{{manager}} minor and patch updates"
+    },
+    {
+      "description": "Expo SDK upgrades need `npx expo install --fix` and a device check.",
+      "matchFileNames": ["apps/mobile/**"],
+      "matchPackageNames": ["expo", "/^expo-/", "/^@expo//", "react-native", "/^react-native-/", "react", "react-dom"],
+      "groupName": "expo sdk",
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Flutter is locked to the engine the OS image ships.",
+      "matchManagers": ["pub"],
+      "matchPackageNames": ["flutter", "flutter_test"],
+      "enabled": false
+    },
+    {
+      "description": "Stay on the Buildroot 2026.02 LTS series; moving series is a planned upgrade.",
+      "matchDepNames": ["buildroot"],
+      "allowedVersions": "/^2026\\.02\\.\\d+$/"
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Buildroot LTS pin (tag + commit) in the OS build scripts",
+      "managerFilePatterns": ["/^os/docker/(build|gen-defconfigs)\\.sh$/"],
+      "matchStrings": ["BUILDROOT_VERSION=(?<currentValue>\\S+)\\nBUILDROOT_COMMIT=(?<currentDigest>[0-9a-f]{40})"],
+      "depNameTemplate": "buildroot",
+      "packageNameTemplate": "https://gitlab.com/buildroot.org/buildroot.git",
+      "datasourceTemplate": "git-tags",
+      "versioningTemplate": "loose"
+    },
+    {
+      "customType": "regex",
+      "description": "Tool versions pinned in workflow env blocks, each annotated with a `# renovate:` comment",
+      "managerFilePatterns": ["/^\\.github/workflows/[^/]+\\.ya?ml$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)(?: versioning=(?<versioning>\\S+))?\\s+[A-Z0-9_]+: \"?(?<currentValue>[^\"\\s]+)\"?"
+      ],
+      "versioningTemplate": "{{#if versioning}}{{{versioning}}}{{else}}semver-coerced{{/if}}"
+    },
+    {
+      "customType": "regex",
+      "description": "Container images pinned as defaults in deploy scripts, annotated with a `# renovate:` comment",
+      "managerFilePatterns": ["/^deploy/scripts/[^/]+\\.sh$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)\\n[A-Z0-9_]+=\"\\$\\{[A-Z0-9_]+:-[^\"}]+:(?<currentValue>[^\"}]+)\\}\""
+      ]
+    },
+    {
+      "customType": "regex",
+      "description": "Versions pinned as Taskfile vars, annotated with a `# renovate:` comment",
+      "managerFilePatterns": ["/^Taskfile\\.yml$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)\\s+[A-Z0-9_]+: \"?(?<currentValue>[^\"\\s]+)\"?"
+      ]
+    },
+    {
+      "customType": "regex",
+      "description": "Tool versions pinned in .mise.toml",
+      "managerFilePatterns": ["/^\\.mise\\.toml$/"],
+      "matchStrings": ["golangci-lint = \"(?<currentValue>[^\"]+)\""],
+      "depNameTemplate": "golangci/golangci-lint",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.*)$"
+    }
+  ]
+}

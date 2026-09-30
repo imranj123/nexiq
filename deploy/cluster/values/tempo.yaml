@@ -1,0 +1,6 @@
+# OTLP over HTTP on tempo-distributor.monitoring:4318, which the NEXIQ chart
+# exports to.
+traces:
+  otlp:
+    http: {enabled: true}
+    grpc: {enabled: true}

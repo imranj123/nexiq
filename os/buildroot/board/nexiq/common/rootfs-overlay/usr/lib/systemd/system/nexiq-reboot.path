@@ -1,0 +1,8 @@
+[Unit]
+Description=Reboot when nexiqd asks
+
+[Path]
+PathExists=/run/nexiq/reboot
+
+[Install]
+WantedBy=multi-user.target

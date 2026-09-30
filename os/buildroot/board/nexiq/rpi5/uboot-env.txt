@@ -1,0 +1,11 @@
+# Per-board U-Boot settings, imported by boot.cmd from the boot partition.
+#
+# The Pi 5 is different from every earlier model: peripheral I/O moved to the RP1
+# controller, and the Linux console lives on the dedicated 3-pin debug UART,
+# which is ttyAMA10 — NOT ttyAMA0. ttyAMA0 on a Pi 5 is the GPIO 14/15 UART, a
+# full PL011 that Bluetooth never touches.
+#
+# Using ttyAMA0 here would mean no output at all on the debug connector, which is
+# the connector the bring-up checklist tells you to use and the only one that
+# also carries bootrom output.
+nexiq_console=console=ttyAMA10,115200 console=tty1

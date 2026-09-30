@@ -1,0 +1,10 @@
+# zizmor configuration (security.yml runs it on every change to workflows).
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        # First-party actions may use version tags; Renovate pins everything
+        # else to a full commit SHA (see renovate.json).
+        "actions/*": ref-pin
+        "github/*": ref-pin
+        "*": hash-pin

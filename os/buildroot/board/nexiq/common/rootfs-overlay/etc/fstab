@@ -1,0 +1,23 @@
+# NEXIQ appliance. The root filesystem is a read-only squashfs; the only
+# writable storage is the ext4 data partition. /var and /tmp are tmpfs so a
+# power cut can never corrupt them.
+#
+# <device>      <mount>     <type>     <options>                              <dump> <pass>
+/dev/root       /           squashfs   ro,noatime                             0      1
+proc            /proc       proc       defaults                               0      0
+devpts          /dev/pts    devpts     defaults,gid=5,mode=620,ptmxmode=0666  0      0
+tmpfs           /dev/shm    tmpfs      mode=1777,nosuid,nodev                 0      0
+sysfs           /sys        sysfs      defaults                               0      0
+tmpfs           /tmp        tmpfs      mode=1777,nosuid,nodev,size=64M        0      0
+tmpfs           /run        tmpfs      mode=0755,nosuid,nodev,size=32M        0      0
+tmpfs           /var        tmpfs      mode=0755,nosuid,nodev,size=64M        0      0
+
+# Persistent state: device identity, media cache, logs. PARTUUID keeps this
+# working across SD, eMMC and NVMe. p4, because boot + ROOT_A + ROOT_B + DATA is
+# exactly the four primaries MBR allows.
+#
+# genimage allocates p4 but writes no filesystem into it, so
+# nexiq-data-format.service formats it on first boot (and only when it holds no
+# filesystem). Without it the mount fails, local-fs.target fails, and systemd
+# stops in emergency mode. Not x-systemd.makefs: see usr/lib/nexiq/prepare-data.sh.
+PARTUUID=0e5f1c2a-04  /data  ext4  rw,noatime,nodiratime,errors=remount-ro,x-systemd.requires=nexiq-data-format.service  0  2

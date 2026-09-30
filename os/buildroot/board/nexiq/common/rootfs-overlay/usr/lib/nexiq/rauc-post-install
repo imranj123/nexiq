@@ -1,0 +1,4 @@
+#!/bin/sh
+# RAUC post-install handler (system.conf [handlers]): records the freshly
+# installed slot as on trial, so the next boot confirms it or rolls it back.
+exec /usr/bin/nexiqd rauc post-install

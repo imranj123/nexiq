@@ -1,0 +1,11 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    # Vendored with one fix; kept as upstream wrote it.
+    - third_party/**
+
+linter:
+  rules:
+    prefer_const_constructors: true
+    prefer_const_declarations: true

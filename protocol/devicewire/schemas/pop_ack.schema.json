@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexiq.app/schemas/device/v1/pop_ack.schema.json",
+  "title": "pop_ack",
+  "description": "C→D: every event up to and including up_to_seq is stored.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "up_to_seq": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "up_to_seq"
+  ]
+}

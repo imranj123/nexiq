@@ -1,0 +1,25 @@
+ok  	github.com/nexiq/signage/daemon/cmd/nexiq-sim	2.066s
+ok  	github.com/nexiq/signage/daemon/cmd/nexiqd	0.011s
+ok  	github.com/nexiq/signage/daemon/internal/agent	3.018s
+ok  	github.com/nexiq/signage/daemon/internal/assets	0.041s
+ok  	github.com/nexiq/signage/daemon/internal/blesetup	0.538s
+?   	github.com/nexiq/signage/daemon/internal/cloudtest	[no test files]
+ok  	github.com/nexiq/signage/daemon/internal/fsutil	0.006s
+?   	github.com/nexiq/signage/daemon/internal/hal	[no test files]
+ok  	github.com/nexiq/signage/daemon/internal/hal/bluez	0.008s
+?   	github.com/nexiq/signage/daemon/internal/hal/fake	[no test files]
+ok  	github.com/nexiq/signage/daemon/internal/hal/netmgr	0.007s
+ok  	github.com/nexiq/signage/daemon/internal/hal/power	0.050s
+ok  	github.com/nexiq/signage/daemon/internal/identity	0.011s
+ok  	github.com/nexiq/signage/daemon/internal/link	1.916s
+ok  	github.com/nexiq/signage/daemon/internal/manifest	0.014s
+ok  	github.com/nexiq/signage/daemon/internal/ota	0.482s
+ok  	github.com/nexiq/signage/daemon/internal/playerapi	0.088s
+ok  	github.com/nexiq/signage/daemon/internal/pop	0.011s
+ok  	github.com/nexiq/signage/daemon/internal/recovery	0.043s
+ok  	github.com/nexiq/signage/daemon/internal/schedule	0.015s
+ok  	github.com/nexiq/signage/daemon/internal/sdnotify	0.011s
+ok  	github.com/nexiq/signage/daemon/internal/setup	0.022s
+ok  	github.com/nexiq/signage/daemon/internal/slot	0.013s
+ok  	github.com/nexiq/signage/daemon/internal/state	0.005s
+ok  	github.com/nexiq/signage/daemon/internal/sysinfo	0.007s

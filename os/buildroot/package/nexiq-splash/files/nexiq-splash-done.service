@@ -1,0 +1,14 @@
+[Unit]
+Description=Complete the NEXIQ boot screen (no player on this display)
+# With a display the player can drive, nexiq-player.service takes the boot
+# screen over and completes it itself. Without one (no /dev/dri/card0, e.g. in
+# QEMU) nothing would, so finish the bar once the device daemon is up.
+ConditionPathExists=!/dev/dri/card0
+After=nexiqd.service NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/nexiq-splash --send done
+
+[Install]
+WantedBy=multi-user.target

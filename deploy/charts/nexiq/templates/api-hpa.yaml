@@ -1,0 +1,1 @@
+{{- include "nexiq.hpa" (dict "root" $ "component" "api" "c" .Values.api) }}

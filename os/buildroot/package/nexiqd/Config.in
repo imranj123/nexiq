@@ -1,0 +1,37 @@
+config BR2_PACKAGE_NEXIQD
+	bool "nexiqd"
+	depends on BR2_PACKAGE_HOST_GO_TARGET_ARCH_SUPPORTS
+	# polkit, which lets the unprivileged nexiq user use NetworkManager.
+	depends on BR2_TOOLCHAIN_GCC_AT_LEAST_7
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	depends on BR2_USE_MMU
+	depends on BR2_USE_WCHAR
+	depends on !BR2_STATIC_LIBS
+	depends on !BR2_OPTIMIZE_FAST
+	# nexiqd drives Wi-Fi and SoftAP entirely through nmcli, so NetworkManager
+	# and its CLI are hard runtime dependencies, not conveniences.
+	# NetworkManager uses wpa_supplicant as its Wi-Fi backend and needs dnsmasq
+	# for `ipv4.method shared` when raising the setup access point.
+	select BR2_PACKAGE_NETWORK_MANAGER
+	select BR2_PACKAGE_NETWORK_MANAGER_CLI
+	select BR2_PACKAGE_WPA_SUPPLICANT
+	select BR2_PACKAGE_DNSMASQ
+	# nexiqd runs as the nexiq user; a polkit rule lets it (and only it)
+	# use NetworkManager. With polkit present NetworkManager is built with
+	# polkit authorization.
+	select BR2_PACKAGE_POLKIT
+	help
+	  NEXIQ device daemon: the device identity and cloud link
+	  (protocol v1), content and schedules, proof of play, the setup
+	  network and the phone's setup API, and the player's loopback API.
+
+	  Built from daemon/ in this repository.
+
+comment "nexiqd needs a toolchain with Go support"
+	depends on !BR2_PACKAGE_HOST_GO_TARGET_ARCH_SUPPORTS
+
+comment "nexiqd needs a toolchain with dynamic library, wchar, threads, gcc >= 7 (polkit)"
+	depends on BR2_PACKAGE_HOST_GO_TARGET_ARCH_SUPPORTS
+	depends on BR2_USE_MMU
+	depends on !BR2_USE_WCHAR || !BR2_TOOLCHAIN_GCC_AT_LEAST_7 || \
+		BR2_STATIC_LIBS || !BR2_TOOLCHAIN_HAS_THREADS

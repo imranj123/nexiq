@@ -1,0 +1,13 @@
+[Unit]
+Description=Install the update bundle nexiqd downloaded (rauc install)
+RequiresMountsFor=/data
+
+[Service]
+Type=oneshot
+# Takes /run/nexiq/install and answers in /run/nexiq/install-status.json.
+# The bundle must be a regular file in nexiqd's own ota directory; RAUC
+# checks its signature, compatible and minimum version.
+Environment=NEXIQ_DATA=/data/nexiq/daemon
+Environment=NEXIQ_RUN_DIR=/run/nexiq
+ExecStart=/usr/bin/nexiqd system install
+TimeoutStartSec=1h

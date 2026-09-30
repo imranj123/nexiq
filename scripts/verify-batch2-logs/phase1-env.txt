@@ -1,0 +1,12 @@
+go version go1.26.8 linux/amd64
+v22.23.3
+10.9.9
+Docker version 29.1.3, build 29.1.3-0ubuntu4.1
+docker compose: MISSING
+3.53.1
+
+┌─────────────────────────────────────────────────────────┐
+│ A new version of Flutter is available!                  │
+Dart SDK version: 3.7.2 (stable) (Tue Mar 11 04:27:50 2025 -0700) on "linux_x64"
+psql: MISSING
+ffmpeg: MISSING

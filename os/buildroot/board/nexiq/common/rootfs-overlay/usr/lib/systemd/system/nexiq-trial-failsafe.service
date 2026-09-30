@@ -1,0 +1,6 @@
+[Unit]
+Description=Reboot a slot on trial whose nexiqd cannot check it
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nexiq/trial-failsafe

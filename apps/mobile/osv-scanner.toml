@@ -1,0 +1,16 @@
+# Accepted, time-boxed exceptions. Each must be re-evaluated by its date; the
+# expected fix is the Expo SDK 58 GA upgrade (plan phase P11).
+
+[[IgnoredVulns]]
+id = "GHSA-vcc3-ghjq-m6fr"
+ignoreUntil = 2026-12-31
+reason = """decode-uri-component 0.2.2 via expo-router > query-string 7. The fixed \
+release is ESM-only and breaks query-string's require(); moderate DoS on \
+malformed percent-encoding in URLs the app parses. Revisit with SDK 58 GA."""
+
+[[IgnoredVulns]]
+id = "GHSA-w5hq-g745-h8pq"
+ignoreUntil = 2026-12-31
+reason = """uuid 7 via expo-splash-screen > @expo/config-plugins > xcode, a \
+prebuild-time dependency that is not shipped in the app and never passes a \
+buffer to uuid (the vulnerable path). Revisit with SDK 58 GA."""

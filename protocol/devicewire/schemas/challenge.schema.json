@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexiq.app/schemas/device/v1/challenge.schema.json",
+  "title": "challenge",
+  "description": "C→D: the cloud's first frame; the device signs the nonce in hello.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "nonce": {
+      "$ref": "defs.schema.json#/$defs/base64url",
+      "description": "32 random bytes, base64url"
+    },
+    "server_time": {
+      "$ref": "defs.schema.json#/$defs/timestamp"
+    }
+  },
+  "required": [
+    "nonce",
+    "server_time"
+  ]
+}

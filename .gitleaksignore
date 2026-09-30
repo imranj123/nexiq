@@ -1,0 +1,7 @@
+# Findings reviewed and accepted: test fixtures that only look like keys
+# (an environment variable name, and made-up tokens). Fingerprints are
+# commit:path:rule:line, as gitleaks prints them.
+4a888b8f164efc5131f568ce585a1009f4434cf8:cloud/internal/config/config_test.go:generic-api-key:53
+4a888b8f164efc5131f568ce585a1009f4434cf8:cloud/internal/config/config_test.go:generic-api-key:70
+8ba9c1ac51e55aa2c02b02816d2b5b03ab9e52fd:apps/admin/src/features/org/claim-and-screen.test.tsx:generic-api-key:60
+95099b2d7decbe26dbd3e4eb37b4768ab7bae095:cloud/internal/devicegw/devicegw_test.go:generic-api-key:367

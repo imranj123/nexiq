@@ -1,0 +1,10 @@
+<resources>
+  <!-- Dark fallback for API < 31. -->
+  <color name="nexiq_preview_bg">#141218</color>
+  <color name="nexiq_preview_on">#e6e1e5</color>
+  <color name="nexiq_preview_dim">#cac4d0</color>
+  <color name="nexiq_preview_tile">#49454f</color>
+  <color name="nexiq_preview_on_tile">#cac4d0</color>
+  <color name="nexiq_preview_accent">#4f378b</color>
+  <color name="nexiq_preview_on_accent">#eaddff</color>
+</resources>

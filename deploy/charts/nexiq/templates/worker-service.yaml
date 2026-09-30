@@ -1,0 +1,2 @@
+{{- /* Metrics and readiness only: the worker serves no traffic. */}}
+{{- include "nexiq.service" (dict "root" $ "component" "worker" "c" .Values.worker "public" false) }}

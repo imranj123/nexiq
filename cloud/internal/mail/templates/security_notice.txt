@@ -1,0 +1,6 @@
+Security notice: {{.event}}
+Hello {{.name}},
+
+{{.event}} on your NEXIQ account at {{.when}}.
+
+If this was you, there is nothing to do. If not, reset your password now and tell your administrator: {{.action_url}}

@@ -1,0 +1,163 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderPage } from "@/test/render";
+import { api, billingView, me, server } from "@/test/server";
+import { routes } from "./routes";
+
+const acme = {
+  id: "org_acme",
+  name: "Acme",
+  slug: "acme",
+  plan: "enterprise",
+  status: "active" as const,
+  mfa_required: false,
+  created_at: "2026-09-01T10:00:00Z",
+  usage: { members: 3, devices: 2, online_devices: 1, workspaces: 1 },
+  features: [],
+  features_in_effect: [],
+  billing_status: "active" as const,
+  dunning: "good" as const,
+  mrr_cents: 90000,
+};
+
+const pages: [path: string, heading: string][] = [
+  ["/releases", "Releases"],
+  ["/rollouts", "Rollouts"],
+  ["/", "Overview"],
+  ["/orgs", "Organizations"],
+  ["/inventory", "Inventory"],
+  ["/support", "Support sessions"],
+  ["/staff", "Staff"],
+  ["/audit", "Audit"],
+  ["/account", "Security"],
+];
+
+describe("platform console", () => {
+  beforeEach(() => {
+    window.__NEXIQ__ = { kind: "platform", app_url: "", admin_url: "" };
+    server.use(api("get", "/v1/me", me.staff));
+  });
+  afterEach(() => {
+    delete window.__NEXIQ__;
+  });
+
+  it.each(pages)("renders %s", async (path, heading) => {
+    renderPage(routes, path);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: heading }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the fleet numbers on the overview", async () => {
+    renderPage(routes, "/");
+    // 7 accounts; 1 of 2 screens online.
+    expect(await screen.findByText("7")).toBeInTheDocument();
+    expect(screen.getByText("50%")).toBeInTheDocument();
+  });
+
+  it("lists organizations and opens one", async () => {
+    server.use(
+      api("get", "/v1/platform/orgs", { items: [acme] }),
+      api("get", "/v1/platform/orgs/{id}", acme),
+      api("get", "/v1/platform/orgs/{id}/members", []),
+      api("get", "/v1/platform/orgs/{id}/workspaces", []),
+    );
+    const user = userEvent.setup();
+    const { router } = renderPage(routes, "/orgs");
+    await user.click(await screen.findByText("Acme", {}, { timeout: 3000 }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /Acme/ }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/orgs/org_acme");
+  });
+
+  it("turns a Labs feature on for one organization", async () => {
+    const sent: unknown[] = [];
+    server.use(
+      api("get", "/v1/platform/orgs/{id}", acme),
+      api("get", "/v1/platform/orgs/{id}/members", []),
+      api("get", "/v1/platform/orgs/{id}/workspaces", []),
+      api("patch", "/v1/platform/orgs/{id}", async (req) => {
+        sent.push(await req.json());
+        return { ...acme, features: ["walls"], features_in_effect: ["walls"] };
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage(routes, "/orgs/org_acme");
+    const walls = await screen.findByRole("switch", { name: "Video walls" }, { timeout: 3000 });
+    expect(walls).not.toBeChecked();
+    await user.click(walls);
+    await waitFor(() => expect(sent).toEqual([{ features: ["walls"] }]));
+  });
+
+  it("does not open for an org member", async () => {
+    server.use(api("get", "/v1/me", me.owner));
+    renderPage(routes, "/orgs");
+    expect(await screen.findByText("You can't open this")).toBeInTheDocument();
+  });
+});
+
+describe("plans and billing", () => {
+  beforeEach(() => {
+    window.__NEXIQ__ = { kind: "platform", app_url: "", admin_url: "" };
+    server.use(api("get", "/v1/me", me.staff));
+  });
+  afterEach(() => {
+    delete window.__NEXIQ__;
+  });
+
+  it("lists plans and creates a contract plan", async () => {
+    let sent: Record<string, unknown> = {};
+    server.use(
+      api("post", "/v1/platform/plans", async (req) => {
+        sent = (await req.json()) as Record<string, unknown>;
+        return { ...(sent as object), currency: "usd", archived: false } as never;
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage(routes, "/plans");
+    expect(await screen.findByText("Standard", {}, { timeout: 3000 })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "New plan" }));
+    await user.type(screen.getByLabelText("Key"), "acme-2027");
+    await user.type(screen.getByLabelText("Name"), "Acme contract");
+    await user.type(screen.getByLabelText("Screens"), "400");
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    await vi.waitFor(() =>
+      expect(sent).toMatchObject({
+        id: "acme-2027",
+        name: "Acme contract",
+        billing: "manual",
+        device_limit: 400,
+      }),
+    );
+  });
+
+  it("shows revenue on the overview", async () => {
+    renderPage(routes, "/");
+    expect(await screen.findByText("$120")).toBeInTheDocument();
+    expect(screen.getByText("$1,440 a year")).toBeInTheDocument();
+  });
+
+  it("manages an organization's billing", async () => {
+    let sent: unknown;
+    server.use(
+      api("get", "/v1/platform/orgs/{id}", acme),
+      api("get", "/v1/platform/orgs/{id}/members", []),
+      api("get", "/v1/platform/orgs/{id}/workspaces", []),
+      api("get", "/v1/platform/orgs/{id}/billing", billingView),
+      api("patch", "/v1/platform/orgs/{id}/billing", async (req) => {
+        sent = await req.json();
+        return billingView;
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage(routes, "/orgs/org_acme");
+    await user.click(await screen.findByRole("tab", { name: "Billing" }, { timeout: 3000 }));
+    const seats = await screen.findByLabelText("Seats");
+    await user.clear(seats);
+    await user.type(seats, "25");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(sent).toEqual({ seat_limit: 25 }));
+  });
+});

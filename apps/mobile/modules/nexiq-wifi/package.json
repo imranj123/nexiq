@@ -1,0 +1,7 @@
+{
+  "name": "nexiq-wifi",
+  "version": "1.0.0",
+  "description": "Joins a screen's setup network from the app, and leaves it again (Android WifiNetworkSpecifier, iOS NEHotspotConfiguration)",
+  "main": "index.ts",
+  "private": true
+}

@@ -1,0 +1,33 @@
+# NEXIQ appliance — Raspberry Pi Zero 2 W (BCM2710, 64-bit)
+# The firmware chainloads U-Boot, which loads the kernel from the squashfs slot.
+kernel=u-boot.bin
+arm_64bit=1
+
+# KMS is mandatory: flutter-pi requires KMS/DRI. Without this overlay there is
+# no /dev/dri/card0 and the player cannot start.
+dtoverlay=vc4-kms-v3d
+max_framebuffers=2
+gpu_mem=128
+
+# Serial console.
+# On Bluetooth-capable boards the console needs UART0, so miniuart-bt moves
+# Bluetooth to the mini-UART.
+enable_uart=1
+dtoverlay=miniuart-bt
+# The mini-UART's baud rate follows the VPU core clock, which otherwise
+# changes with load: Bluetooth then garbles its commands ("Authentication
+# Failed", "failed to write update baudrate") and advertises nothing.
+# Raspberry Pi's UART docs: a secondary mini-UART needs a fixed core clock.
+core_freq=250
+
+# Quiet, branded boot: no rainbow splash, no firmware warnings on screen.
+disable_splash=1
+avoid_warnings=1
+# Full-screen framebuffer: without this the firmware reserves overscan
+# borders and hands U-Boot and the kernel a smaller one (1824x984 on a
+# 1080p TV), which the boot screen is drawn at, then scaled.
+disable_overscan=1
+boot_delay=0
+
+# No analogue audio on a signage appliance; HDMI audio comes via KMS.
+dtparam=audio=off

@@ -1,0 +1,36 @@
+# Shared by every cluster environment. deploy.yml layers <env>.yaml on top and
+# pins the image with --set image.digest=… image.tag=….
+
+secrets:
+  externalSecret:
+    enabled: true
+    refreshInterval: 1h
+    # The ClusterSecretStore deploy/cluster installs for the cloud's secret
+    # manager (AWS Secrets Manager, GCP Secret Manager or Azure Key Vault).
+    secretStoreRef: {kind: ClusterSecretStore, name: cloud-secrets}
+
+serviceAccount:
+  create: true
+
+edge:
+  enabled: true
+  # The shared Gateway deploy/cluster creates, with the wildcard certificate.
+  parentRefs:
+    - {name: public, namespace: edge, sectionName: https}
+
+networkPolicy:
+  enabled: true
+  ingressNamespaces: [envoy-gateway-system]
+  monitoringNamespaces: [monitoring]
+
+config:
+  logFormat: json
+  # The pod network the Envoy proxies run in (the clusters' pod CIDRs).
+  trustedProxies: [10.0.0.0/8, 100.64.0.0/10]
+  otel:
+    endpoint: http://tempo-distributor.monitoring:4318
+
+metrics:
+  serviceMonitor: {enabled: true, labels: {release: kube-prometheus-stack}}
+  prometheusRule: {enabled: true, labels: {release: kube-prometheus-stack}}
+  grafanaDashboard: {enabled: true}

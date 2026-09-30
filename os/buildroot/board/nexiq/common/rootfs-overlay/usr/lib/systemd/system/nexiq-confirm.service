@@ -1,0 +1,8 @@
+[Unit]
+Description=Mark the booted slot good (nexiqd found it healthy)
+
+[Service]
+Type=oneshot
+# Removes /run/nexiq/confirm when done; on failure the flag stays and the
+# path unit tries again.
+ExecStart=/usr/bin/nexiqd system confirm

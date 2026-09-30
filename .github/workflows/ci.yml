@@ -1,0 +1,510 @@
+# Lint, test and build every component a change touches. `CI OK` is the one
+# check branch protection requires: it passes when every job passed or was
+# skipped because its component did not change.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # renovate: datasource=github-releases depName=golangci/golangci-lint
+  GOLANGCI_LINT_VERSION: v2.14.0
+  # renovate: datasource=go depName=golang.org/x/vuln
+  GOVULNCHECK_VERSION: v1.8.0
+  # renovate: datasource=go depName=github.com/sqlc-dev/sqlc
+  SQLC_VERSION: v1.31.1
+  # renovate: datasource=github-releases depName=rhysd/actionlint
+  ACTIONLINT_VERSION: v1.7.12
+  # renovate: datasource=docker depName=hadolint/hadolint
+  HADOLINT_VERSION: 2.12.0
+  # renovate: datasource=go depName=helm.sh/helm/v4
+  HELM_VERSION: v4.3.0
+  # renovate: datasource=go depName=github.com/yannh/kubeconform
+  KUBECONFORM_VERSION: v0.8.0
+  # renovate: datasource=go depName=sigs.k8s.io/kind
+  KIND_VERSION: v0.33.0
+  # Locked to the Buildroot 2026.02.3 / prebuilt-engine pair the TV runs;
+  # moving it is a planned engine + SDK upgrade, so Renovate leaves it alone.
+  FLUTTER_VERSION: 3.29.2
+  FLUTTER_SHA256: 6096f21370773093ec19240e133664c1c12eb8b5a85605a92d16ce462a18eac4
+  NODE_VERSION: "22"
+
+jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      cloud: ${{ steps.diff.outputs.cloud }}
+      daemon: ${{ steps.diff.outputs.daemon }}
+      admin: ${{ steps.diff.outputs.admin }}
+      mobile: ${{ steps.diff.outputs.mobile }}
+      player: ${{ steps.diff.outputs.player }}
+      os: ${{ steps.diff.outputs.os }}
+      deploy: ${{ steps.diff.outputs.deploy }}
+      workflows: ${{ steps.diff.outputs.workflows }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        run: bash .github/scripts/changed-components.sh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+
+  cloud:
+    name: Cloud (Go)
+    needs: changes
+    if: needs.changes.outputs.cloud == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16.15-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      # Stripe's API double: the billing client's requests are checked
+      # against Stripe's OpenAPI description.
+      stripe-mock:
+        image: stripe/stripe-mock:v0.204.0@sha256:5ae06566429ca6be1088a09729c6015214e6d6a496514ad3d50c7905c84fa2e5
+        ports:
+          - 12111:12111
+    defaults:
+      run:
+        working-directory: cloud
+    env:
+      NEXIQ_TEST_DATABASE_URL: postgres://nexiq:nexiq@localhost:5432/nexiq?sslmode=disable
+      NEXIQ_TEST_STRIPE_URL: http://localhost:12111
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Create the cloud's database login (an ordinary role; row-level security skips superusers)
+        working-directory: .
+        run: psql postgres://postgres:postgres@localhost:5432/postgres -v ON_ERROR_STOP=1 -f deploy/compose/postgres-init.sql
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: cloud/go.mod
+          cache-dependency-path: cloud/go.sum
+      - name: Install golangci-lint
+        run: go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}"
+      - name: Lint
+        run: golangci-lint run ./...
+      - name: Device protocol module (schemas, fixtures, wire types)
+        working-directory: protocol/devicewire
+        run: golangci-lint run ./... && go test -race -count=1 ./...
+      - name: Generated queries match sql/queries (sqlc)
+        run: |
+          go install "github.com/sqlc-dev/sqlc/cmd/sqlc@${SQLC_VERSION}"
+          sqlc diff
+          sqlc vet
+      - name: Build
+        run: go build ./...
+      - name: Install ffmpeg (the media worker's tests convert real files)
+        run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Test (race detector, real Postgres)
+        run: go test -race -count=1 -coverprofile=coverage.out ./...
+      - name: Coverage
+        run: go tool cover -func=coverage.out | tail -1 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Known vulnerabilities
+        run: go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" ./...
+
+  daemon:
+    name: Device daemon (Go)
+    needs: changes
+    if: needs.changes.outputs.daemon == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: daemon
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: daemon/go.mod
+          cache-dependency-path: daemon/go.sum
+      - name: Vendored modules match go.mod
+        run: go mod vendor && git diff --exit-code -- vendor go.mod go.sum
+      - name: Install golangci-lint
+        run: go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}"
+      - name: Lint
+        run: golangci-lint run ./...
+      - name: Test (race detector)
+        run: go test -race -count=1 -coverpkg=./... -coverprofile=coverage.out ./...
+      - name: Coverage (at least 70%)
+        run: |
+          total=$(go tool cover -func=coverage.out | awk '/^total:/ {sub("%", "", $3); print $3}')
+          echo "Daemon coverage: ${total}%" | tee -a "$GITHUB_STEP_SUMMARY"
+          awk -v t="$total" 'BEGIN { exit !(t >= 70) }' || { echo "::error::daemon coverage ${total}% is below 70%"; exit 1; }
+      - name: BLE setup vectors, checked independently of the Go code
+        run: node ../protocol/ble-setup/check.mjs
+      - name: Cross-compile for the appliance (linux/arm64)
+        run: CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -mod=vendor -trimpath -o /dev/null ./cmd/nexiqd
+      - name: Known vulnerabilities
+        run: go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" ./...
+
+  go-forward:
+    # Early warning: both modules still build and vet on the newest Go
+    # release. Informational — the pinned toolchains are what ship.
+    name: Go (newest stable, informational)
+    needs: changes
+    if: needs.changes.outputs.cloud == 'true' || needs.changes.outputs.daemon == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    continue-on-error: true
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - run: go version
+      - name: Cloud
+        working-directory: cloud
+        run: go vet ./... && go build ./...
+      - name: Daemon
+        working-directory: daemon
+        run: go vet ./... && go test -count=1 ./...
+      - name: Device protocol module
+        working-directory: protocol/devicewire
+        run: go vet ./... && go test -count=1 ./...
+
+  image:
+    name: Cloud image and chart install
+    needs: changes
+    if: >-
+      needs.changes.outputs.cloud == 'true' || needs.changes.outputs.admin == 'true' ||
+      needs.changes.outputs.deploy == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16.15-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Create the cloud's database login (an ordinary role; row-level security skips superusers)
+        working-directory: .
+        run: psql postgres://postgres:postgres@localhost:5432/postgres -v ON_ERROR_STOP=1 -f deploy/compose/postgres-init.sql
+      - name: Lint the Dockerfiles
+        run: |
+          for f in cloud/Dockerfile daemon/Dockerfile os/docker/Dockerfile; do
+            echo "== $f"
+            docker run --rm -i "hadolint/hadolint:${HADOLINT_VERSION}" < "$f"
+          done
+      - name: Build (admin embedded)
+        run: docker build -f cloud/Dockerfile --build-arg "VERSION=ci-${GITHUB_SHA::12}" -t nexiq-cloud:ci .
+      - name: Build the media worker (ffmpeg on board)
+        run: |
+          docker build -f cloud/Dockerfile --target media-worker --build-arg "VERSION=ci-${GITHUB_SHA::12}" -t nexiq-media-worker:ci .
+          docker run --rm nexiq-media-worker:ci version
+          docker run --rm --entrypoint ffmpeg nexiq-media-worker:ci -hide_banner -encoders | grep -E 'libx264|libx265'
+      - name: The image serves the committed contract
+        run: |
+          docker run --rm nexiq-cloud:ci version
+          docker run --rm nexiq-cloud:ci openapi | diff -u protocol/cloud-openapi.yaml -
+      - name: The image runs, migrates and serves the admin and the API
+        run: |
+          docker run -d --name cloud --network host \
+            -e NEXIQ_DATABASE_URL="postgres://nexiq:nexiq@127.0.0.1:5432/nexiq?sslmode=disable" \
+            -e NEXIQ_AUTO_MIGRATE=true -e NEXIQ_HTTP_ADDR=127.0.0.1:8787 -e NEXIQ_ADMIN_ADDR=127.0.0.1:9090 \
+            nexiq-cloud:ci all
+          for _ in $(seq 1 60); do curl -fsS http://127.0.0.1:9090/readyz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8787/ | grep -q '<div id="root">'
+          curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8787/v1/me | grep -qx 401
+          curl -fsS http://127.0.0.1:9090/metrics | grep -q '^nexiq_build_info'
+      - name: Container logs
+        if: always()
+        run: docker logs cloud || true
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - name: Install helm and kind
+        run: |
+          go install "helm.sh/helm/v4/cmd/helm@${HELM_VERSION}"
+          go install "sigs.k8s.io/kind@${KIND_VERSION}"
+      - name: Install the chart into kind (install, upgrade, failed migration)
+        run: IMAGE=nexiq-cloud:ci deploy/scripts/kind-smoke.sh
+
+  chart:
+    name: Chart
+    needs: changes
+    if: needs.changes.outputs.deploy == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - name: Install helm and kubeconform
+        run: |
+          go install "helm.sh/helm/v4/cmd/helm@${HELM_VERSION}"
+          go install "github.com/yannh/kubeconform/cmd/kubeconform@${KUBECONFORM_VERSION}"
+      - name: Lint, render every environment, validate schemas and alert rules
+        run: deploy/scripts/chart-check.sh
+
+  admin:
+    name: Admin web
+    needs: changes
+    if: needs.changes.outputs.admin == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/admin
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: apps/admin/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Generated API types match protocol/cloud-openapi.yaml
+        run: |
+          npm run gen:api
+          git diff --exit-code -- src/api/schema.gen.ts ../mobile/src/lib/api/schema.gen.ts
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run format:check
+      - run: npm test
+      - run: npm run build
+
+  e2e:
+    # Mandatory Playwright release gate (32 tests: 3 auth setup + 29 console specs).
+    # Mirrors production: e2e/serve.sh embeds the admin build and runs nexiq-cloud all.
+    # Local dev uses `task test:e2e` (Postgres on :5433 via compose); CI uses the job
+    # postgres service on :5432 and `npm run e2e` here. To force every component
+    # including this job before a release, run the CI workflow via workflow_dispatch.
+    name: Browser end-to-end
+    needs: changes
+    # claim.spec.ts builds daemon/cmd/nexiq-sim: a simulated screen joins the cloud.
+    if: needs.changes.outputs.admin == 'true' || needs.changes.outputs.cloud == 'true' || needs.changes.outputs.daemon == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16.15-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      mailpit:
+        image: axllent/mailpit:v1.31.2
+        ports:
+          - 1025:1025
+          - 8025:8025
+    defaults:
+      run:
+        working-directory: apps/admin
+    env:
+      # e2e/serve.sh builds the consoles into the cloud binary and runs it
+      # like production, on <host>.nexiq.localhost:8787.
+      E2E_DATABASE_URL: postgres://nexiq:nexiq@localhost:5432/nexiq?sslmode=disable
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Create the cloud's database login (an ordinary role; row-level security skips superusers)
+        working-directory: .
+        run: psql postgres://postgres:postgres@localhost:5432/postgres -v ON_ERROR_STOP=1 -f deploy/compose/postgres-init.sql
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: cloud/go.mod
+          cache-dependency-path: cloud/go.sum
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: apps/admin/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Install ffmpeg (the media worker processes the suite's uploads)
+        run: sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Sign-in on every host, invites, roles, support sessions, claiming a simulated screen, uploads, accessibility, CSP
+        run: npm run e2e
+      - name: Keep traces of failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-traces
+          path: |
+            apps/admin/e2e/.results
+            apps/admin/e2e/.report
+          retention-days: 14
+
+  mobile:
+    name: Mobile app
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run check:palette
+      - run: npm test -- --ci
+      - run: npm run test:scripts
+      - name: The config resolves for every build
+        run: for env in development preview production; do APP_ENV=$env npx expo config --type public >/dev/null; done
+
+  player:
+    name: TV player (Flutter)
+    needs: changes
+    if: needs.changes.outputs.player == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Cache the Flutter SDK
+        uses: actions/cache@v4
+        with:
+          path: ~/flutter
+          key: flutter-${{ env.FLUTTER_VERSION }}-${{ env.FLUTTER_SHA256 }}
+      - name: Install Flutter (checksum verified)
+        run: |
+          if [ ! -x "$HOME/flutter/bin/flutter" ]; then
+            curl -fsSL -o /tmp/flutter.tar.xz \
+              "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${FLUTTER_VERSION}-stable.tar.xz"
+            echo "${FLUTTER_SHA256}  /tmp/flutter.tar.xz" | sha256sum -c -
+            tar -xJf /tmp/flutter.tar.xz -C "$HOME"
+          fi
+          echo "$HOME/flutter/bin" >>"$GITHUB_PATH"
+      - run: flutter --disable-analytics && flutter --version
+      - name: Resolve packages from the lockfile
+        working-directory: player
+        run: flutter pub get --enforce-lockfile
+      - name: Format
+        working-directory: player
+        run: dart format --output=none --set-exit-if-changed lib test
+      - name: Analyze
+        working-directory: player
+        run: flutter analyze
+      - name: Test
+        working-directory: player
+        run: flutter test
+
+  os:
+    name: Appliance OS (static)
+    needs: changes
+    if: needs.changes.outputs.os == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: shellcheck
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck -S warning
+      # os/tests/rauc.sh builds, signs and verifies real bundles with them.
+      - name: Install rauc and the image tools
+        run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends rauc squashfs-tools dosfstools mtools
+      - name: OS assertion suites
+        run: bash os/tests/run-all.sh
+
+  workflows:
+    name: Workflows
+    needs: changes
+    if: needs.changes.outputs.workflows == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - name: actionlint
+        run: |
+          go install "github.com/rhysd/actionlint/cmd/actionlint@${ACTIONLINT_VERSION}"
+          actionlint -color
+
+  ci-ok:
+    name: CI OK
+    if: always()
+    needs: [changes, cloud, image, chart, daemon, admin, e2e, mobile, player, os, workflows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every required job passed or was skipped
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "$RESULTS"
+          if jq -e 'any(.[]; . == "failure" or . == "cancelled")' <<<"$RESULTS" >/dev/null; then
+            echo "::error::a required job failed or was cancelled"
+            exit 1
+          fi

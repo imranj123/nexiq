@@ -1,0 +1,8 @@
+# gitleaks (.github/workflows/security.yml): the default rules, plus the one
+# place that holds private keys on purpose.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Development update-signing PKI, public by design (docs/adr/0009-ota-signing-pki.md). Development images trust it; release images never do."
+paths = ['''^os/rauc/dev-keys/''']

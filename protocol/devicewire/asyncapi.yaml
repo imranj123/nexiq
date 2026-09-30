@@ -1,0 +1,265 @@
+# The device protocol, v1, as AsyncAPI 3.0. The JSON Schemas it references
+# are the contract; see README.md. Payload schemas are the envelope's payload.
+asyncapi: 3.0.0
+info:
+  title: NEXIQ device protocol
+  version: 1.0.0
+  description: |
+    A screen keeps one WebSocket to the cloud, at wss://devices.<domain>/v1/connect,
+    with the subprotocol nexiq.v1. Every frame is an envelope
+    {v, id, type, ts, re?, payload}. The cloud speaks first (challenge); the
+    device answers with hello, signed with its P-256 key; the cloud ends the
+    handshake with welcome, within 10 seconds of the upgrade.
+servers:
+  production:
+    host: devices.nexiq.app
+    protocol: wss
+    pathname: /v1/connect
+channels:
+  connect:
+    address: /v1/connect
+    messages:
+      challenge:
+        $ref: '#/components/messages/challenge'
+      hello:
+        $ref: '#/components/messages/hello'
+      welcome:
+        $ref: '#/components/messages/welcome'
+      access_token:
+        $ref: '#/components/messages/access_token'
+      goaway:
+        $ref: '#/components/messages/goaway'
+      error:
+        $ref: '#/components/messages/error'
+      pairing_code:
+        $ref: '#/components/messages/pairing_code'
+      pairing_code_request:
+        $ref: '#/components/messages/pairing_code_request'
+      claimed:
+        $ref: '#/components/messages/claimed'
+      claim_rejected:
+        $ref: '#/components/messages/claim_rejected'
+      released:
+        $ref: '#/components/messages/released'
+      manifest_available:
+        $ref: '#/components/messages/manifest_available'
+      manifest_applied:
+        $ref: '#/components/messages/manifest_applied'
+      command:
+        $ref: '#/components/messages/command'
+      command_result:
+        $ref: '#/components/messages/command_result'
+      status:
+        $ref: '#/components/messages/status'
+      metrics:
+        $ref: '#/components/messages/metrics'
+      event:
+        $ref: '#/components/messages/event'
+      pop_batch:
+        $ref: '#/components/messages/pop_batch'
+      pop_ack:
+        $ref: '#/components/messages/pop_ack'
+      ota_offer:
+        $ref: '#/components/messages/ota_offer'
+      ota_cancel:
+        $ref: '#/components/messages/ota_cancel'
+      ota_state:
+        $ref: '#/components/messages/ota_state'
+operations:
+  sendToDevice:
+    action: send
+    channel:
+      $ref: '#/channels/connect'
+    messages:
+      - $ref: '#/channels/connect/messages/challenge'
+      - $ref: '#/channels/connect/messages/welcome'
+      - $ref: '#/channels/connect/messages/access_token'
+      - $ref: '#/channels/connect/messages/goaway'
+      - $ref: '#/channels/connect/messages/error'
+      - $ref: '#/channels/connect/messages/pairing_code'
+      - $ref: '#/channels/connect/messages/claimed'
+      - $ref: '#/channels/connect/messages/claim_rejected'
+      - $ref: '#/channels/connect/messages/released'
+      - $ref: '#/channels/connect/messages/manifest_available'
+      - $ref: '#/channels/connect/messages/command'
+      - $ref: '#/channels/connect/messages/pop_ack'
+      - $ref: '#/channels/connect/messages/ota_offer'
+      - $ref: '#/channels/connect/messages/ota_cancel'
+  receiveFromDevice:
+    action: receive
+    channel:
+      $ref: '#/channels/connect'
+    messages:
+      - $ref: '#/channels/connect/messages/hello'
+      - $ref: '#/channels/connect/messages/error'
+      - $ref: '#/channels/connect/messages/pairing_code_request'
+      - $ref: '#/channels/connect/messages/manifest_applied'
+      - $ref: '#/channels/connect/messages/command_result'
+      - $ref: '#/channels/connect/messages/status'
+      - $ref: '#/channels/connect/messages/metrics'
+      - $ref: '#/channels/connect/messages/event'
+      - $ref: '#/channels/connect/messages/pop_batch'
+      - $ref: '#/channels/connect/messages/ota_state'
+components:
+  messages:
+    challenge:
+      name: challenge
+      summary: "C→D: the cloud's first frame; the device signs the nonce in hello."
+      payload:
+        schemaFormat: application/schema+json;version=draft-2020-12
+        schema:
+          $ref: './schemas/challenge.schema.json'
+    hello:
+      name: hello
+      summary: "D→C: proves the device holds the key its id derives from."
+      payload:
+        schemaFormat: application/schema+json;version=draft-2020-12
+        schema:
+          $ref: './schemas/hello.schema.json'
+    welcome:
+      name: welcome
+      summary: "C→D: ends the handshake."
+      payload:
+        schemaFormat: application/schema+json;version=draft-2020-12
+        schema:
+          $ref: './schemas/welcome.schema.json'
+    access_token:
+      name: access_token
+      summary: "C→D: a fresh access token before the last expires."
+      payload:
+        schemaFormat: application/schema+json;version=draft-2020-12
+        schema:
+          $ref: './schemas/access_token.schema.json'
+    goaway:
+      name: goaway
+      summary: "C→D: reconnect after the delay; this replica is going."
+      payload:
+        schemaFormat: application/schema+json;version=draft-2020-12
+        schema:
+          $ref: './schemas/goaway.schema.json'
+    error:
+      name: error
+      summary: "Both: a frame (the envelope's re) could not be acted on."
+      payload:
+        schemaFormat: application/schema+json;version=draft-2020-12
+        schema:
+          $ref: './schemas/error.schema.json'
+    pairing_code:
+      name: pairing_code
+      summary: "C→D: what an unclaimed screen shows."
+      payload:
+        schemaFormat: application/schema+json;version=draft-2020-12
+        schema:
+          $ref: './schemas/pairing_code.schema.json'
+    pairing_code_request:
+      name: pairing_code_request
+      summary: "D→C: the last code expired; send a new one."
+      payload:
+        schemaFormat: application/schema+json;version=draft-2020-12
+        schema:
+          $ref: './schemas/pairing_code_request.schema.json'
+    claimed:
+      name: claimed
+      summary: "C→D: an organization claimed the device."
+      payload:
+        schemaFormat: application/schema+json;version=draft-2020-12
+        schema:
+          $ref: './schemas/claimed.schema.json'
+    claim_rejected:
+      name: claim_rejected
+      summary: "C→D: the claim intent presented in hello can't be used."
+      payload:
+        schemaFormat: application/schema+json;version=draft-2020-12
+        schema:
+          $ref: './schemas/claim_rejected.schema.json'
+    released:
+      name: released
+      summary: "C→D: the device no longer belongs to an organization."
+      payload:
+        schemaFormat: application/schema+json;version=draft-2020-12
+        schema:
+          $ref: './schemas/released.schema.json'
+    manifest_available:
+      name: manifest_available
+      summary: "C→D: a new manifest is ready at GET /v1/device/manifest."
+      payload:
+        schemaFormat: application/schema+json;version=draft-2020-12
+        schema:
+          $ref: './schemas/manifest_available.schema.json'
+    manifest_applied:
+      name: manifest_applied
+      summary: "D→C: what the device made of a manifest."
+      payload:
+        schemaFormat: application/schema+json;version=draft-2020-12
+        schema:
+          $ref: './schemas/manifest_applied.schema.json'
+    command:
+      name: command
+      summary: "C→D: act once."
+      payload:
+        schemaFormat: application/schema+json;version=draft-2020-12
+        schema:
+          $ref: './schemas/command.schema.json'
+    command_result:
+      name: command_result
+      summary: "D→C: how a command went."
+      payload:
+        schemaFormat: application/schema+json;version=draft-2020-12
+        schema:
+          $ref: './schemas/command_result.schema.json'
+    status:
+      name: status
+      summary: "D→C: sent when any of it changes."
+      payload:
+        schemaFormat: application/schema+json;version=draft-2020-12
+        schema:
+          $ref: './schemas/status.schema.json'
+    metrics:
+      name: metrics
+      summary: "D→C: sampled every config.metrics_interval_s."
+      payload:
+        schemaFormat: application/schema+json;version=draft-2020-12
+        schema:
+          $ref: './schemas/metrics.schema.json'
+    event:
+      name: event
+      summary: "D→C: something an operator should know."
+      payload:
+        schemaFormat: application/schema+json;version=draft-2020-12
+        schema:
+          $ref: './schemas/event.schema.json'
+    pop_batch:
+      name: pop_batch
+      summary: "D→C: proof of play, in sequence order."
+      payload:
+        schemaFormat: application/schema+json;version=draft-2020-12
+        schema:
+          $ref: './schemas/pop_batch.schema.json'
+    pop_ack:
+      name: pop_ack
+      summary: "C→D: every event up to and including up_to_seq is stored."
+      payload:
+        schemaFormat: application/schema+json;version=draft-2020-12
+        schema:
+          $ref: './schemas/pop_ack.schema.json'
+    ota_offer:
+      name: ota_offer
+      summary: "C→D: an update is available (acted on from P10)."
+      payload:
+        schemaFormat: application/schema+json;version=draft-2020-12
+        schema:
+          $ref: './schemas/ota_offer.schema.json'
+    ota_cancel:
+      name: ota_cancel
+      summary: "C→D: the offer is withdrawn."
+      payload:
+        schemaFormat: application/schema+json;version=draft-2020-12
+        schema:
+          $ref: './schemas/ota_cancel.schema.json'
+    ota_state:
+      name: ota_state
+      summary: "D→C: an update's progress."
+      payload:
+        schemaFormat: application/schema+json;version=draft-2020-12
+        schema:
+          $ref: './schemas/ota_state.schema.json'

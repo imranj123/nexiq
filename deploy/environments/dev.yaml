@@ -1,0 +1,52 @@
+# dev: every merge to main lands here automatically. Small, one replica each.
+domain: nexiq-dev.app
+
+config:
+  # A shared, public cluster: production-like runtime (JSON logs, HSTS).
+  env: staging
+  logLevel: debug
+  otel: {sampleRatio: 1}
+
+# The in-cluster CloudNativePG database (deploy/cluster, dev only); the other
+# secrets from the secret manager.
+# The media bucket and the content domain presigned URLs point at (a separate
+# registrable domain behind a CDN; deploy/README.md). The endpoint is the
+# provider's S3 API; empty means AWS S3.
+storage:
+  bucket: nexiq-dev-media
+  publicEndpoint: https://content-dev.nexiq-usercontent.net
+
+secrets:
+  externalSecret:
+    data:
+      - secretKey: NEXIQ_SMTP_URL
+        remoteRef: {key: nexiq/dev/smtp, property: url}
+      - secretKey: NEXIQ_DATA_KEY
+        remoteRef: {key: nexiq/dev/data-key, property: key}
+database:
+  secretKeyRef: {name: nexiq-db-app, key: uri}
+
+api:
+  replicas: 1
+  autoscaling: {enabled: false, minReplicas: 1, maxReplicas: 2, targetCPUUtilizationPercentage: 70}
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: "1", memory: 512Mi}
+  databaseMaxConns: 8
+mediaWorker:
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {cpu: "2", memory: 2Gi}
+gateway:
+  replicas: 1
+  shutdown: {delaySeconds: 5, drainSeconds: 10, finishSeconds: 10}
+  resources:
+    requests: {cpu: 25m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+  databaseMaxConns: 4
+worker:
+  replicas: 1
+  resources:
+    requests: {cpu: 25m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+  databaseMaxConns: 4

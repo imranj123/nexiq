@@ -1,0 +1,22 @@
+{{- if and .Values.edge.enabled .Values.edge.certificate.enabled }}
+{{- $domain := include "nexiq.domain" . }}
+# One wildcard certificate for every host; a wildcard needs a DNS-01 issuer.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "nexiq.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nexiq.labels" . | nindent 4 }}
+spec:
+  secretName: {{ .Values.edge.gateway.tlsSecretName | default (printf "%s-tls" (include "nexiq.fullname" .)) }}
+  dnsNames:
+    - {{ $domain | quote }}
+    - {{ printf "*.%s" $domain | quote }}
+  issuerRef:
+    {{- toYaml .Values.edge.certificate.issuerRef | nindent 4 }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+{{- end }}

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexiq.app/schemas/device/v1/manifest_applied.schema.json",
+  "title": "manifest_applied",
+  "description": "D→C: what the device made of a manifest.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "status": {
+      "enum": [
+        "applied",
+        "partial",
+        "failed"
+      ]
+    },
+    "missing_assets": {
+      "type": "array",
+      "items": {
+        "$ref": "defs.schema.json#/$defs/id"
+      },
+      "maxItems": 1000
+    },
+    "error": {
+      "type": "string",
+      "maxLength": 500
+    }
+  },
+  "required": [
+    "version",
+    "status"
+  ]
+}

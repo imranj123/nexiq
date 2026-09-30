@@ -1,0 +1,176 @@
+# Security scanning that works on any GitHub plan (see docs/adr/0010).
+# CodeQL and dependency review need GitHub Advanced Security on a private
+# repository; they run only when the repository variable ENABLE_GHAS is "true".
+name: Security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 4 * * 1" # weekly, to catch newly published advisories
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # renovate: datasource=github-releases depName=gitleaks/gitleaks
+  GITLEAKS_VERSION: v8.30.1
+  # renovate: datasource=github-releases depName=google/osv-scanner
+  OSV_SCANNER_VERSION: v2.6.0
+  # renovate: datasource=pypi depName=semgrep
+  SEMGREP_VERSION: 1.178.0
+  # renovate: datasource=docker depName=aquasec/trivy
+  TRIVY_VERSION: 0.74.0
+  # renovate: datasource=pypi depName=zizmor
+  ZIZMOR_VERSION: 1.30.1
+
+jobs:
+  secrets:
+    name: Secrets (gitleaks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - name: Scan the full history for committed secrets
+        run: |
+          go install "github.com/zricethezav/gitleaks/v8@${GITLEAKS_VERSION}"
+          gitleaks git --redact --no-banner -v .
+
+  dependencies:
+    name: Dependencies (osv-scanner)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - name: Scan every lockfile (go.mod, package-lock.json, pubspec.lock)
+        # Accepted, time-boxed exceptions live in the osv-scanner.toml next to
+        # each lockfile, each with a reason and an expiry date.
+        run: |
+          go install "github.com/google/osv-scanner/v2/cmd/osv-scanner@${OSV_SCANNER_VERSION}"
+          osv-scanner scan source --recursive .
+
+  sast:
+    name: Static analysis (Semgrep)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # --baseline-commit needs the pull request's base
+          persist-credentials: false
+      - name: Install Semgrep
+        run: |
+          python3 -m venv "$RUNNER_TEMP/semgrep"
+          "$RUNNER_TEMP/semgrep/bin/pip" install --quiet --disable-pip-version-check "semgrep==${SEMGREP_VERSION}"
+      - name: Semgrep community rules
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          args=(
+            --config p/golang --config p/typescript --config p/react
+            --config p/dockerfile --config p/secrets
+            --exclude vendor --exclude node_modules
+            # The development update-signing PKI, public by design (ADR 0009;
+            # .gitleaks.toml allowlists it too).
+            --exclude os/rauc/dev-keys
+            --metrics off --error
+          )
+          # A pull request fails only on findings it introduces; pushes to main
+          # and the weekly run report everything still open.
+          if [[ -n "$BASE_SHA" ]]; then args+=(--baseline-commit "$BASE_SHA"); fi
+          "$RUNNER_TEMP/semgrep/bin/semgrep" scan "${args[@]}"
+
+  misconfig:
+    name: Misconfiguration (Trivy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Dockerfiles (and the Helm chart once it lands)
+        run: |
+          docker run --rm -v "$PWD:/src:ro" "aquasec/trivy:${TRIVY_VERSION}" config \
+            --severity HIGH,CRITICAL --exit-code 1 /src
+
+  workflows:
+    name: Workflow security (zizmor)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install zizmor
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zizmor"
+          "$RUNNER_TEMP/zizmor/bin/pip" install --quiet --disable-pip-version-check "zizmor==${ZIZMOR_VERSION}"
+      - name: Audit GitHub Actions workflows
+        env:
+          GH_TOKEN: ${{ github.token }} # online audits: impostor commits, known-vulnerable actions
+        run: |
+          "$RUNNER_TEMP/zizmor/bin/zizmor" --min-severity medium --format github .github/workflows
+
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    if: vars.ENABLE_GHAS == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read # check out the code
+      security-events: write # upload results to code scanning
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [go, javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        if: matrix.language == 'go'
+        with:
+          go-version-file: cloud/go.mod
+          cache: false
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.language == 'go' && 'manual' || 'none' }}
+      - name: Build the Go modules
+        if: matrix.language == 'go'
+        run: |
+          (cd cloud && go build ./...)
+          (cd daemon && go build -mod=vendor ./...)
+      - uses: github/codeql-action/analyze@v4
+
+  dependency-review:
+    name: Dependency review
+    if: vars.ENABLE_GHAS == 'true' && github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high

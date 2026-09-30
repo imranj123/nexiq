@@ -1,0 +1,136 @@
+{{- if .Values.edge.enabled }}
+{{- $fullname := include "nexiq.fullname" . }}
+{{- $domain := include "nexiq.domain" . }}
+{{- $tlsSecret := .Values.edge.gateway.tlsSecretName | default (printf "%s-tls" $fullname) }}
+{{- $parents := .Values.edge.parentRefs }}
+{{- if .Values.edge.gateway.create }}
+{{- $parents = list (dict "name" $fullname "sectionName" "https") }}
+{{- end }}
+{{- if not $parents }}
+{{- fail "edge.parentRefs is required unless edge.gateway.create is true" }}
+{{- end }}
+{{- if .Values.edge.gateway.create }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ $fullname }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nexiq.labels" . | nindent 4 }}
+  {{- with .Values.edge.gateway.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  gatewayClassName: {{ .Values.edge.gateway.className }}
+  listeners:
+    - name: https
+      protocol: HTTPS
+      port: 443
+      hostname: {{ printf "*.%s" $domain | quote }}
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: {{ $tlsSecret }}
+      allowedRoutes:
+        namespaces:
+          from: Same
+    - name: http
+      protocol: HTTP
+      port: 80
+      hostname: {{ printf "*.%s" $domain | quote }}
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+# Plain HTTP only ever redirects to HTTPS.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ $fullname }}-https-redirect
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nexiq.labels" . | nindent 4 }}
+spec:
+  parentRefs:
+    - name: {{ $fullname }}
+      sectionName: http
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            statusCode: 301
+---
+{{- end }}
+# The web apps and the API on their own origins: the platform console, the
+# public app and every organization's console (<slug>.<domain>). More specific
+# hostnames below (api., devices.) take precedence over the wildcard.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ $fullname }}-web
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nexiq.labels" . | nindent 4 }}
+spec:
+  parentRefs:
+    {{- toYaml $parents | nindent 4 }}
+  hostnames:
+    - {{ printf "admin.%s" $domain | quote }}
+    - {{ printf "app.%s" $domain | quote }}
+    - {{ printf "*.%s" $domain | quote }}
+  rules:
+    - backendRefs:
+        - name: {{ $fullname }}-api
+          port: 8787
+---
+# The API host used by the mobile app.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ $fullname }}-api
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nexiq.labels" . | nindent 4 }}
+spec:
+  parentRefs:
+    {{- toYaml $parents | nindent 4 }}
+  hostnames:
+    - {{ printf "api.%s" $domain | quote }}
+  rules:
+    - backendRefs:
+        - name: {{ $fullname }}-api
+          port: 8787
+---
+# The device gateway. Nothing else is served on this host.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ $fullname }}-devices
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nexiq.labels" . | nindent 4 }}
+spec:
+  parentRefs:
+    {{- toYaml $parents | nindent 4 }}
+  hostnames:
+    - {{ printf "devices.%s" $domain | quote }}
+  rules:
+    # The device socket (protocol v1). Sockets live for days: no request timeout.
+    - matches:
+        - path: {type: Exact, value: /v1/connect}
+      timeouts:
+        request: 0s
+      backendRefs:
+        - name: {{ $fullname }}-gateway
+          port: 8787
+    # Device HTTPS calls (the manifest), authenticated with the access token
+    # the socket issued.
+    - matches:
+        - path: {type: PathPrefix, value: /v1/device/}
+      backendRefs:
+        - name: {{ $fullname }}-gateway
+          port: 8787
+{{- end }}

@@ -1,0 +1,68 @@
+# The monthly restore drill (docs/runbooks/disaster-recovery.md): restore
+# production's database to ten minutes ago into a throwaway instance, check
+# it with deploy/scripts/restore-drill.sh against the RTO (1 h) and RPO
+# (5 min), and delete it.
+#
+# Runs on a self-hosted runner labelled nexiq-dr inside production's network
+# (a GitHub-hosted runner can't reach a private database). The runner's own
+# cloud identity may restore and delete database instances and nothing else,
+# so no cloud credentials are stored here.
+#
+# Variables: DR_PROVIDER (aws or gcp), DR_SOURCE, and for aws DR_SUBNET_GROUP,
+# DR_SECURITY_GROUPS; for gcp DR_PROJECT.
+# Secret: DR_DATABASE_URL, the production database URL with HOST where the
+# host goes (the copy keeps production's roles and passwords).
+name: Restore drill
+
+on:
+  schedule:
+    - cron: "23 5 3 * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: dr-drill
+  cancel-in-progress: false
+
+jobs:
+  drill:
+    name: Restore production's database and check it
+    runs-on: [self-hosted, nexiq-dr]
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    env:
+      DR_PROVIDER: ${{ vars.DR_PROVIDER }}
+      DR_SOURCE: ${{ vars.DR_SOURCE }}
+      DR_SUBNET_GROUP: ${{ vars.DR_SUBNET_GROUP }}
+      DR_SECURITY_GROUPS: ${{ vars.DR_SECURITY_GROUPS }}
+      DR_PROJECT: ${{ vars.DR_PROJECT }}
+      DR_TARGET: nexiq-dr-drill-${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Restore to ten minutes ago
+        id: restore
+        run: |
+          case "$DR_PROVIDER" in aws|gcp) ;; *) echo "::error::set the DR_PROVIDER variable to aws or gcp"; exit 1 ;; esac
+          echo "started=$(date +%s)" >>"$GITHUB_OUTPUT"
+          target="$(date -u -d '10 minutes ago' +%Y-%m-%dT%H:%M:%SZ)"
+          echo "target=$target" >>"$GITHUB_OUTPUT"
+          host="$(DR_TARGET_TIME="$target" "deploy/scripts/dr/${DR_PROVIDER}.sh" restore)"
+          echo "host=$host" >>"$GITHUB_OUTPUT"
+      - name: Check the copy
+        env:
+          URL_TEMPLATE: ${{ secrets.DR_DATABASE_URL }}
+          HOST: ${{ steps.restore.outputs.host }}
+          STARTED_AT: ${{ steps.restore.outputs.started }}
+          TARGET_TIME: ${{ steps.restore.outputs.target }}
+        run: |
+          RESTORED_URL="${URL_TEMPLATE/HOST/$HOST}"
+          echo "::add-mask::$RESTORED_URL"
+          export RESTORED_URL
+          deploy/scripts/restore-drill.sh
+      - name: Delete the copy
+        if: always() && steps.restore.outputs.started != ''
+        run: '"deploy/scripts/dr/${DR_PROVIDER}.sh" delete'

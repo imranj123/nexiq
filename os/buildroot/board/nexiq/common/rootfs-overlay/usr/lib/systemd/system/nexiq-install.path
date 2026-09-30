@@ -1,0 +1,8 @@
+[Unit]
+Description=Install an update bundle when nexiqd asks
+
+[Path]
+PathExists=/run/nexiq/install
+
+[Install]
+WantedBy=multi-user.target

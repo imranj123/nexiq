@@ -1,0 +1,49 @@
+# Kernel options the NEXIQ boot design needs on top of the Raspberry Pi
+# defconfigs (bcm2711_defconfig, bcm2712_defconfig).
+#
+# The root filesystem is a squashfs slot mounted directly with
+# root=PARTUUID=... rootfstype=squashfs and there is no initramfs, so squashfs
+# must be built in. The Pi defconfigs build it as a module, which panics at boot
+# with "VFS: Unable to mount root fs on unknown-block(179,2)" — found by booting
+# the image in QEMU.
+CONFIG_SQUASHFS=y
+# The slot is zstd-compressed (BR2_TARGET_ROOTFS_SQUASHFS4_ZSTD).
+CONFIG_SQUASHFS_ZSTD=y
+
+# RAUC verity bundles (docs/adr/0009): a bundle is a squashfs mounted through
+# a loop device and dm-verity, which checks every block against the signed
+# hash tree as it is read. Built in rather than modules: the recovery
+# initramfs installs bundles with no /lib/modules.
+CONFIG_BLK_DEV_LOOP=y
+CONFIG_MD=y
+CONFIG_BLK_DEV_DM=y
+CONFIG_DM_VERITY=y
+CONFIG_CRYPTO_SHA256=y
+
+# The hardware watchdog systemd pets (RuntimeWatchdogSec, etc/systemd/
+# system.conf.d/10-nexiq-watchdog.conf). The BCM2835 driver also covers the
+# Pi 5's BCM2712. Built in, so it is there before any module loads.
+CONFIG_WATCHDOG=y
+CONFIG_BCM2835_WDT=y
+
+# Bluetooth LE for phone setup (ADR 0018): the Pi's Broadcom chip on a UART,
+# attached by the kernel (serdev) from the device tree. The Pi defconfigs
+# already enable these; they're here so the image never depends on that.
+CONFIG_BT=m
+CONFIG_BT_LE=y
+CONFIG_BT_HCIUART=m
+CONFIG_BT_HCIUART_BCM=y
+CONFIG_SERIAL_DEV_BUS=y
+CONFIG_SERIAL_DEV_CTRL_TTYPORT=y
+# config.txt's miniuart-bt puts Bluetooth on the mini-UART, an 8250 port.
+# The Pi defconfigs leave CONFIG_SERIAL_8250_RUNTIME_UARTS at 0 and rely on
+# the firmware adding 8250.nr_uarts=1 to the command line, but U-Boot writes
+# its own command line. Without a runtime port the mini-UART fails ("unable
+# to register 8250 port") and no Bluetooth adapter appears.
+CONFIG_SERIAL_8250_RUNTIME_UARTS=1
+
+# Flicker-free boot: the text console takes a framebuffer over only once there
+# is text for it. A quiet boot has none, so U-Boot's boot screen stays up
+# until nexiq-splash draws over it, instead of being cleared to black when
+# the framebuffer registers, and again when vc4 replaces it.
+CONFIG_FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER=y

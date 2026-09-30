@@ -1,0 +1,13 @@
+domain: ""
+acmeEmail: ""
+# cert-manager ACME DNS-01 solver (a wildcard certificate needs DNS-01).
+dns01: {}
+# External Secrets provider block for the "cloud-secrets" ClusterSecretStore.
+secretStore: {}
+gatewayClassName: envoy
+# The namespace NEXIQ is deployed to.
+appNamespace: nexiq
+devDatabase:
+  enabled: false
+  instances: 1
+  storage: 10Gi

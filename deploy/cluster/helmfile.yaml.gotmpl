@@ -1,0 +1,126 @@
+# Cluster add-ons NEXIQ relies on, installed once per cluster by an operator:
+#
+#   helmfile -f deploy/cluster/helmfile.yaml.gotmpl -e <dev|staging|production> apply
+#
+# Chart versions are pinned and kept current by Renovate. The app itself is
+# not here: deploy.yml deploys it (charts/nexiq) on every release.
+
+environments:
+  dev:
+    values: [values/common.yaml, values/dev.yaml]
+  staging:
+    values: [values/common.yaml, values/staging.yaml]
+  production:
+    values: [values/common.yaml, values/production.yaml]
+---
+repositories:
+  - name: jetstack
+    url: https://charts.jetstack.io
+  - name: external-dns
+    url: https://kubernetes-sigs.github.io/external-dns
+  - name: external-secrets
+    url: https://charts.external-secrets.io
+  - name: prometheus-community
+    url: https://prometheus-community.github.io/helm-charts
+  - name: grafana
+    url: https://grafana.github.io/helm-charts
+  - name: cnpg
+    url: https://cloudnative-pg.github.io/charts
+
+helmDefaults:
+  wait: true
+  timeout: 900
+  createNamespace: true
+
+releases:
+  # The edge: Envoy Gateway implements the Gateway API (and installs its CRDs).
+  - name: envoy-gateway
+    namespace: envoy-gateway-system
+    chart: oci://docker.io/envoyproxy/gateway-helm
+    version: v1.5.0
+
+  - name: cert-manager
+    namespace: cert-manager
+    chart: jetstack/cert-manager
+    version: v1.18.2
+    values:
+      - crds: {enabled: true}
+        config:
+          apiVersion: controller.config.cert-manager.io/v1alpha1
+          kind: ControllerConfiguration
+          enableGatewayAPI: true
+
+  - name: external-dns
+    namespace: external-dns
+    chart: external-dns/external-dns
+    version: 1.18.0
+    values:
+      - sources: [gateway-httproute]
+        policy: upsert-only
+        txtOwnerId: {{ .Values.clusterName | quote }}
+        domainFilters: [{{ .Values.domain | quote }}]
+        provider: {{ .Values.dns.externalDNS.provider | toYaml | nindent 10 }}
+        serviceAccount: {{ .Values.dns.externalDNS.serviceAccount | toYaml | nindent 10 }}
+        {{- with .Values.dns.externalDNS.env }}
+        env: {{ . | toYaml | nindent 10 }}
+        {{- end }}
+
+  - name: external-secrets
+    namespace: external-secrets
+    chart: external-secrets/external-secrets
+    version: 0.19.2
+    values:
+      - installCRDs: true
+        serviceAccount: {{ .Values.secretStore.serviceAccount | toYaml | nindent 10 }}
+
+  # Metrics, alerts and dashboards (the NEXIQ chart ships its own rules and
+  # dashboard, picked up through the release label).
+  - name: kube-prometheus-stack
+    namespace: monitoring
+    chart: prometheus-community/kube-prometheus-stack
+    version: 77.0.0
+    values:
+      - grafana:
+          sidecar:
+            dashboards: {enabled: true, searchNamespace: ALL, label: grafana_dashboard}
+        prometheus:
+          prometheusSpec:
+            retention: {{ .Values.monitoring.retention }}
+            ruleSelectorNilUsesHelmValues: false
+            serviceMonitorSelectorNilUsesHelmValues: false
+
+  - name: loki
+    namespace: monitoring
+    chart: grafana/loki
+    version: 6.33.0
+    values: [values/loki.yaml]
+
+  - name: tempo
+    namespace: monitoring
+    chart: grafana/tempo-distributed
+    version: 1.46.0
+    values: [values/tempo.yaml]
+
+  # dev only: Postgres in the cluster. Staging and production use a managed
+  # database with point-in-time recovery.
+  - name: cloudnative-pg
+    namespace: cnpg-system
+    chart: cnpg/cloudnative-pg
+    version: 0.26.0
+    condition: devDatabase.enabled
+
+  # What NEXIQ's releases attach to: the shared Gateway, the wildcard
+  # certificate and its issuer, the secret store, namespaces, priorities.
+  - name: platform
+    namespace: edge
+    chart: ./platform
+    needs:
+      - envoy-gateway-system/envoy-gateway
+      - cert-manager/cert-manager
+      - external-secrets/external-secrets
+    values:
+      - domain: {{ .Values.domain | quote }}
+        acmeEmail: {{ .Values.acmeEmail | quote }}
+        dns01: {{ .Values.dns.certManagerSolver | toYaml | nindent 10 }}
+        secretStore: {{ .Values.secretStore.provider | toYaml | nindent 10 }}
+        devDatabase: {{ .Values.devDatabase | toYaml | nindent 10 }}

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexiq.app/schemas/device/v1/pairing_code.schema.json",
+  "title": "pairing_code",
+  "description": "C→D: what an unclaimed screen shows.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "code": {
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$"
+    },
+    "claim_url": {
+      "type": "string",
+      "format": "uri",
+      "maxLength": 512
+    },
+    "expires_at": {
+      "$ref": "defs.schema.json#/$defs/timestamp"
+    }
+  },
+  "required": [
+    "code",
+    "claim_url",
+    "expires_at"
+  ]
+}

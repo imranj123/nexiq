@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexiq.app/schemas/device/v1/metrics.schema.json",
+  "title": "metrics",
+  "description": "D→C: sampled every config.metrics_interval_s.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "cpu_pct": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "temp_c": {
+      "type": "number"
+    },
+    "throttled": {
+      "type": "boolean"
+    },
+    "mem_used_mb": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "mem_total_mb": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "uptime_s": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "decoder": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hw": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sw": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "hw",
+        "sw"
+      ]
+    }
+  },
+  "required": [
+    "cpu_pct",
+    "throttled",
+    "mem_used_mb",
+    "mem_total_mb",
+    "uptime_s"
+  ]
+}

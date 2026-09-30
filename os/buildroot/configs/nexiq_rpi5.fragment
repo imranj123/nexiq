@@ -1,0 +1,15 @@
+# Per-board overrides for the Raspberry Pi 5, applied after nexiq_common.fragment.
+#
+# The Pi 5 moved peripheral I/O to the RP1 controller and its Linux console lives
+# on the dedicated 3-pin debug UART, which enumerates as ttyAMA10. ttyAMA0 on a
+# Pi 5 is the GPIO 14/15 UART instead — a full PL011 that Bluetooth never
+# touches, which is also why this board must not set dtoverlay=miniuart-bt.
+#
+# Leaving the common ttyAMA0 in place would mean no console output whatsoever on
+# the debug connector, which is the connector the bring-up checklist uses and the
+# only one carrying bootrom output.
+BR2_TARGET_GENERIC_GETTY_PORT="ttyAMA10"
+
+# Upstream raspberrypi5_defconfig sets its own kernel fragment (4k pages), which
+# the common fragment's value would otherwise replace. Keep both.
+BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES="board/raspberrypi/linux-4k-page-size.fragment $(BR2_EXTERNAL_NEXIQ_PATH)/board/nexiq/common/linux.fragment"

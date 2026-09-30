@@ -1,0 +1,30 @@
+task: [test:os] bash os/tests/run-all.sh
+ab-test.sh                   PASS (23)
+bluetooth.sh                 PASS (25)
+boot-splash.sh               PASS (60)
+bringup-checklist.sh         PASS (29)
+build-env.sh                 PASS (29)
+defconfigs.sh                PASS (109)
+external-tree.sh             PASS (8)
+health-gate.sh               PASS (28)
+image-layout.sh              FAIL
+    FAIL: assets/brand/boot-splash.png is NOT tracked (post-image depends on it)
+line-endings.sh              FAIL
+    FAIL: git check-attr eol for os/docker/build.sh is '', expected 'lf'
+no-legacy.sh                 PASS (9)
+pkg-engine-bin.sh            PASS (41)
+pkg-nexiqd.sh                FAIL
+    FAIL: daemon/go.mod is NOT tracked
+    FAIL: daemon/cmd/nexiqd/main.go is NOT tracked
+    FAIL: daemon/vendor/modules.txt is NOT tracked
+pkg-player.sh                FAIL
+    FAIL: player/pubspec.yaml is NOT tracked
+    FAIL: player/lib/main.dart is NOT tracked
+rauc.sh                      PASS (63)
+recovery.sh                  PASS (45)
+release-build.sh             PASS (66)
+uboot.sh                     PASS (97)
+
+632 assertions across the suites
+4 suite(s) failing: image-layout.sh line-endings.sh pkg-nexiqd.sh pkg-player.sh
+task: Failed to run task "test:os": exit status 1

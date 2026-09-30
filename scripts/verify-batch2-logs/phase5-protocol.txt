@@ -1,0 +1,23 @@
+go: downloading github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
+go: downloading golang.org/x/text v0.14.0
+--- FAIL: TestCommandsAndPhasesMatchTheSchemas (0.00s)
+    devicewire_test.go:242: frame breaks the device protocol: jsonschema validation failed with 'https://nexiq.app/schemas/device/v1/envelope.schema.json#'
+        - at '' [S#/allOf]: 'allOf' failed
+          - at '/payload/name' [https://nexiq.app/schemas/device/v1/command.schema.json#/properties/name/enum]: value must be one of 'reboot', 'display_power', 'identify', 'screenshot', 'refresh', 'clear_cache', 'upload_logs', 'factory_reset'
+        {
+          "v": 1,
+          "id": "01M3Q1XM3GGD059CBKGGYR9PJ9",
+          "type": "command",
+          "ts": "2026-09-29T17:03:11.984Z",
+          "payload": {
+            "command_id": "c",
+            "name": "key",
+            "expires_at": "2026-09-29T22:33:11.984333305+05:30"
+          }
+        }
+FAIL
+FAIL	github.com/nexiq/signage/protocol/devicewire	0.055s
+?   	github.com/nexiq/signage/protocol/devicewire/fixtures	[no test files]
+?   	github.com/nexiq/signage/protocol/devicewire/schemas	[no test files]
+?   	github.com/nexiq/signage/protocol/devicewire/wiretest	[no test files]
+FAIL

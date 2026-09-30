@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <rect width="1920" height="1080" fill="#000000"/>
+  <!-- Safe area -->
+  <rect x="192" y="108" width="1536" height="864" fill="none" stroke="#333333" stroke-width="2" stroke-dasharray="8 8"/>
+  <!-- Logo placeholder -->
+  <rect x="810" y="280" width="300" height="300" rx="24" fill="none" stroke="#555555" stroke-width="2"/>
+  <text x="960" y="450" fill="#666666" font-family="sans-serif" font-size="28" text-anchor="middle">LOGO</text>
+  <!-- Wordmark -->
+  <text x="960" y="640" fill="#FFFFFF" font-family="sans-serif" font-size="96" font-weight="700" text-anchor="middle" letter-spacing="12">NEXIQ</text>
+  <!-- Tagline -->
+  <text x="960" y="700" fill="#AAAAAA" font-family="sans-serif" font-size="36" text-anchor="middle">Digital Signage</text>
+  <!-- Spinner zone (drawn by Plymouth, shown here as guide) -->
+  <text x="960" y="886" fill="#666666" font-family="sans-serif" font-size="24" text-anchor="middle">spinner (script) Ï Ï Ï</text>
+  <!-- Footer zone -->
+  <rect x="360" y="980" width="1200" height="60" fill="none" stroke="#444444" stroke-width="2"/>
+  <text x="960" y="1018" fill="#555555" font-family="sans-serif" font-size="20" text-anchor="middle">footer.png (optional)</text>
+</svg>

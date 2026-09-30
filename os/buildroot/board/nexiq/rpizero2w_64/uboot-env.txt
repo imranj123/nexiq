@@ -1,0 +1,4 @@
+# Per-board U-Boot settings, imported by boot.cmd from the boot partition.
+# The Linux console is UART0 (ttyAMA0) on GPIO 14/15; the miniuart-bt overlay in
+# config.txt frees it from Bluetooth.
+nexiq_console=console=ttyAMA0,115200 console=tty1

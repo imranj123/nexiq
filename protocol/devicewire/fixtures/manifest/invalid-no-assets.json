@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "version": 0,
+  "etag": "\"e\"",
+  "generated_at": "2026-09-26T10:00:00.000Z",
+  "device": {
+    "id": "k5xq2m7a4bz3cdefgh2j",
+    "name": "Lobby"
+  },
+  "default": {
+    "kind": "none"
+  },
+  "schedules": [],
+  "playlists": {},
+  "layouts": {},
+  "widgets": {},
+  "config": {
+    "metrics_interval_s": 60,
+    "pop": true
+  }
+}

@@ -1,0 +1,140 @@
+import { useCallback, useMemo, useState } from "react";
+import { View, StyleSheet } from "react-native";
+import { useRouter } from "expo-router";
+import {
+  listDevices,
+  listPlaylists,
+  type Device,
+  type Playlist,
+} from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { useRefresh } from "@/components/m3/use-refresh";
+import { publishFleetSnapshot } from "@/components/fleet-widget";
+import { FleetList } from "@/components/fleet-list";
+import type { FleetFilter } from "@/components/fleet-list-types";
+import { palette } from "@/theme/material";
+import { billingNotice } from "@/lib/billing";
+import { fleetUpdates } from "@/lib/update-steps";
+import { useLiveRefresh } from "@/lib/live-refresh";
+import { fleetAttentionCount, screenDeliveryStatus } from "@/lib/delivery-status";
+
+function formatLastSeen(iso: string | null): string {
+  if (!iso) return "never";
+  try {
+    const d = new Date(iso);
+    const diff = Date.now() - d.getTime();
+    if (diff < 60_000) return "Just now";
+    if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
+    if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
+    return d.toLocaleString();
+  } catch {
+    return iso;
+  }
+}
+
+export default function FleetScreen() {
+  const router = useRouter();
+  const { me } = useAuth();
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [playlists, setPlaylists] = useState<Playlist[]>([]);
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [filter, setFilter] = useState<FleetFilter>("all");
+
+  const load = useCallback(async () => {
+    setError("");
+    try {
+      const [devs, pls] = await Promise.all([listDevices(), listPlaylists()]);
+      setDevices(devs);
+      setPlaylists(pls);
+      setUpdatedAt(Date.now());
+      // The home-screen widget (Android's Glance widget, or iOS's WidgetKit one)
+      // cannot call the API itself, so hand it what this screen just loaded.
+      publishFleetSnapshot(
+        devs.map((device) => ({
+          id: device.id,
+          name: device.name,
+          online: device.online,
+          meta: device.playlist_id
+            ? (pls.find((p) => p.id === device.playlist_id)?.name ?? "")
+            : "No playlist",
+        })),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load fleet");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const { refreshing, onRefresh } = useRefresh(load);
+
+  // Live: on coming back into view (the setup sheet closing, back from a
+  // screen) and every 15 s while it shows, so screens going on or offline
+  // appear without pulling to refresh.
+  useLiveRefresh(load, 5_000);
+
+  const playlistName = useCallback(
+    (id: string | null) => {
+      if (!id) return "No playlist";
+      return playlists.find((p) => p.id === id)?.name ?? id;
+    },
+    [playlists],
+  );
+
+  const venue = me
+    ? {
+        name: me.workspaces?.[0]?.name ?? me.org?.name ?? "Your venue",
+        org: me.org?.name,
+      }
+    : undefined;
+
+  const filtered = useMemo(() => {
+    if (filter === "online") return devices.filter((d) => d.online);
+    if (filter === "offline") return devices.filter((d) => !d.online);
+    return devices;
+  }, [devices, filter]);
+
+  const onlineCount = devices.filter((d) => d.online).length;
+
+  return (
+    <View style={[styles.container, { backgroundColor: palette.background }]}>
+      <FleetList
+        devices={filtered}
+        total={devices.length}
+        onlineCount={onlineCount}
+        filter={filter}
+        onFilterChange={setFilter}
+        playlistName={playlistName}
+        deliveryLabel={(device) => screenDeliveryStatus(device).label}
+        attentionCount={fleetAttentionCount(devices)}
+        lastSeen={formatLastSeen}
+        loading={loading}
+        refreshing={refreshing}
+        onRefresh={onRefresh}
+        onSelect={(id) =>
+          router.push({ pathname: "/(app)/device/[id]", params: { id } })
+        }
+        error={error}
+        onRetry={load}
+        onDismissError={() => setError("")}
+        venue={venue}
+        updatedAt={updatedAt}
+        notice={billingNotice(me?.org?.billing)}
+        updates={(() => {
+          const u = fleetUpdates(devices);
+          return u
+            ? { ...u, onPress: () => router.push(`/(app)/device-update/${u.deviceId}` as never) }
+            : undefined;
+        })()}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  // The background is applied inline: it follows the wallpaper, and a
+  // StyleSheet entry is evaluated once.
+  container: { flex: 1 },
+});

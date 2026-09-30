@@ -1,0 +1,29 @@
+# Cluster settings shared by every environment; <env>.yaml fills in the rest.
+clusterName: ""
+domain: ""
+acmeEmail: ops@nexiq.app
+
+dns:
+  # external-dns: provider block and service account (workload identity
+  # annotations for the DNS zone), per the external-dns chart.
+  externalDNS:
+    provider: {name: aws}
+    serviceAccount: {annotations: {}}
+    env: []
+  # cert-manager DNS-01 solver for the wildcard certificate, per cert-manager's
+  # ACME solver schema (route53, cloudDNS, azureDNS, cloudflare, …).
+  certManagerSolver:
+    route53: {region: us-east-1}
+
+secretStore:
+  # External Secrets' provider block for the ClusterSecretStore
+  # "cloud-secrets" (aws, gcpsm, azurekv, …), authenticated by workload identity.
+  provider:
+    aws: {service: SecretsManager, region: us-east-1}
+  serviceAccount: {annotations: {}}
+
+monitoring:
+  retention: 15d
+
+devDatabase:
+  enabled: false

@@ -1,0 +1,65 @@
+// Compose has to be enabled per-module. `:app` has none, and adding it there
+// would mean patching a file `expo prebuild` regenerates — this module owns it
+// instead, exactly as @expo/ui does.
+buildscript {
+  repositories {
+    mavenCentral()
+  }
+  dependencies {
+    classpath("org.jetbrains.kotlin.plugin.compose:org.jetbrains.kotlin.plugin.compose.gradle.plugin:${kotlinVersion}")
+  }
+}
+
+apply plugin: 'com.android.library'
+apply plugin: 'expo-module-gradle-plugin'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+
+group = 'app.nexiq.widget'
+version = '1.0.0'
+
+// Nothing here is published; without this the Expo plugin schedules publication
+// tasks for a module that only ever builds from source.
+expoModule {
+  canBePublished false
+}
+
+android {
+  namespace "app.nexiq.widget"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+  buildFeatures {
+    compose true
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  implementation "androidx.glance:glance-appwidget:1.2.0"
+
+  // Glance renders RemoteViews and depends on compose-runtime alone — not
+  // compose-ui, not material3. Pinned to the version @expo/ui already forces
+  // into the graph so resolution is deliberate rather than incidental.
+  implementation "androidx.compose.runtime:runtime-android:1.10.6"
+
+  // The configuration Activity only. Both are already on the app's runtime
+  // classpath via @expo/ui, so this adds nothing new to the APK — it puts them
+  // on *this module's* compile classpath. The Glance render path must not
+  // import material3: see the note below.
+  implementation "androidx.compose.material3:material3:1.5.0-alpha17"
+  implementation "androidx.activity:activity-compose:1.11.0"
+
+  // Unit tests for the widget's pure logic — the filtering semantics and the
+  // preference key naming. Everything that touches Android (preferences I/O,
+  // the config Activity's result contract) is verified on a device instead.
+  testImplementation "junit:junit:4.13.2"
+
+  // Deliberately NOT glance-material3: its only real surface is a ColorProviders
+  // helper, and pulling it in drags material3 onto this classpath, where Gradle
+  // resolves it to @expo/ui's 1.5.0-alpha17. An alpha ColorScheme shape change
+  // surfaces at render time as NoSuchMethodError — which Android shows as the
+  // grey "Problem loading widget" box with nothing useful in logcat.
+}

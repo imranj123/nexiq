@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexiq.app/schemas/device/v1/defs.schema.json",
+  "title": "Shared definitions",
+  "$defs": {
+    "deviceId": {
+      "type": "string",
+      "pattern": "^[a-z2-7]{20}$",
+      "description": "lowercase base32 of sha256(SPKI), first 20 characters"
+    },
+    "ulid": {
+      "type": "string",
+      "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "base64": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+    },
+    "base64url": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "hhmm": {
+      "type": "string",
+      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "org": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "defs.schema.json#/$defs/id"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ]
+    },
+    "deviceConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "metrics_interval_s": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 3600
+        },
+        "pop": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "metrics_interval_s",
+        "pop"
+      ]
+    },
+    "accessToken": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "token": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 512
+        },
+        "expires_at": {
+          "$ref": "defs.schema.json#/$defs/timestamp"
+        }
+      },
+      "required": [
+        "token",
+        "expires_at"
+      ]
+    },
+    "versions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "os": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "daemon": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "player": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "proto": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "daemon",
+        "proto"
+      ]
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "playlist",
+            "layout",
+            "none"
+          ]
+        },
+        "ref": {
+          "$ref": "defs.schema.json#/$defs/id"
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    }
+  }
+}

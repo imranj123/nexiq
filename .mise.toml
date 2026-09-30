@@ -1,0 +1,8 @@
+# Pinned developer and CI tool versions (https://mise.jdx.dev): `mise install`.
+[tools]
+go = "1.26.8"
+node = "22"
+golangci-lint = "2.14.0"
+task = "3"
+# Locked to the Buildroot 2026.02.3 / prebuilt-engine pair the TV runs.
+flutter = "3.29.2-stable"

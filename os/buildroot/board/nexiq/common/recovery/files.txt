@@ -1,0 +1,36 @@
+# What the recovery initramfs carries, from the finished target tree
+# (mk-recovery.py). Paths and globs are relative to the target; ELF files
+# bring the shared libraries they need.
+
+# The shell and small tools (the applets below link to it).
+usr/bin/busybox
+# nexiqd, static: keeps the unit on the cloud under its own identity.
+usr/bin/nexiqd
+# rauc and what its U-Boot backend runs, with the unit's update config and
+# keyring: a bundle installs here exactly as it would from a slot.
+usr/bin/rauc
+usr/bin/fw_printenv
+usr/bin/fw_setenv
+etc/fw_env.config
+etc/rauc/system.conf
+etc/rauc/keyring.pem
+usr/lib/nexiq/rauc-post-install
+# Networking: Wi-Fi from the unit's saved NetworkManager profile, and DHCP.
+usr/bin/wpa_supplicant
+usr/share/udhcpc/default.script
+# Kernel modules (kmod reads compressed ones too).
+usr/bin/kmod
+# Which cloud, which board, which flavour, and a floor for the clock.
+usr/lib/nexiq/channel.env
+usr/lib/os-release
+usr/lib/clock-epoch
+etc/ssl/certs/ca-certificates.crt
+
+# Wi-Fi firmware, if the board has it.
+optional: lib/firmware/brcm lib/firmware/cypress
+
+# Wi-Fi and USB Ethernet on the Pis, and USB sticks: whichever of these the
+# kernel builds as modules (the rest are built in or absent).
+modules: brcmfmac lan78xx smsc95xx usb-storage uas vfat exfat nls_cp437 nls_iso8859_1
+
+applets: sh ash mount umount mkdir cat sed grep sleep ls echo date stat udhcpc ip setsid reboot sync cp rm ln head tr cut awk basename dirname readlink test [ printf true false ps kill dmesg uname hostname mknod blkid

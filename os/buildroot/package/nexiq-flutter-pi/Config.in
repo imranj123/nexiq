@@ -1,0 +1,42 @@
+config BR2_PACKAGE_NEXIQ_FLUTTER_PI
+	bool "nexiq-flutter-pi"
+	depends on BR2_PACKAGE_NEXIQ_FLUTTER_ENGINE_BIN
+	depends on BR2_TOOLCHAIN_GCC_AT_LEAST_5
+	depends on BR2_PACKAGE_HAS_LIBGBM
+	depends on BR2_PACKAGE_HAS_LIBGLES
+	depends on BR2_PACKAGE_SYSTEMD
+	depends on BR2_PACKAGE_HAS_UDEV
+	select BR2_PACKAGE_LIBDRM
+	select BR2_PACKAGE_LIBINPUT
+	select BR2_PACKAGE_LIBXKBCOMMON
+	# libxkbcommon's keymaps: without /usr/share/X11/xkb flutter-pi logs
+	# "Could not create XKB context" and runs with no keyboard input, so a
+	# keyboard or remote can't drive the player.
+	select BR2_PACKAGE_XKEYBOARD_CONFIG
+	# Video and sound: flutter-pi's GStreamer plugins, always (signage
+	# plays video). Upstream makes them options; the selects mirror its.
+	select BR2_PACKAGE_GSTREAMER1
+	select BR2_PACKAGE_GST1_PLUGINS_BASE
+	select BR2_PACKAGE_GST1_PLUGINS_BASE_LIB_OPENGL
+	select BR2_PACKAGE_GST1_PLUGINS_BASE_LIB_OPENGL_GLES2
+	select BR2_PACKAGE_GST1_PLUGINS_BASE_PLUGIN_VIDEOCONVERTSCALE
+	select BR2_PACKAGE_GST1_PLUGINS_BASE_PLUGIN_ALSA
+	select BR2_PACKAGE_GST1_PLUGINS_BASE_PLUGIN_AUDIOCONVERT
+	select BR2_PACKAGE_GST1_PLUGINS_BASE_PLUGIN_AUDIORESAMPLE
+	select BR2_PACKAGE_GST1_PLUGINS_BASE_PLUGIN_VOLUME
+	help
+	  flutter-pi built against the PREBUILT Flutter engine.
+
+	  This mirrors Buildroot's BR2_PACKAGE_FLUTTER_PI, with one
+	  difference that is the entire reason it exists: upstream's
+	  Config.in does "select BR2_PACKAGE_FLUTTER_ENGINE", which
+	  compiles the Flutter engine from source at Chromium scale
+	  (~30-60 GB, many hours). There is no kconfig way to opt out of
+	  that select, so the package has to be replaced rather than
+	  configured.
+
+	  Enable this INSTEAD of BR2_PACKAGE_FLUTTER_PI, not alongside it.
+
+comment "nexiq-flutter-pi needs the prebuilt engine, GBM, GLES, systemd and udev"
+	depends on !BR2_PACKAGE_NEXIQ_FLUTTER_ENGINE_BIN || !BR2_PACKAGE_HAS_LIBGBM \
+		|| !BR2_PACKAGE_HAS_LIBGLES || !BR2_PACKAGE_SYSTEMD || !BR2_PACKAGE_HAS_UDEV

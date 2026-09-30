@@ -1,0 +1,44 @@
+# staging: every platform-v* release, before production. Production-shaped
+# (several replicas, autoscaling, the same drain) at a smaller size, so a
+# rollout here rehearses the one in production.
+domain: nexiq-staging.app
+
+config:
+  env: staging
+  otel: {sampleRatio: 0.5}
+
+# The media bucket and the content domain presigned URLs point at (a separate
+# registrable domain behind a CDN; deploy/README.md). The endpoint is the
+# provider's S3 API; empty means AWS S3.
+storage:
+  bucket: nexiq-staging-media
+  publicEndpoint: https://content-staging.nexiq-usercontent.net
+
+secrets:
+  externalSecret:
+    data:
+      - secretKey: NEXIQ_DATABASE_URL
+        remoteRef: {key: nexiq/staging/database, property: url}
+      - secretKey: NEXIQ_SMTP_URL
+        remoteRef: {key: nexiq/staging/smtp, property: url}
+      - secretKey: NEXIQ_DATA_KEY
+        remoteRef: {key: nexiq/staging/data-key, property: key}
+      # Billing and signup (docs/runbooks/billing.md), once the keys exist in the
+      # secret manager; then set billing.signup below.
+      # - secretKey: NEXIQ_STRIPE_SECRET_KEY
+      #   remoteRef: {key: nexiq/staging/stripe, property: secret-key}
+      # - secretKey: NEXIQ_STRIPE_WEBHOOK_SECRET
+      #   remoteRef: {key: nexiq/staging/stripe, property: webhook-secret}
+      # - secretKey: NEXIQ_TURNSTILE_SECRET
+      #   remoteRef: {key: nexiq/staging/turnstile, property: secret}
+
+# Self-serve signup stays off until Turnstile is set up.
+# billing:
+#   signup: {enabled: true, turnstileSiteKey: "0x4AAA…"}
+
+api:
+  autoscaling: {enabled: true, minReplicas: 2, maxReplicas: 4, targetCPUUtilizationPercentage: 70}
+gateway:
+  replicas: 2
+worker:
+  replicas: 2

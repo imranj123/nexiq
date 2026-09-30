@@ -1,0 +1,195 @@
+// A screen's side of the BLE setup protocol, for jest: what
+// daemon/internal/blesetup does, built from the same primitives, so a test
+// drives the phone's code with real frames. Test-only; nothing in the app
+// imports it.
+import { p256 } from "@noble/curves/nist.js";
+import { randomBytes } from "node:crypto";
+import {
+  Assembler,
+  commitment,
+  concat,
+  DEVICE_TO_PHONE,
+  derive,
+  deviceId,
+  fragment,
+  fromBase64,
+  Opener,
+  PHONE_TO_DEVICE,
+  Sealer,
+  toBase64,
+} from "../protocol";
+import type { ScreenInfo, Transport } from "../session";
+
+const SPKI_P256 = Uint8Array.from(Buffer.from("3059301306072a8648ce3d020106082a8648ce3d030107034200", "hex"));
+const utf8 = new TextEncoder();
+const text = new TextDecoder();
+
+type Request = { id: number; op: string; body?: Record<string, unknown> };
+type Handler = (req: Request, screen: FakeScreen) => unknown;
+
+export interface FakeScreenOptions {
+  name?: string;
+  claimed?: boolean;
+  /** The grant the screen accepts (any other is refused). */
+  grant?: string;
+  mtu?: number;
+  /** Replaces or adds operations. Throw a {code, detail} to refuse. */
+  ops?: Record<string, Handler>;
+}
+
+export class FakeScreen {
+  readonly secret = p256.utils.randomSecretKey();
+  readonly spki = concat(SPKI_P256, p256.getPublicKey(this.secret, false));
+  readonly id = deviceId(this.spki);
+  nonce = toBase64(randomBytes(16));
+  code = "";
+  authorized = false;
+  requests: Request[] = [];
+  private notify = new Set<(char: "handshake" | "reply", v: Uint8Array) => void>();
+  private drop = new Set<() => void>();
+  private hs = new Assembler();
+  private rq = new Assembler();
+  private eph?: Uint8Array;
+  private pka?: Uint8Array;
+  private nb?: Uint8Array;
+  private cb?: Uint8Array;
+  private seal?: Sealer;
+  private open?: Opener;
+  connected = false;
+
+  constructor(readonly o: FakeScreenOptions = {}) {}
+
+  info(): ScreenInfo {
+    return {
+      v: 1,
+      device_id: this.id,
+      public_key: toBase64(this.spki),
+      name: this.o.name ?? "Lobby",
+      version: "2026.10.0",
+      claimed: this.o.claimed ?? false,
+      setup_nonce: this.nonce,
+      services: ["setup"],
+    };
+  }
+
+  /** A connection to it, as the radio gives one. */
+  transport(): Transport & { service: "setup" } {
+    this.connected = true;
+    const mtu = this.o.mtu ?? 185;
+    return {
+      mtu,
+      service: "setup",
+      read: async () => utf8.encode(JSON.stringify(this.info())),
+      write: async (char, value) => {
+        // A GATT write returns before the notification it causes.
+        queueMicrotask(() => (char === "handshake" ? this.onHandshake(value) : this.onRequest(value)));
+      },
+      onNotify: (l) => {
+        this.notify.add(l);
+        return () => this.notify.delete(l);
+      },
+      onDisconnect: (l) => {
+        this.drop.add(l);
+        return () => this.drop.delete(l);
+      },
+      close: () => {
+        this.connected = false;
+      },
+    };
+  }
+
+  /** Pushes a status event, as the screen does when provisioning moves. */
+  status(body: Record<string, unknown>) {
+    this.reply({ ok: true, event: "status", body });
+  }
+
+  /** Drops the link, as walking out of range does. */
+  disconnect() {
+    this.connected = false;
+    for (const l of [...this.drop]) l();
+  }
+
+  /** Sends a record the phone can't open. */
+  tamper() {
+    const rec = this.seal!.seal(utf8.encode("{}"));
+    rec[rec.length - 1] ^= 1;
+    this.send("reply", rec);
+  }
+
+  private send(char: "handshake" | "reply", msg: Uint8Array) {
+    for (const f of fragment(msg, this.o.mtu ?? 185)) for (const l of [...this.notify]) l(char, f);
+  }
+
+  private onHandshake(v: Uint8Array) {
+    const raw = this.hs.add(v);
+    if (!raw) return;
+    const m = JSON.parse(text.decode(raw)) as { t: string; pk?: string; n?: string };
+    if (m.t === "hello") {
+      this.pka = fromBase64(m.pk!);
+      this.eph = p256.utils.randomSecretKey();
+      const pkb = p256.getPublicKey(this.eph, false);
+      this.nb = Uint8Array.from(randomBytes(16));
+      this.cb = commitment(this.pka, pkb, this.nb);
+      const signed = concat(utf8.encode("nexiq-ble-sig-v1"), this.spki, this.pka, pkb, this.cb);
+      const sig = p256.sign(signed, this.secret, { format: "der" });
+      this.send("handshake", utf8.encode(JSON.stringify({ t: "commit", pk: toBase64(pkb), c: toBase64(this.cb), sig: toBase64(sig) })));
+    } else if (m.t === "nonce") {
+      const pkb = p256.getPublicKey(this.eph!, false);
+      const z = p256.getSharedSecret(this.eph!, this.pka!, true).slice(1);
+      const keys = derive(z, this.spki, this.pka!, pkb, this.cb!, fromBase64(m.n!), this.nb!);
+      this.code = keys.code;
+      this.seal = new Sealer(keys.deviceToPhone, DEVICE_TO_PHONE);
+      this.open = new Opener(keys.phoneToDevice, PHONE_TO_DEVICE);
+      this.send("handshake", utf8.encode(JSON.stringify({ t: "reveal", n: toBase64(this.nb!) })));
+    }
+  }
+
+  private reply(m: object) {
+    this.send("reply", this.seal!.seal(utf8.encode(JSON.stringify(m))));
+  }
+
+  private onRequest(v: Uint8Array) {
+    const rec = this.rq.add(v);
+    if (!rec) return;
+    const req = JSON.parse(text.decode(this.open!.open(rec))) as Request;
+    this.requests.push(req);
+    const refuse = (code: string, detail: string) => this.reply({ id: req.id, ok: false, error: { code, detail } });
+    const custom = this.o.ops?.[req.op];
+    if (custom) {
+      try {
+        this.reply({ id: req.id, ok: true, body: custom(req, this) });
+      } catch (e) {
+        const err = e as { code?: string; detail?: string };
+        refuse(err.code ?? "failed", err.detail ?? String(e));
+      }
+      return;
+    }
+    switch (req.op) {
+      case "grant":
+        if (this.o.grant && req.body?.grant === this.o.grant) {
+          this.authorized = true;
+          this.nonce = toBase64(randomBytes(16));
+          return this.reply({ id: req.id, ok: true });
+        }
+        return refuse("grant_refused", "That grant isn't for this screen, or it has been used.");
+      case "confirm":
+        this.authorized = true;
+        return this.reply({ id: req.id, ok: true });
+      case "reject":
+        this.reply({ id: req.id, ok: true });
+        return this.disconnect();
+    }
+    if (!this.authorized) return refuse("unauthorized", "Confirm the code on the screen, or present a grant, first.");
+    switch (req.op) {
+      case "networks":
+        return this.reply({
+          id: req.id,
+          ok: true,
+          body: { networks: [{ ssid: "Guest", signal: 40, security: "WPA2" }, { ssid: "Venue", signal: 80, security: "WPA2" }] },
+        });
+      case "provision":
+        return this.reply({ id: req.id, ok: true, body: { state: "connecting" } });
+    }
+    refuse("unknown_op", `This screen doesn't know ${req.op}.`);
+  }
+}

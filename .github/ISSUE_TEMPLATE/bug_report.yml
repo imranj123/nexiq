@@ -1,0 +1,28 @@
+name: Bug report
+description: Something is broken
+labels: [bug]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options: [cloud, admin web, mobile app, device daemon, TV player, appliance OS, other]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Steps to reproduce, what you expected, what you saw.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: App/OS version or commit, if known.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      render: text

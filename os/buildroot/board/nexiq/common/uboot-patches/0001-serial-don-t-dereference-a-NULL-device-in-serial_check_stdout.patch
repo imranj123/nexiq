@@ -1,0 +1,27 @@
+From: NEXIQ <noreply@nexiq.app>
+Subject: [PATCH] serial: don't dereference a NULL device in serial_check_stdout()
+
+When the stdout-path device is bound but fails to probe, serial_check_stdout()
+falls back to lists_bind_fdt(). That returns 0 without binding anything when
+the node is already bound, leaving *devp NULL, and device_get_uclass_id(NULL)
+then faults in board_init_f before any console exists: the board hangs silently.
+
+On a Raspberry Pi this happens whenever the PL011 is the stdout-path (the
+miniuart-bt overlay makes it so) but GPIO14/15 are not muxed to ALT0, because
+bcm283x_pl011_serial_probe() returns -ENODEV. Reproduced on QEMU raspi3b, which
+has no firmware to do the muxing.
+
+Check the device before using it, so U-Boot carries on without a serial console
+as it already does when the mini-UART is unmuxed.
+
+--- a/drivers/serial/serial-uclass.c
++++ b/drivers/serial/serial-uclass.c
+@@ -63,7 +63,7 @@
+ 	 */
+ 	if (node > 0 && !lists_bind_fdt(gd->dm_root, offset_to_ofnode(node),
+ 					devp, NULL, false)) {
+-		if (device_get_uclass_id(*devp) == UCLASS_SERIAL &&
++		if (*devp && device_get_uclass_id(*devp) == UCLASS_SERIAL &&
+ 		    !device_probe(*devp))
+ 			return 0;
+ 	}

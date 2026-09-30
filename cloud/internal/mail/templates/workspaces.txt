@@ -1,0 +1,6 @@
+Your NEXIQ workspaces
+Hello,
+
+{{if .orgs}}You can sign in to these organizations with {{.email}}:
+
+{{.orgs}}{{else}}No NEXIQ organization has an account for {{.email}}. Ask your administrator for an invitation.{{end}}

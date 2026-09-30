@@ -1,0 +1,16 @@
+<resources>
+  <!--
+    Colours for the picker preview only. The widget itself takes these from
+    GlanceTheme, which already follows the system; a preview layout is plain
+    XML inflated by the launcher, so it needs resources that do the same.
+
+    Light fallback for API < 31, where the system_* palette does not exist.
+  -->
+  <color name="nexiq_preview_bg">#faf9fb</color>
+  <color name="nexiq_preview_on">#1c1b1f</color>
+  <color name="nexiq_preview_dim">#49454f</color>
+  <color name="nexiq_preview_tile">#e7e0ec</color>
+  <color name="nexiq_preview_on_tile">#49454f</color>
+  <color name="nexiq_preview_accent">#e8ddff</color>
+  <color name="nexiq_preview_on_accent">#21005d</color>
+</resources>

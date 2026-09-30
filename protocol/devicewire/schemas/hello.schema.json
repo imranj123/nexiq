@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexiq.app/schemas/device/v1/hello.schema.json",
+  "title": "hello",
+  "description": "D→C: proves the device holds the key its id derives from.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "device_id": {
+      "$ref": "defs.schema.json#/$defs/deviceId"
+    },
+    "public_key": {
+      "$ref": "defs.schema.json#/$defs/base64",
+      "description": "DER SubjectPublicKeyInfo, P-256"
+    },
+    "sig": {
+      "$ref": "defs.schema.json#/$defs/base64",
+      "description": "ASN.1 ECDSA signature over sha256('nexiq-hello-v1\\0' ‖ nonce ‖ 0 ‖ device_id ‖ 0 ‖ host)"
+    },
+    "boot_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "serial": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "board": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "versions": {
+      "$ref": "defs.schema.json#/$defs/versions"
+    },
+    "slot": {
+      "type": "string",
+      "maxLength": 8
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 64
+      },
+      "maxItems": 64
+    },
+    "compatible": {
+      "type": "string",
+      "description": "RAUC's compatible string: which update bundles fit this system.",
+      "maxLength": 64
+    },
+    "timezone": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "manifest_version": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "pop_acked_seq": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "claim_intent": {
+      "type": "string",
+      "minLength": 16,
+      "maxLength": 128
+    }
+  },
+  "required": [
+    "device_id",
+    "public_key",
+    "sig",
+    "boot_id",
+    "versions",
+    "capabilities",
+    "manifest_version",
+    "pop_acked_seq"
+  ]
+}

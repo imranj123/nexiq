@@ -1,0 +1,8 @@
+// nexiqd runs as the unprivileged user nexiq and drives the screen's Wi-Fi
+// and its setup network through NetworkManager. Let that user, and only that
+// user, use NetworkManager without an interactive session.
+polkit.addRule(function (action, subject) {
+  if (action.id.indexOf("org.freedesktop.NetworkManager.") === 0 && subject.user === "nexiq") {
+    return polkit.Result.YES;
+  }
+});

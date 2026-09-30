@@ -1,0 +1,19 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Android 12+: scanning for screens (never to work out where the phone
+       is) and connecting to one. -->
+  <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+  <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+  <!-- Android 11 and older ask for these instead. -->
+  <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+  <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+  <!-- "A NEXIQ screen is nearby", when the person asked for it. -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <!-- The system's device picker (CompanionDeviceManager). -->
+  <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
+  <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+
+  <application>
+    <receiver android:name="app.nexiq.ble.NearbyReceiver" android:exported="false" />
+  </application>
+</manifest>

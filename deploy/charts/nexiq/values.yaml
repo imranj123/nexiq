@@ -1,0 +1,352 @@
+# Values for the NEXIQ cloud chart. Per-environment overrides live in
+# deploy/environments/<env>.yaml; values.schema.json rejects unknown keys, so a
+# typo fails the deploy instead of being ignored.
+
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  registry: ghcr.io
+  repository: arshadaiyoob/nexiq-cloud
+  # Defaults to "v" + the chart's appVersion.
+  tag: ""
+  # sha256:… — deploys always pin the digest, which wins over the tag.
+  digest: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# The registrable domain the platform is served under:
+#   admin.<domain>    platform console       app.<domain>      sign-up and sign-in
+#   <slug>.<domain>   organization consoles  api.<domain>      API for the mobile app
+#   devices.<domain>  device gateway
+# It also tells the cloud which host is which (NEXIQ_BASE_DOMAIN), so it is
+# required outside development even without routes.
+domain: ""
+
+# Settings every process shares, rendered into a ConfigMap.
+config:
+  # NEXIQ_ENV: development, staging or production.
+  env: production
+  logLevel: info
+  logFormat: json
+  # Proxies whose X-Forwarded-For is believed (CIDRs): the edge proxy's pod
+  # network. Empty means the TCP peer is the client.
+  trustedProxies: []
+  # OpenTelemetry. Tracing is off unless an endpoint is set.
+  otel:
+    endpoint: ""
+    # Head sampling: the share of new traces recorded.
+    sampleRatio: 0.1
+  # The sender of every email; default "NEXIQ <no-reply@<domain>>".
+  mailFrom: ""
+  # More environment variables, name: value. Not for secrets.
+  extraEnv: {}
+
+# The media bucket (S3-compatible). Access keys, when the workload has no
+# identity of its own, are the secret keys NEXIQ_S3_ACCESS_KEY and
+# NEXIQ_S3_SECRET_KEY; with neither, the cloud uses the pod's identity (IRSA,
+# workload identity).
+storage:
+  # The S3 API the cloud calls; empty means AWS S3 in region.
+  endpoint: ""
+  # Where presigned URLs point: the content domain (https, a CDN in front),
+  # a separate registrable domain, never a host under `domain`.
+  publicEndpoint: ""
+  region: us-east-1
+  bucket: ""
+  # endpoint/bucket addressing rather than bucket.endpoint.
+  pathStyle: false
+
+# Billing and self-serve signup (docs/runbooks/billing.md). The Stripe keys
+# are the secret keys NEXIQ_STRIPE_SECRET_KEY and NEXIQ_STRIPE_WEBHOOK_SECRET
+# (without them checkout is off; trials and manual plans still work); signup's
+# challenge needs NEXIQ_TURNSTILE_SECRET.
+billing:
+  # ISO 4217, lower case.
+  currency: usd
+  # Stripe Tax and tax-id collection in checkout (turn Stripe Tax on first).
+  stripeTax: false
+  signup:
+    # Self-serve signup on app.<domain>. Outside development it needs a
+    # Turnstile widget: its site key here, its secret in the Secret.
+    enabled: false
+    turnstileSiteKey: ""
+    # The version of the terms signup records as accepted; empty keeps the
+    # cloud's default.
+    termsVersion: ""
+
+# Bluetooth setup (ADR 0018). Grants are signed with NEXIQ_BLE_GRANT_KEY (an
+# Ed25519 seed, 32 bytes base64, in the Secret); screens trust it by this id,
+# through the public key in their OS image. Empty: no grants, so every screen
+# shows its code.
+ble:
+  grantKeyId: ""
+
+# How the deployment presents itself to browsers and security researchers.
+security:
+  # Adds "preload" to HSTS. Turn it on only with the hstspreload.org
+  # submission (docs/launch/go-no-go.md): browsers then refuse plain HTTP for
+  # every subdomain, for good.
+  hstsPreload: false
+  # /.well-known/security.txt. Empty contact: security@<domain>.
+  contact: ""
+  policyUrl: ""
+
+# The phone app's versions, as GET /v1/meta reports them. An app older than
+# minimum asks to be updated before it is used; empty allows any. Raise the
+# minimum only once the version that replaces it is live in the store.
+mobile:
+  ios:
+    minimum: ""
+    latest: ""
+    storeUrl: ""
+  android:
+    minimum: ""
+    latest: ""
+    storeUrl: ""
+
+# Secret settings come from one Secret whose keys are environment variable
+# names: NEXIQ_DATABASE_URL, NEXIQ_SMTP_URL, NEXIQ_DATA_KEY (32 random bytes,
+# base64; NEXIQ_DATA_KEY_PREVIOUS while rotating), the storage keys, the Stripe
+# and Turnstile keys (billing, above). Name an existing Secret, or let External
+# Secrets create it from the cloud's secret manager. The chart never holds
+# secret values.
+secrets:
+  existingSecret: ""
+  externalSecret:
+    enabled: false
+    refreshInterval: 1h
+    secretStoreRef:
+      kind: ClusterSecretStore
+      name: ""
+    # One entry per environment variable, in External Secrets' ExternalSecret
+    # data format:
+    #   - secretKey: NEXIQ_DATABASE_URL
+    #     remoteRef: {key: nexiq/production/database, property: url}
+    data: []
+
+# Or take only the database URL from a Secret another operator made, such as
+# CloudNativePG's <cluster>-app Secret (key "uri"). It wins over the above.
+database:
+  secretKeyRef:
+    name: ""
+    key: ""
+
+serviceAccount:
+  create: true
+  # Defaults to the release's full name.
+  name: ""
+  annotations: {}
+
+# Every pod: an unprivileged user, the RuntimeDefault seccomp profile and a
+# read-only root filesystem with no capabilities.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+# The components. Each is a Deployment of the same image running one role.
+# The Go runtime sizes itself from the container limits: GOMAXPROCS from the
+# CPU limit and the soft memory limit (GOMEMLIMIT) from 90% of the memory
+# limit, which also caps concurrent password hashing.
+#
+# Shutdown on SIGTERM: report not-ready and keep serving for delaySeconds so
+# the edge stops routing here; the gateway then asks its devices to reconnect
+# elsewhere, spread over drainSeconds; in-flight work gets finishSeconds. The
+# termination grace period is derived from the three.
+
+# The API, which also serves the web apps.
+api:
+  replicas: 2
+  resources:
+    requests: {cpu: 250m, memory: 256Mi}
+    limits: {cpu: "2", memory: 768Mi}
+  databaseMaxConns: 16
+  shutdown: {delaySeconds: 10, finishSeconds: 20}
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+    behavior: {}
+  pdb: {enabled: true, maxUnavailable: 1}
+  service:
+    annotations: {}
+  extraEnv: []
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  # Empty spreads replicas over zones and nodes.
+  topologySpreadConstraints: []
+  priorityClassName: ""
+
+# The device gateway: long-lived device websockets.
+gateway:
+  replicas: 2
+  resources:
+    requests: {cpu: 100m, memory: 192Mi}
+    limits: {cpu: "1", memory: 768Mi}
+  databaseMaxConns: 8
+  shutdown: {delaySeconds: 10, drainSeconds: 60, finishSeconds: 20}
+  # Websockets stay where they connected, so scaling out only helps new
+  # connections and scaling in reconnects every socket of the removed pods.
+  # Scale-in is therefore slow: one pod per ten minutes.
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 60
+    behavior:
+      scaleDown:
+        stabilizationWindowSeconds: 900
+        policies:
+          - {type: Pods, value: 1, periodSeconds: 600}
+  pdb: {enabled: true, maxUnavailable: 1}
+  service:
+    annotations: {}
+  extraEnv: []
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+  priorityClassName: ""
+
+# Background jobs (River).
+worker:
+  replicas: 2
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: "1", memory: 512Mi}
+  databaseMaxConns: 8
+  shutdown: {delaySeconds: 0, finishSeconds: 30}
+  pdb: {enabled: true, maxUnavailable: 1}
+  extraEnv: []
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+  priorityClassName: ""
+
+# The media worker: ffmpeg checks and converts uploads into what screens
+# play. Its own image (nexiq-media-worker, the same version as the cloud's)
+# and its own pods, so a long video never takes a CPU from the API.
+mediaWorker:
+  enabled: true
+  image:
+    repository: arshadaiyoob/nexiq-media-worker
+    # Defaults to the cloud image's version; deploys pin the digest.
+    tag: ""
+    digest: ""
+  replicas: 1
+  # Files one pod converts at once; ffmpeg uses every core for each.
+  concurrency: 1
+  resources:
+    requests: {cpu: "1", memory: 1Gi}
+    limits: {cpu: "4", memory: 4Gi}
+  # Scratch space for an original and its renditions: over twice the largest
+  # upload (4 GiB).
+  workDirSize: 10Gi
+  # clamd's host:port, to scan uploads for malware; empty skips scanning.
+  clamavAddr: ""
+  databaseMaxConns: 4
+  # A conversion cut short by a rollout is retried by another pod.
+  shutdown: {delaySeconds: 0, finishSeconds: 300}
+  pdb: {enabled: true, maxUnavailable: 1}
+  extraEnv: []
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+  priorityClassName: ""
+
+# Migrations run as a Helm hook before every install and upgrade; the
+# rollout only starts once they succeed. Pods also refuse readiness while the
+# schema is behind, so an interrupted hook cannot put old code on a new
+# schema or the reverse.
+migrate:
+  enabled: true
+  # Retries after a failure (the job is idempotent and takes a lock).
+  backoffLimit: 2
+  # The whole hook, retries included.
+  activeDeadlineSeconds: 900
+  # The migrate pod runs before this chart's ServiceAccount exists, so it uses
+  # the namespace's default account (without a token) unless one is named.
+  serviceAccountName: ""
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: "1", memory: 256Mi}
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+
+# Public routing through the Kubernetes Gateway API.
+edge:
+  enabled: false
+  # Attach the routes to an existing Gateway, usually the cluster's shared
+  # one (deploy/cluster). Ignored when gateway.create is true.
+  parentRefs: []
+  #  - {name: public, namespace: edge, sectionName: https}
+  # Or create a Gateway for this release alone.
+  gateway:
+    create: false
+    className: envoy
+    annotations: {}
+    # The TLS certificate Secret for <domain> and *.<domain>; certificate
+    # below creates it.
+    tlsSecretName: ""
+  # A wildcard certificate from cert-manager (DNS-01).
+  certificate:
+    enabled: false
+    issuerRef:
+      kind: ClusterIssuer
+      name: letsencrypt
+
+networkPolicy:
+  enabled: true
+  # Namespaces allowed to reach the public port (the edge proxy's); empty
+  # leaves the public port open to the cluster.
+  ingressNamespaces: []
+  #  - envoy-gateway-system
+  # Namespaces allowed to scrape metrics and probe readiness.
+  monitoringNamespaces: []
+  #  - monitoring
+  # Outbound rules. Empty allows all egress; otherwise DNS plus these rules.
+  egress: []
+
+metrics:
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+    labels: {}
+  prometheusRule:
+    enabled: false
+    labels: {}
+    # Where each alert's runbook_url points: docs/runbooks/alerts.md, as the
+    # on-call can open it. Anchors are the alert names, lower-cased.
+    runbookBaseUrl: https://github.com/arshadaiyoob/digi-menu/blob/main/docs/runbooks/alerts.md
+  grafanaDashboard:
+    enabled: false
+    # The label the Grafana dashboard sidecar watches.
+    labels:
+      grafana_dashboard: "1"
+    annotations: {}
+
+# `helm test` checks every component answers and is ready.
+tests:
+  enabled: true

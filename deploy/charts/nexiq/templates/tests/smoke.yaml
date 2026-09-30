@@ -1,0 +1,51 @@
+{{- if .Values.tests.enabled }}
+{{- $fullname := include "nexiq.fullname" . }}
+{{- /* The image has no shell: each check is its own container, run in order. */}}
+{{- $checks := list
+  (list "api-ready" (printf "http://%s-api:9090/readyz" $fullname))
+  (list "gateway-ready" (printf "http://%s-gateway:9090/readyz" $fullname))
+  (list "worker-ready" (printf "http://%s-worker:9090/readyz" $fullname))
+  (list "api-contract" (printf "http://%s-api:8787/v1/openapi.json" $fullname))
+}}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ $fullname }}-smoke
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nexiq.componentLabels" (dict "root" . "component" "test") | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  securityContext:
+    {{- toYaml .Values.podSecurityContext | nindent 4 }}
+  {{- $last := last $checks }}
+  initContainers:
+    {{- range initial $checks }}
+    - name: {{ index . 0 }}
+      image: {{ include "nexiq.image" $ }}
+      args: ["check", {{ index . 1 | quote }}]
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {memory: 64Mi}
+      securityContext:
+        {{- toYaml $.Values.securityContext | nindent 8 }}
+    {{- end }}
+  containers:
+    - name: {{ index $last 0 }}
+      image: {{ include "nexiq.image" . }}
+      args: ["check", {{ index $last 1 | quote }}]
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {memory: 64Mi}
+      securityContext:
+        {{- toYaml .Values.securityContext | nindent 8 }}
+{{- end }}

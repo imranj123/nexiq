@@ -1,0 +1,170 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import {
+  commandDevice,
+  getDevice,
+  getDeviceUpdate,
+  listDeviceUpdates,
+  listLayouts,
+  listPlaylists,
+  rebootDevice,
+  type RemoteAction,
+  updateDevice,
+  type Device,
+  type DeviceUpdate,
+  type UpdateAttempt,
+  type Layout,
+  type Playlist,
+} from "@/lib/api";
+import { useRefresh } from "@/components/m3/use-refresh";
+import { DeviceDetailView } from "@/components/device-detail-view";
+import { useLiveRefresh } from "@/lib/live-refresh";
+
+/** How often to follow an update that is running. */
+const UPDATE_POLL_MS = 3000;
+
+/**
+ * A screen's detail. This route owns the data and the calls to the cloud; the
+ * view — `@/components/device-detail-view`, which Metro resolves to
+ * `components/ios/device-detail-view.tsx` on iOS — owns how it looks.
+ */
+export default function DeviceDetailScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const [device, setDevice] = useState<Device | null>(null);
+  const [playlists, setPlaylists] = useState<Playlist[]>([]);
+  const [layouts, setLayouts] = useState<Layout[]>([]);
+  const [update, setUpdate] = useState<DeviceUpdate | null>(null);
+  const [lastUpdate, setLastUpdate] = useState<UpdateAttempt | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [working, setWorking] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!id) return;
+    setError("");
+    try {
+      const [dev, pls, lays] = await Promise.all([getDevice(id), listPlaylists(), listLayouts()]);
+      setDevice(dev);
+      setPlaylists(pls);
+      setLayouts(lays.filter((l) => !l.is_template));
+      // The software card is extra: a screen that can't say still shows.
+      const [upd, history] = await Promise.all([
+        getDeviceUpdate(id).catch(() => null),
+        listDeviceUpdates(id).catch(() => [] as UpdateAttempt[]),
+      ]);
+      setUpdate(upd);
+      setLastUpdate(history[0] ?? null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load device");
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
+
+  const { refreshing, onRefresh } = useRefresh(load);
+
+  // Live: on coming back (from the update sheet, the update has just
+  // started) and every 10 s while it shows, for its state and stats.
+  useLiveRefresh(load, 5_000);
+
+  // Follow an update while it runs; when it ends, reload for how it ended and
+  // the version the screen now runs.
+  const updating = !!update?.in_progress;
+  const wasUpdating = useRef(false);
+  useEffect(() => {
+    if (wasUpdating.current && !updating) void load();
+    wasUpdating.current = updating;
+    if (!id || !updating) return;
+    const timer = setInterval(() => {
+      void getDeviceUpdate(id)
+        .then(setUpdate)
+        .catch(() => {});
+    }, UPDATE_POLL_MS);
+    return () => clearInterval(timer);
+  }, [id, updating, load]);
+
+  /** Runs one change against the cloud, holding `busy` and reporting failure. */
+  async function change<T>(run: () => Promise<T>, failure: string): Promise<T | undefined> {
+    setWorking(true);
+    setError("");
+    try {
+      return await run();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : failure);
+      return undefined;
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function rename(name: string) {
+    if (!id || !name || name === device?.name) return;
+    const next = await change(() => updateDevice(id, { name }), "Rename failed");
+    if (next) setDevice(next);
+  }
+
+  async function assign(patch: { playlist_id?: string | null; layout_id?: string | null }) {
+    if (!id) return;
+    const next = await change(() => updateDevice(id, patch), "Assign failed");
+    if (next) setDevice(next);
+  }
+
+  async function remote(action: RemoteAction): Promise<"sent" | "queued" | null> {
+    if (!id) return null;
+    // Not `change`: a remote press must not put the whole page into a busy
+    // state, or the pad locks between arrows.
+    try {
+      const result = await commandDevice(id, action);
+      return result === "queued" && device?.online ? "sent" : result;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The screen didn't take that");
+      return null;
+    }
+  }
+
+  async function reboot(): Promise<boolean> {
+    if (!id) return false;
+    const sent = await change(async () => {
+      await rebootDevice(id);
+      return true;
+    }, "Reboot failed");
+    return sent === true;
+  }
+
+  const layoutOptions = [
+    { id: null, label: "None (playlist only)" },
+    ...layouts.map((l) => ({ id: l.id as string | null, label: `${l.name} · ${l.zones?.length ?? 0} zones` })),
+  ];
+  const playlistOptions = [
+    { id: null, label: "None" },
+    ...playlists.map((p) => ({ id: p.id as string | null, label: p.name })),
+  ];
+
+  return (
+    <DeviceDetailView
+      loading={loading}
+      device={device}
+      error={error}
+      onRetry={load}
+      onDismissError={() => setError("")}
+      refreshing={refreshing}
+      onRefresh={onRefresh}
+      busy={working}
+      layoutOptions={layoutOptions}
+      playlistOptions={playlistOptions}
+      onRename={rename}
+      onAssign={assign}
+      onReboot={reboot}
+      onRemote={remote}
+      update={update}
+      lastUpdate={lastUpdate}
+      onOpenUpdate={() => router.push(`/(app)/device-update/${id}` as never)}
+      onUpdateHistory={() => router.push(`/(app)/device-updates/${id}` as never)}
+      onOpenLayout={() =>
+        router.push((device?.layout_id ? `/(app)/layouts/${device.layout_id}` : "/(app)/layouts") as never)
+      }
+      onBack={router.back}
+    />
+  );
+}

@@ -1,0 +1,6 @@
+Confirm your email to create {{.org_name}}
+Hello {{.name}},
+
+Confirm that {{.email}} is your address to create {{.org_name}} on NEXIQ: {{.action_url}}
+
+Your workspace will be at {{.org_url}}. The link expires in 24 hours. If you didn't sign up, ignore this email: nothing is created until the link is followed.

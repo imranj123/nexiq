@@ -1,0 +1,7 @@
+{
+  "name": "nexiq-tab-bubble",
+  "version": "1.0.0",
+  "description": "Lifts one native tab into iOS 26's separate Liquid Glass bubble (iOS)",
+  "main": "index.ts",
+  "private": true
+}

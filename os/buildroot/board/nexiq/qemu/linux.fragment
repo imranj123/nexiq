@@ -1,0 +1,8 @@
+# On top of Buildroot's qemu aarch64 virt kernel config, which already
+# enables CONFIG_DRM_VIRTIO_GPU. fbdev emulation gives nexiq-splash a
+# /dev/fb0; virtio-blk must be built in because the rootfs is the disk.
+CONFIG_DRM_FBDEV_EMULATION=y
+CONFIG_VIRTIO_PCI=y
+CONFIG_VIRTIO_BLK=y
+CONFIG_SQUASHFS=y
+CONFIG_SQUASHFS_ZSTD=y

@@ -1,0 +1,16 @@
+[Unit]
+Description=NEXIQ boot screen while the box restarts
+# The player has gone by now: a unit stopping is ordered before one starting,
+# so flutter-pi has let go of the display. Until the power goes, the boot
+# screen stays up with its bar running instead of a frozen or black screen.
+DefaultDependencies=no
+ConditionPathExists=/dev/fb0
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/nexiq-splash --shutdown
+
+[Install]
+# Restart only: at power-off the boot screen read as starting again; the
+# player's "Shutting Down" screen stays until the display goes dark.
+WantedBy=reboot.target

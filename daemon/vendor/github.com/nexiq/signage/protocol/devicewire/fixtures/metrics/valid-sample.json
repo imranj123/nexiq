@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "id": "01J8ZQ4X3N5VX2E7M9K0AB0016",
+  "type": "metrics",
+  "ts": "2026-09-26T10:00:00.000Z",
+  "payload": {
+    "cpu_pct": 23.5,
+    "temp_c": 51.2,
+    "throttled": false,
+    "mem_used_mb": 612,
+    "mem_total_mb": 3884,
+    "uptime_s": 86412,
+    "decoder": {
+      "hw": 43210,
+      "sw": 0
+    }
+  }
+}

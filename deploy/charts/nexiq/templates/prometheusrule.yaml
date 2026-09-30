@@ -1,0 +1,155 @@
+{{- if .Values.metrics.prometheusRule.enabled }}
+{{- $ns := .Release.Namespace }}
+{{- $svc := printf "%s-(api|gateway|worker)" (include "nexiq.fullname" .) }}
+{{- $api := printf "namespace=%q, service=%q" $ns (printf "%s-api" (include "nexiq.fullname" .)) }}
+{{- $gw := printf "namespace=%q, service=%q" $ns (printf "%s-gateway" (include "nexiq.fullname" .)) }}
+{{- $all := printf "namespace=%q, service=~%q" $ns $svc }}
+{{- $runbook := .Values.metrics.prometheusRule.runbookBaseUrl }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "nexiq.fullname" . }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "nexiq.labels" . | nindent 4 }}
+    {{- with .Values.metrics.prometheusRule.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: nexiq.availability
+      rules:
+        - alert: NexiqComponentDown
+          expr: sum by (service) (up{ {{- $all -}} }) == 0
+          for: 5m
+          labels: {severity: critical}
+          annotations:
+            runbook_url: "{{ $runbook }}#nexiqcomponentdown"
+            summary: "{{`{{ $labels.service }}`}} has no replica answering scrapes"
+            description: "Every replica of {{`{{ $labels.service }}`}} has been down or unreachable for 5 minutes."
+        - alert: NexiqReplicasNotReady
+          expr: |
+            kube_deployment_status_replicas_available{namespace="{{ $ns }}", deployment=~"{{ $svc }}"}
+              < kube_deployment_spec_replicas{namespace="{{ $ns }}", deployment=~"{{ $svc }}"}
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            runbook_url: "{{ $runbook }}#nexiqreplicasnotready"
+            summary: "{{`{{ $labels.deployment }}`}} is short of ready replicas"
+            description: "Fewer replicas are ready than desired for 15 minutes: a stuck rollout, a schema that is behind, or an unreachable database."
+        - alert: NexiqPodRestarting
+          expr: increase(kube_pod_container_status_restarts_total{namespace="{{ $ns }}", pod=~"{{ $svc }}-.*"}[30m]) > 3
+          labels: {severity: warning}
+          annotations:
+            runbook_url: "{{ $runbook }}#nexiqpodrestarting"
+            summary: "{{`{{ $labels.pod }}`}} restarted more than 3 times in 30 minutes"
+        - alert: NexiqMigrationFailed
+          expr: kube_job_status_failed{namespace="{{ $ns }}", job_name="{{ include "nexiq.fullname" . }}-migrate"} > 0
+          labels: {severity: warning}
+          annotations:
+            runbook_url: "{{ $runbook }}#nexiqmigrationfailed"
+            summary: "The database migration hook failed; the release was not rolled out"
+        - alert: NexiqVersionSkew
+          expr: count(count by (version) (nexiq_build_info{ {{- $all -}} })) > 1
+          for: 30m
+          labels: {severity: warning}
+          annotations:
+            runbook_url: "{{ $runbook }}#nexiqversionskew"
+            summary: "Two releases have been running side by side for 30 minutes"
+    - name: nexiq.api
+      rules:
+        - record: nexiq:http_requests:rate5m
+          expr: sum by (namespace, service, route, code) (rate(nexiq_http_requests_total{ {{- $all -}} }[5m]))
+        - alert: NexiqAPIErrorRate
+          expr: |
+            sum(rate(nexiq_http_requests_total{ {{- $api -}}, code=~"5.."}[5m]))
+              / sum(rate(nexiq_http_requests_total{ {{- $api -}} }[5m])) > 0.02
+          for: 10m
+          labels: {severity: critical}
+          annotations:
+            runbook_url: "{{ $runbook }}#nexiqapierrorrate"
+            summary: "More than 2% of API requests fail with a 5xx"
+        - alert: NexiqAPILatency
+          expr: |
+            histogram_quantile(0.99,
+              sum by (le) (rate(nexiq_http_request_duration_seconds_bucket{ {{- $api -}} }[5m]))) > 1
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            runbook_url: "{{ $runbook }}#nexiqapilatency"
+            summary: "API p99 latency is above 1s"
+        - alert: NexiqDatabasePoolExhausted
+          expr: |
+            sum by (pod) (rate(nexiq_db_pool_empty_acquire_total{ {{- $all -}} }[5m])) > 1
+              and on (pod) (max by (pod) (nexiq_db_pool_acquired_conns{ {{- $all -}} })
+                >= max by (pod) (nexiq_db_pool_max_conns{ {{- $all -}} }))
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            runbook_url: "{{ $runbook }}#nexiqdatabasepoolexhausted"
+            summary: "{{`{{ $labels.pod }}`}} keeps waiting for database connections"
+            description: "Raise the component's databaseMaxConns (within the database's max_connections) or add replicas."
+    - name: nexiq.devices
+      rules:
+        - alert: NexiqDevicesDisconnected
+          expr: |
+            sum(nexiq_gateway_connected_devices{ {{- $gw -}} })
+              < 0.7 * sum(nexiq_gateway_connected_devices{ {{- $gw -}} } offset 15m)
+            and sum(nexiq_gateway_connected_devices{ {{- $gw -}} } offset 15m) > 20
+          for: 10m
+          labels: {severity: critical}
+          annotations:
+            runbook_url: "{{ $runbook }}#nexiqdevicesdisconnected"
+            summary: "Connected screens dropped by more than 30% in 15 minutes"
+        - alert: NexiqDeviceAuthFailures
+          expr: |
+            sum(rate(nexiq_gateway_connects_total{ {{- $gw -}}, outcome="unauthorized"}[10m]))
+              / sum(rate(nexiq_gateway_connects_total{ {{- $gw -}} }[10m])) > 0.5
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            runbook_url: "{{ $runbook }}#nexiqdeviceauthfailures"
+            summary: "Most device connections are rejected as unauthorized"
+            description: "A credential problem across the fleet, or someone probing the gateway."
+    # Service level objectives (docs/runbooks/alerts.md#slos). Burn-rate alerts
+    # page when the month's error budget would be gone in about two days
+    # (14.4× over an hour) and ticket when in about five (6× over six hours).
+    - name: nexiq.slo
+      rules:
+        {{- range $w := list "5m" "30m" "1h" "6h" }}
+        - record: nexiq:api_errors:ratio_rate{{ $w }}
+          expr: |
+            sum(rate(nexiq_http_requests_total{ {{- $api -}}, code=~"5.."}[{{ $w }}]))
+              / sum(rate(nexiq_http_requests_total{ {{- $api -}} }[{{ $w }}]))
+        {{- end }}
+        - alert: NexiqAPIErrorBudgetBurnFast
+          expr: |
+            nexiq:api_errors:ratio_rate1h > (14.4 * 0.001)
+              and nexiq:api_errors:ratio_rate5m > (14.4 * 0.001)
+          labels: {severity: critical, slo: api-availability}
+          annotations:
+            runbook_url: "{{ $runbook }}#nexiqapierrorbudgetburnfast"
+            summary: "The API is spending its 99.9% availability budget 14× too fast"
+            description: "At this rate the month's error budget is gone in about two days."
+        - alert: NexiqAPIErrorBudgetBurnSlow
+          expr: |
+            nexiq:api_errors:ratio_rate6h > (6 * 0.001)
+              and nexiq:api_errors:ratio_rate30m > (6 * 0.001)
+          labels: {severity: warning, slo: api-availability}
+          annotations:
+            runbook_url: "{{ $runbook }}#nexiqapierrorbudgetburnslow"
+            summary: "The API is spending its 99.9% availability budget 6× too fast"
+        - record: nexiq:manifest_propagation_seconds:p95_30m
+          expr: |
+            histogram_quantile(0.95,
+              sum by (le) (rate(nexiq_manifest_propagation_seconds_bucket{ {{- $gw -}} }[30m])))
+        - alert: NexiqManifestPropagationSlow
+          expr: |
+            nexiq:manifest_propagation_seconds:p95_30m > 30
+              and sum(rate(nexiq_manifest_propagation_seconds_count{ {{- $gw -}} }[30m])) > 0
+          for: 15m
+          labels: {severity: warning, slo: manifest-propagation}
+          annotations:
+            runbook_url: "{{ $runbook }}#nexiqmanifestpropagationslow"
+            summary: "Changes take more than 30 s to reach screens (p95)"
+{{- end }}

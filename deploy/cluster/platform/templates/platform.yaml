@@ -1,0 +1,120 @@
+{{- $domain := required "domain is required" .Values.domain }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: {{ .Values.gatewayClassName }}
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+---
+# One public Gateway for the cluster; NEXIQ's routes attach to its https
+# listener from the app namespace. Plain HTTP only redirects.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: public
+  namespace: {{ .Release.Namespace }}
+spec:
+  gatewayClassName: {{ .Values.gatewayClassName }}
+  listeners:
+    - name: https
+      protocol: HTTPS
+      port: 443
+      hostname: {{ printf "*.%s" $domain | quote }}
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - {kind: Secret, name: wildcard-tls}
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              nexiq.app/edge: "true"
+    - name: http
+      protocol: HTTP
+      port: 80
+      hostname: {{ printf "*.%s" $domain | quote }}
+      allowedRoutes:
+        namespaces: {from: Same}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: https-redirect
+  namespace: {{ .Release.Namespace }}
+spec:
+  parentRefs:
+    - {name: public, sectionName: http}
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect: {scheme: https, statusCode: 301}
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: {{ required "acmeEmail is required" .Values.acmeEmail | quote }}
+    privateKeySecretRef: {name: letsencrypt-account}
+    solvers:
+      - dns01:
+          {{- required "dns01 (a cert-manager DNS-01 solver) is required" .Values.dns01 | toYaml | nindent 10 }}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: wildcard
+  namespace: {{ .Release.Namespace }}
+spec:
+  secretName: wildcard-tls
+  dnsNames:
+    - {{ $domain | quote }}
+    - {{ printf "*.%s" $domain | quote }}
+  issuerRef: {kind: ClusterIssuer, name: letsencrypt}
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+---
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: cloud-secrets
+spec:
+  provider:
+    {{- required "secretStore (an External Secrets provider) is required" .Values.secretStore | toYaml | nindent 4 }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .Values.appNamespace }}
+  labels:
+    nexiq.app/edge: "true"
+    # Pods there must meet the restricted Pod Security Standard.
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+---
+# Device gateways and the API outrank batch work when nodes are short.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: nexiq-critical
+value: 100000
+preemptionPolicy: PreemptLowerPriority
+globalDefault: false
+description: NEXIQ API and device gateway.
+{{- if .Values.devDatabase.enabled }}
+---
+# dev only. Its app credentials are in Secret nexiq-db-app (key "uri").
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: nexiq-db
+  namespace: {{ .Values.appNamespace }}
+spec:
+  instances: {{ .Values.devDatabase.instances }}
+  imageName: ghcr.io/cloudnative-pg/postgresql:16
+  storage: {size: {{ .Values.devDatabase.storage }}}
+  bootstrap:
+    initdb: {database: nexiq, owner: nexiq}
+{{- end }}

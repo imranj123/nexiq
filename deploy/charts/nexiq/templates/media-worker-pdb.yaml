@@ -1,0 +1,3 @@
+{{- if .Values.mediaWorker.enabled }}
+{{- include "nexiq.pdb" (dict "root" $ "component" "media-worker" "c" .Values.mediaWorker) }}
+{{- end }}

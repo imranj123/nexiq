@@ -1,0 +1,69 @@
+# production: deployed only by a PROD_DEPLOYERS maintainer, and only a
+# version staging has verified.
+domain: nexiq.app
+
+config:
+  env: production
+  otel: {sampleRatio: 0.05}
+
+# The media bucket and the content domain presigned URLs point at (a separate
+# registrable domain behind a CDN; deploy/README.md). The endpoint is the
+# provider's S3 API; empty means AWS S3.
+storage:
+  bucket: nexiq-production-media
+  publicEndpoint: https://content.nexiq-usercontent.net
+
+secrets:
+  externalSecret:
+    data:
+      - secretKey: NEXIQ_DATABASE_URL
+        remoteRef: {key: nexiq/production/database, property: url}
+      - secretKey: NEXIQ_SMTP_URL
+        remoteRef: {key: nexiq/production/smtp, property: url}
+      - secretKey: NEXIQ_DATA_KEY
+        remoteRef: {key: nexiq/production/data-key, property: key}
+      # Billing and signup (docs/runbooks/billing.md), once the keys exist in the
+      # secret manager; then set billing.signup below.
+      # - secretKey: NEXIQ_STRIPE_SECRET_KEY
+      #   remoteRef: {key: nexiq/production/stripe, property: secret-key}
+      # - secretKey: NEXIQ_STRIPE_WEBHOOK_SECRET
+      #   remoteRef: {key: nexiq/production/stripe, property: webhook-secret}
+      # - secretKey: NEXIQ_TURNSTILE_SECRET
+      #   remoteRef: {key: nexiq/production/turnstile, property: secret}
+
+# HSTS preload goes on with the hstspreload.org submission (go/no-go).
+# security: {hstsPreload: true}
+
+# Self-serve signup stays off until Turnstile is set up.
+# billing:
+#   signup: {enabled: true, turnstileSiteKey: "0x4AAA…"}
+
+api:
+  autoscaling: {enabled: true, minReplicas: 3, maxReplicas: 20, targetCPUUtilizationPercentage: 65}
+  resources:
+    requests: {cpu: 500m, memory: 512Mi}
+    limits: {cpu: "2", memory: 1Gi}
+  databaseMaxConns: 16
+  priorityClassName: nexiq-critical
+gateway:
+  replicas: 3
+  # Up to ~10k screens a replica; scale-in stays slow (see values.yaml).
+  autoscaling:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 12
+    targetCPUUtilizationPercentage: 60
+    behavior:
+      scaleDown:
+        stabilizationWindowSeconds: 900
+        policies: [{type: Pods, value: 1, periodSeconds: 600}]
+  shutdown: {delaySeconds: 10, drainSeconds: 90, finishSeconds: 20}
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {cpu: "2", memory: 1536Mi}
+  priorityClassName: nexiq-critical
+worker:
+  replicas: 2
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 512Mi}

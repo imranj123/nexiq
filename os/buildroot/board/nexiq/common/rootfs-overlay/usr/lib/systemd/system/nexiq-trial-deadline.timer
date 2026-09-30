@@ -1,0 +1,12 @@
+[Unit]
+Description=Reboot an updated slot that never confirms
+
+[Timer]
+# Checked every minute; nexiqd system deadline reboots only a slot still on
+# trial past its deadline (15 min, /data/nexiq/ota/confirm-deadline).
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

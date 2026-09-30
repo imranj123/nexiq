@@ -1,0 +1,268 @@
+# Promote a signed image by digest:
+#   dev         every successful Images run on main
+#   staging     every platform-v* tag (release.yml)
+#   production  a manual dispatch by a PROD_DEPLOYERS maintainer, for a version
+#               staging has verified
+# Each deploy verifies the signature, migrates through the chart's hook, rolls
+# out with automatic rollback, and smoke-tests the public endpoints.
+name: Deploy
+
+on:
+  # Images runs only for pushes to main (never pull requests), and plan checks
+  # that below, so no untrusted code reaches this privileged workflow.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [Images]
+    types: [completed]
+    branches: [main]
+  push:
+    tags: ["platform-v*"]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where to deploy
+        type: choice
+        options: [dev, staging, production]
+        required: true
+      version:
+        description: A release (v1.2.3) or a main build (sha-<40 hex>)
+        type: string
+        required: true
+
+permissions: {}
+
+env:
+  # renovate: datasource=go depName=helm.sh/helm/v4
+  HELM_VERSION: v4.3.0
+  # renovate: datasource=go depName=github.com/sigstore/cosign/v3
+  COSIGN_VERSION: v3.1.3
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    if: >-
+      github.event_name != 'workflow_run' || (
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository)
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      environment: ${{ steps.plan.outputs.environment }}
+      version: ${{ steps.plan.outputs.version }}
+      revision: ${{ steps.plan.outputs.revision }}
+      image: ${{ steps.plan.outputs.image }}
+      digest: ${{ steps.plan.outputs.digest }}
+      media-image: ${{ steps.plan.outputs.media-image }}
+      media-digest: ${{ steps.plan.outputs.media-digest }}
+      configured: ${{ steps.plan.outputs.configured }}
+    steps:
+      - name: Decide what goes where
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          INPUT_ENV: ${{ inputs.environment }}
+          INPUT_VERSION: ${{ inputs.version }}
+          PROD_DEPLOYERS: ${{ vars.PROD_DEPLOYERS }}
+          DEV_CLUSTER: ${{ vars.DEV_CLUSTER }}
+          STAGING_CLUSTER: ${{ vars.STAGING_CLUSTER }}
+          PROD_CLUSTER: ${{ vars.PROD_CLUSTER }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/nexiq-cloud"
+          case "$EVENT" in
+            workflow_run) env=dev; version="sha-${RUN_SHA}" ;;
+            push) env=staging; version="${GITHUB_REF_NAME#platform-}" ;;
+            workflow_dispatch) env="$INPUT_ENV"; version="$INPUT_VERSION" ;;
+            *) echo "::error::unexpected event $EVENT"; exit 1 ;;
+          esac
+          if ! [[ "$version" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?|sha-[0-9a-f]{40})$ ]]; then
+            echo "::error::'$version' is neither a release (v1.2.3) nor a main build (sha-<40 hex>)"
+            exit 1
+          fi
+
+          # An environment without a cluster yet is skipped, not failed, so
+          # merges stay green until it is provisioned (deploy/README.md).
+          declare -A clusters=([dev]="$DEV_CLUSTER" [staging]="$STAGING_CLUSTER" [production]="$PROD_CLUSTER")
+          prefix="$(tr '[:lower:]' '[:upper:]' <<<"${env/production/prod}")"
+          if [[ -z "${clusters[$env]:-}" ]]; then
+            echo "::notice::no cluster is configured for $env (repository variable ${prefix}_CLUSTER); nothing deployed"
+            [[ "$env" == production ]] && { echo "::error::production has no cluster configured"; exit 1; }
+            echo "configured=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "configured=true" >>"$GITHUB_OUTPUT"
+
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >/dev/null
+          digest_of() { docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | jq -er .digest; }
+          digest="$(digest_of "${image}:${version}")" || { echo "::error::no image ${image}:${version}"; exit 1; }
+          # The media worker of the same commit, promoted with it.
+          media_image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/nexiq-media-worker"
+          media_digest="$(digest_of "${media_image}:${version}")" || {
+            echo "::error::no image ${media_image}:${version}"; exit 1; }
+
+          if [[ "$env" == production ]]; then
+            # Branch protection cannot guard a dispatch on every plan, so the
+            # workflow checks the actor itself; the cluster's OIDC trust only
+            # admits this workflow on a platform-v* tag (deploy/README.md).
+            read -ra deployers <<<"${PROD_DEPLOYERS//,/ }"
+            if ! printf '%s\n' "${deployers[@]}" | grep -qxF "$GITHUB_ACTOR"; then
+              echo "::error::$GITHUB_ACTOR is not in PROD_DEPLOYERS"
+              exit 1
+            fi
+            if [[ "$GITHUB_REF" != refs/tags/platform-v* ]]; then
+              echo "::error::run production deploys from the release tag (Use workflow from: platform-${version})"
+              exit 1
+            fi
+            if [[ "$version" != v* || "$GITHUB_REF_NAME" != "platform-${version}" ]]; then
+              echo "::error::production takes the release the dispatch runs from, platform-${version}"
+              exit 1
+            fi
+            verified="$(digest_of "${image}:staging-verified-${version}")" || {
+              echo "::error::${version} has not passed staging (no staging-verified-${version} tag)"
+              exit 1
+            }
+            if [[ "$verified" != "$digest" ]]; then
+              echo "::error::${image}:${version} is not the digest staging verified"
+              exit 1
+            fi
+            media_verified="$(digest_of "${media_image}:staging-verified-${version}")" || media_verified=""
+            if [[ "$media_verified" != "$media_digest" ]]; then
+              echo "::error::${media_image}:${version} is not the digest staging verified"
+              exit 1
+            fi
+          fi
+
+          # Deploy the chart from the commit the image was built from.
+          revision="$(docker buildx imagetools inspect "${image}@${digest}" --format '{{json .Image}}' |
+            jq -r 'if type == "object" and has("config") then .config.Labels["org.opencontainers.image.revision"]
+                   else (to_entries[0].value.config.Labels["org.opencontainers.image.revision"]) end')"
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the image has no revision label"; exit 1; }
+
+          {
+            echo "environment=$env"
+            echo "version=$version"
+            echo "revision=$revision"
+            echo "image=$image"
+            echo "digest=$digest"
+            echo "media-image=$media_image"
+            echo "media-digest=$media_digest"
+          } >>"$GITHUB_OUTPUT"
+          echo "### Deploy ${version} to ${env}" >>"$GITHUB_STEP_SUMMARY"
+          echo "\`${image}@${digest}\` from \`${revision}\`" >>"$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy to ${{ needs.plan.outputs.environment }}
+    needs: plan
+    if: needs.plan.outputs.configured == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    # Native approvals and environment secrets light up on plans that have them.
+    environment: ${{ vars.USE_GH_ENVIRONMENTS == 'true' && needs.plan.outputs.environment || null }}
+    concurrency:
+      group: deploy-${{ needs.plan.outputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # cluster login
+      packages: write # the staging-verified tag
+    env:
+      DEPLOY_ENV: ${{ needs.plan.outputs.environment }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      IMAGE: ${{ needs.plan.outputs.image }}
+      DIGEST: ${{ needs.plan.outputs.digest }}
+      MEDIA_IMAGE: ${{ needs.plan.outputs.media-image }}
+      MEDIA_DIGEST: ${{ needs.plan.outputs.media-digest }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.revision }}
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - name: Install helm and cosign
+        run: |
+          go install "helm.sh/helm/v4/cmd/helm@${HELM_VERSION}"
+          go install "github.com/sigstore/cosign/v3/cmd/cosign@${COSIGN_VERSION}"
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Verify the signature (only images.yml on main signs)
+        run: |
+          cosign verify "${IMAGE}@${DIGEST}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-identity "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/.github/workflows/images.yml@refs/heads/main" \
+            >/dev/null
+          echo "signature verified for ${IMAGE}@${DIGEST}"
+      # One step per environment, so a step only ever sees its own secret.
+      - name: Log in to the cluster (dev)
+        if: env.DEPLOY_ENV == 'dev'
+        env:
+          CLUSTER: ${{ vars.DEV_CLUSTER }}
+          KUBECONFIG_DATA: ${{ secrets.DEV_KUBECONFIG }}
+        run: deploy/scripts/cluster-login.sh
+      - name: Log in to the cluster (staging)
+        if: env.DEPLOY_ENV == 'staging'
+        env:
+          CLUSTER: ${{ vars.STAGING_CLUSTER }}
+          KUBECONFIG_DATA: ${{ secrets.STAGING_KUBECONFIG }}
+        run: deploy/scripts/cluster-login.sh
+      - name: Log in to the cluster (production, OIDC only)
+        if: env.DEPLOY_ENV == 'production'
+        env:
+          CLUSTER: ${{ vars.PROD_CLUSTER }}
+        run: deploy/scripts/cluster-login.sh
+      - name: Upgrade (migrations run first; failure rolls back)
+        run: |
+          helm upgrade --install nexiq deploy/charts/nexiq \
+            --namespace nexiq --create-namespace \
+            -f deploy/environments/common.yaml -f "deploy/environments/${DEPLOY_ENV}.yaml" \
+            --set "image.digest=${DIGEST}" --set "image.tag=${VERSION}" \
+            --set "mediaWorker.image.digest=${MEDIA_DIGEST}" --set "mediaWorker.image.tag=${VERSION}" \
+            --rollback-on-failure --wait --timeout 15m
+          helm history nexiq --namespace nexiq --max 5
+      - name: Smoke test in the cluster
+        run: helm test nexiq --namespace nexiq --timeout 5m --logs
+      - name: Smoke test from outside (dev)
+        if: env.DEPLOY_ENV == 'dev'
+        env:
+          SMOKE_EMAIL: ${{ secrets.DEV_SMOKE_EMAIL }}
+          SMOKE_PASSWORD: ${{ secrets.DEV_SMOKE_PASSWORD }}
+          SMOKE_ORG: ${{ vars.SMOKE_ORG }}
+        run: deploy/scripts/smoke.sh "$(yq '.domain' deploy/environments/dev.yaml)"
+      - name: Smoke test from outside (staging)
+        if: env.DEPLOY_ENV == 'staging'
+        env:
+          SMOKE_EMAIL: ${{ secrets.STAGING_SMOKE_EMAIL }}
+          SMOKE_PASSWORD: ${{ secrets.STAGING_SMOKE_PASSWORD }}
+          SMOKE_ORG: ${{ vars.SMOKE_ORG }}
+        run: deploy/scripts/smoke.sh "$(yq '.domain' deploy/environments/staging.yaml)"
+      - name: Smoke test from outside (production)
+        if: env.DEPLOY_ENV == 'production'
+        env:
+          SMOKE_EMAIL: ${{ secrets.PROD_SMOKE_EMAIL }}
+          SMOKE_PASSWORD: ${{ secrets.PROD_SMOKE_PASSWORD }}
+          SMOKE_ORG: ${{ vars.SMOKE_ORG }}
+        run: deploy/scripts/smoke.sh "$(yq '.domain' deploy/environments/production.yaml)"
+      - name: Mark the digest verified by staging
+        if: needs.plan.outputs.environment == 'staging'
+        run: |
+          docker buildx imagetools create --tag "${IMAGE}:staging-verified-${VERSION}" "${IMAGE}@${DIGEST}"
+          docker buildx imagetools create --tag "${MEDIA_IMAGE}:staging-verified-${VERSION}" "${MEDIA_IMAGE}@${MEDIA_DIGEST}"
+      - name: Deployment summary
+        if: always()
+        env:
+          OUTCOME: ${{ job.status }}
+        run: |
+          {
+            echo "| Environment | Version | Digest | Outcome |"
+            echo "|---|---|---|---|"
+            echo "| ${DEPLOY_ENV} | ${VERSION} | \`${DIGEST}\` | ${OUTCOME} |"
+          } >>"$GITHUB_STEP_SUMMARY"

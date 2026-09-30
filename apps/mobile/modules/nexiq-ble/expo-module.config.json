@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["NexiqBleModule"]
+  },
+  "android": {
+    "modules": ["app.nexiq.ble.NexiqBleModule"]
+  }
+}

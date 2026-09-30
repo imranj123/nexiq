@@ -1,0 +1,92 @@
+{
+  "name": "@nexiq/mobile",
+  "main": "expo-router/entry",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "expo start",
+    "android": "bash scripts/run-android.sh",
+    "ios": "expo run:ios",
+    "web": "expo start --web",
+    "lint": "eslint .",
+    "prebuild": "expo prebuild",
+    "postinstall": "patch-package",
+    "typecheck": "tsc --noEmit",
+    "test": "jest",
+    "check:palette": "node scripts/check-palette-scope.mjs",
+    "check:prerelease": "node scripts/check-prerelease.mjs",
+    "test:scripts": "node --test \"scripts/__tests__/*.test.mjs\""
+  },
+  "dependencies": {
+    "@expo/ui": "~58.0.6",
+    "@expo/vector-icons": "^15.0.2",
+    "@noble/ciphers": "^2.4.0",
+    "@noble/curves": "^2.4.0",
+    "@noble/hashes": "^2.4.0",
+    "@sentry/react-native": "^8.28.0",
+    "expo": "~58.0.0-preview.7",
+    "expo-application": "~58.0.1",
+    "expo-build-properties": "~58.0.7",
+    "expo-constants": "~58.0.6",
+    "expo-device": "~58.0.2",
+    "expo-font": "~58.0.2",
+    "expo-image": "~58.0.6",
+    "expo-image-picker": "~58.0.7",
+    "expo-linking": "~58.0.7",
+    "expo-router": "~58.0.8",
+    "expo-secure-store": "~58.0.0",
+    "expo-splash-screen": "~58.0.1",
+    "expo-status-bar": "~58.0.1",
+    "expo-symbols": "~58.0.2",
+    "expo-system-ui": "~58.0.2",
+    "expo-updates": "~58.0.9",
+    "expo-web-browser": "~58.0.2",
+    "expo-widgets": "~58.0.6",
+    "openapi-fetch": "^0.17.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.0-rc.1",
+    "react-native-gesture-handler": "~3.2.1",
+    "react-native-reanimated": "4.7.0",
+    "react-native-safe-area-context": "~5.9.1",
+    "react-native-screens": "~4.28.0",
+    "react-native-web": "~0.21.0",
+    "react-native-worklets": "0.13.0"
+  },
+  "devDependencies": {
+    "@react-native/jest-preset": "^0.88.0-rc.1",
+    "@testing-library/react-native": "^14.0.1",
+    "@types/jest": "^29.5.14",
+    "@types/react": "~19.3.0",
+    "eslint": "^9.39.5",
+    "eslint-config-expo": "~58.0.2",
+    "globals": "^17.12.0",
+    "jest": "^29.7.0",
+    "jest-expo": "~58.0.3",
+    "patch-package": "^8.0.1",
+    "test-renderer": "^1.3.0",
+    "typescript": "~6.0.3"
+  },
+  "jest": {
+    "preset": "jest-expo",
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "/android/",
+      "/ios/",
+      "/modules/",
+      "/scripts/"
+    ],
+    "transformIgnorePatterns": [
+      "/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|@noble))",
+      "/node_modules/react-native-reanimated/plugin/",
+      "/node_modules/@react-native/babel-preset/"
+    ]
+  },
+  "expo": {
+    "install": {
+      "exclude": [
+        "@sentry/react-native"
+      ]
+    }
+  }
+}

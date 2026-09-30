@@ -1,0 +1,8 @@
+You already have a NEXIQ account
+Hello,
+
+Someone, probably you, tried to sign up to NEXIQ with {{.email}}. That address already has an account, so nothing new was created.
+
+Sign in to reach your workspaces: {{.action_url}}
+
+Forgot your password? Reset it from the sign-in page. If this wasn't you, you can ignore this email.

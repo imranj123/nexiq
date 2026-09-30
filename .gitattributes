@@ -1,0 +1,63 @@
+# This repo is developed on Windows with core.autocrlf=true, which rewrites text
+# files to CRLF on checkout. Anything executed inside the Linux build container
+# or on the appliance must keep LF, or it fails with:
+#   /usr/bin/env: 'bash\r': No such file or directory
+# Buildroot runs post-build.sh and post-image.sh directly, so this is load-bearing.
+
+*.sh            text eol=lf
+Dockerfile      text eol=lf
+*.service       text eol=lf
+*.mount         text eol=lf
+*.mk            text eol=lf
+*_defconfig     text eol=lf
+*.fragment      text eol=lf
+*.cmd           text eol=lf
+*.cfg.in        text eol=lf
+*.config        text eol=lf
+Config.in       text eol=lf
+external.desc   text eol=lf
+config.txt      text eol=lf
+cmdline.txt     text eol=lf
+fstab           text eol=lf
+os-release      text eol=lf
+*.path          text eol=lf
+*.timer         text eol=lf
+*.socket        text eol=lf
+*.rules         text eol=lf
+*.conf          text eol=lf
+*.patch         text eol=lf
+*.env           text eol=lf
+*.c             text eol=lf
+*.h             text eol=lf
+*.sql           text eol=lf
+
+# Binaries must never be line-ending converted.
+*.png           binary
+*.jpg           binary
+*.jpeg          binary
+*.otf           binary
+*.ttf           binary
+*.bmp           binary
+*.cpio          binary
+*.img           binary
+*.tar.gz        binary
+
+# Source files: keep LF so diffs and vendored dependencies stay stable.
+*.go            text eol=lf
+*.dart          text eol=lf
+*.yaml          text eol=lf
+*.yml           text eol=lf
+go.mod          text eol=lf
+go.sum          text eol=lf
+
+# Defconfig staleness stamps: compared byte-for-byte against sha256sum output,
+# so a CRLF conversion on checkout would break the comparison.
+*.fragment-sha256 text eol=lf
+
+# U-Boot reads this with `env import -t`, which parses key=value lines literally:
+# a trailing CR would become part of the value and corrupt the kernel cmdline.
+uboot-env.txt   text eol=lf
+
+# Buildroot parses package .hash files line by line; a trailing CR breaks the
+# hash match with a very unhelpful error.
+*.hash          text eol=lf

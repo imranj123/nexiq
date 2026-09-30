@@ -1,0 +1,23 @@
+NEXIQ {{ include "nexiq.version" . }} is deployed to {{ .Release.Namespace }} as {{ include "nexiq.fullname" . }}.
+{{- if .Values.edge.enabled }}
+
+  Platform console   https://admin.{{ .Values.domain }}
+  Public app         https://app.{{ .Values.domain }}
+  Organizations      https://<slug>.{{ .Values.domain }}
+  API                https://api.{{ .Values.domain }}/v1/openapi.json
+  Device gateway     wss://devices.{{ .Values.domain }}/v1/connect
+{{- else }}
+
+No routes were created (edge.enabled is false). To reach the web app:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "nexiq.fullname" . }}-api 8787
+{{- end }}
+
+Check the release:
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
+
+Create the first platform administrator (the password is read from stdin):
+  kubectl -n {{ .Release.Namespace }} exec -i deploy/{{ include "nexiq.fullname" . }}-api -- \
+    nexiqctl create-platform-admin -email you@example.com < password.txt
+
+Migration logs from this deploy:
+  kubectl -n {{ .Release.Namespace }} logs job/{{ include "nexiq.fullname" . }}-migrate

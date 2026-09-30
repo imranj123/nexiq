@@ -1,0 +1,5 @@
+# Start the boot screen's Linux stage when a framebuffer appears after early
+# boot. On a Pi with vc4-kms-v3d that is vc4's fbdev emulation, created when
+# the module loads. If fb0 already existed, sysinit.target started the service
+# and this is a no-op.
+SUBSYSTEM=="graphics", KERNEL=="fb0", TAG+="systemd", ENV{SYSTEMD_WANTS}+="nexiq-splash.service"

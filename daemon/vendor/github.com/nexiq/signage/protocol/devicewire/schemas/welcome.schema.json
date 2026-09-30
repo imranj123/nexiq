@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexiq.app/schemas/device/v1/welcome.schema.json",
+  "title": "welcome",
+  "description": "C→D: ends the handshake.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "state": {
+      "enum": [
+        "unclaimed",
+        "claimed"
+      ]
+    },
+    "org": {
+      "$ref": "defs.schema.json#/$defs/org"
+    },
+    "device_name": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "timezone": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "config": {
+      "$ref": "defs.schema.json#/$defs/deviceConfig"
+    },
+    "manifest_version": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "access_token": {
+      "$ref": "defs.schema.json#/$defs/accessToken"
+    },
+    "ble": {
+      "description": "Bluetooth for a claimed screen (protocol/ble-setup.md): the organization's beacon key, and whether to offer the owner service.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "beacon_key": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "minLength": 44,
+          "maxLength": 44
+        },
+        "owner_service": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "beacon_key",
+        "owner_service"
+      ]
+    }
+  },
+  "required": [
+    "state",
+    "device_name",
+    "config",
+    "manifest_version",
+    "access_token"
+  ]
+}

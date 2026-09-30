@@ -1,0 +1,344 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexiq.app/schemas/device/v1/manifest.schema.json",
+  "title": "manifest",
+  "description": "GET /v1/device/manifest: everything a device needs to play on its own.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "etag": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "generated_at": {
+      "$ref": "defs.schema.json#/$defs/timestamp"
+    },
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "defs.schema.json#/$defs/deviceId"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "timezone": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ]
+    },
+    "default": {
+      "$ref": "defs.schema.json#/$defs/target"
+    },
+    "schedules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "defs.schema.json#/$defs/id"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 6
+            },
+            "uniqueItems": true
+          },
+          "start": {
+            "$ref": "defs.schema.json#/$defs/hhmm"
+          },
+          "end": {
+            "$ref": "defs.schema.json#/$defs/hhmm"
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "target": {
+            "$ref": "defs.schema.json#/$defs/target"
+          },
+          "scope": {
+            "enum": [
+              "device",
+              "group"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "days",
+          "start",
+          "end",
+          "target",
+          "scope"
+        ]
+      }
+    },
+    "playlists": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "item_id": {
+                  "$ref": "defs.schema.json#/$defs/id"
+                },
+                "kind": {
+                  "enum": [
+                    "image",
+                    "video",
+                    "layout"
+                  ]
+                },
+                "asset": {
+                  "$ref": "defs.schema.json#/$defs/id"
+                },
+                "slide": {
+                  "type": "object"
+                },
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1000,
+                  "maximum": 86400000
+                }
+              },
+              "required": [
+                "item_id",
+                "kind",
+                "duration_ms"
+              ]
+            }
+          }
+        },
+        "required": [
+          "version",
+          "name",
+          "items"
+        ]
+      }
+    },
+    "layouts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "template": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "zones": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "$ref": "defs.schema.json#/$defs/id"
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "x": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "w": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "h": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "z": {
+                  "type": "integer"
+                },
+                "fit": {
+                  "type": "string",
+                  "maxLength": 16
+                },
+                "background": {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                "content": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "playlist",
+                        "media",
+                        "widget",
+                        "none"
+                      ]
+                    },
+                    "ref": {
+                      "$ref": "defs.schema.json#/$defs/id"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "x",
+                "y",
+                "w",
+                "h",
+                "z",
+                "content"
+              ]
+            }
+          }
+        },
+        "required": [
+          "version",
+          "name",
+          "template",
+          "zones"
+        ]
+      }
+    },
+    "widgets": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "type": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "config": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "config"
+        ]
+      }
+    },
+    "assets": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "image",
+              "video"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "url": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000000
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sha256": {
+            "oneOf": [
+              {
+                "$ref": "defs.schema.json#/$defs/sha256"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "url",
+          "size",
+          "sha256"
+        ]
+      }
+    },
+    "config": {
+      "$ref": "defs.schema.json#/$defs/deviceConfig"
+    }
+  },
+  "required": [
+    "v",
+    "version",
+    "etag",
+    "generated_at",
+    "device",
+    "default",
+    "schedules",
+    "playlists",
+    "layouts",
+    "widgets",
+    "assets",
+    "config"
+  ]
+}
