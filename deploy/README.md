@@ -1,7 +1,8 @@
 # Deploying NEXIQ
 
 The cloud runs on any Kubernetes cluster (EKS, GKE, AKS or your own) from one
-Helm chart. A merge to `main` builds and signs one image. That image is then
+Helm chart. For a **single Ubuntu VPS** with Docker Compose, see
+[SINGLE-VPS-PRODUCTION.md](./SINGLE-VPS-PRODUCTION.md). A merge to `main` builds and signs one image. That image is then
 promoted by digest, and never rebuilt:
 
 ```text

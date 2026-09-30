@@ -1,0 +1,51 @@
+# NEXIQ single-VPS reverse proxy (Caddy). Certificate private keys stay in the
+# caddy_data Docker volume or in /opt/nexiq/proxy/certs on the host — never in Git.
+#
+# Named hosts obtain certificates via Let's Encrypt HTTP-01 automatically.
+# Organization consoles at <slug>.nexiqcloud.com need a wildcard certificate
+# (DNS-01). See deploy/SINGLE-VPS-PRODUCTION.md — mount wildcard PEMs at
+# /etc/caddy/wildcard/ when using the tenant block below.
+
+{
+	email {env.ACME_EMAIL}
+}
+
+admin.nexiqcloud.com app.nexiqcloud.com api.nexiqcloud.com {
+	encode gzip zstd
+	reverse_proxy api:8787
+}
+
+devices.nexiqcloud.com {
+	encode gzip zstd
+	@connect path /v1/connect
+	handle @connect {
+		reverse_proxy gateway:8787 {
+			flush_interval -1
+			transport http {
+				read_timeout 0
+				write_timeout 0
+			}
+		}
+	}
+	handle /v1/device/* {
+		reverse_proxy gateway:8787
+	}
+	handle {
+		reverse_proxy gateway:8787
+	}
+}
+
+media.nexiqcloud.com {
+	encode gzip zstd
+	reverse_proxy s3:9000
+}
+
+# Tenant org consoles (<slug>.nexiqcloud.com). HTTP-01 cannot issue wildcard
+# certificates. After DNS-01 (certbot certonly --dns-…) place fullchain.pem and
+# privkey.pem in /opt/nexiq/proxy/certs/ and uncomment this entire block.
+#
+# *.nexiqcloud.com {
+# 	encode gzip zstd
+# 	tls /etc/caddy/wildcard/fullchain.pem /etc/caddy/wildcard/privkey.pem
+# 	reverse_proxy api:8787
+# }

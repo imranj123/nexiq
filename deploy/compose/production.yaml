@@ -1,0 +1,259 @@
+# NEXIQ Go cloud — single-VPS production stack.
+#
+# Deploy from the repository root or from /opt/nexiq/compose (see
+# deploy/SINGLE-VPS-PRODUCTION.md). Do not use the root compose.yaml (development).
+#
+#   docker compose -f deploy/compose/production.yaml --env-file /opt/nexiq/env/production.env config
+#   docker compose -f deploy/compose/production.yaml --env-file /opt/nexiq/env/production.env up -d
+#
+# First release: run migrations once (profile tools) before or with initial up.
+name: nexiq-production
+
+x-cloud-image: &cloud-image
+  build:
+    context: ../..
+    dockerfile: cloud/Dockerfile
+    args:
+      VERSION: ${NEXIQ_VERSION:-dev}
+  image: nexiq-cloud:${NEXIQ_VERSION:-dev}
+  pull_policy: never
+  restart: unless-stopped
+  networks:
+    - internal
+  env_file:
+    - ${NEXIQ_ENV_FILE:-/opt/nexiq/env/production.env}
+
+x-cloud-env: &cloud-env
+  NEXIQ_ENV: production
+  NEXIQ_LOG_FORMAT: json
+  NEXIQ_LOG_LEVEL: ${NEXIQ_LOG_LEVEL:-info}
+  NEXIQ_BASE_DOMAIN: ${NEXIQ_BASE_DOMAIN}
+  NEXIQ_DATABASE_URL: ${NEXIQ_DATABASE_URL}
+  NEXIQ_DATA_KEY: ${NEXIQ_DATA_KEY}
+  NEXIQ_SMTP_URL: ${NEXIQ_SMTP_URL}
+  NEXIQ_MAIL_FROM: ${NEXIQ_MAIL_FROM:-}
+  NEXIQ_TRUSTED_PROXIES: ${NEXIQ_TRUSTED_PROXIES:-172.28.0.0/16}
+  NEXIQ_PUBLIC_SCHEME: https
+  NEXIQ_S3_ENDPOINT: ${NEXIQ_S3_ENDPOINT}
+  NEXIQ_S3_PUBLIC_ENDPOINT: ${NEXIQ_S3_PUBLIC_ENDPOINT}
+  NEXIQ_S3_REGION: ${NEXIQ_S3_REGION:-us-east-1}
+  NEXIQ_S3_BUCKET: ${NEXIQ_S3_BUCKET}
+  NEXIQ_S3_ACCESS_KEY: ${NEXIQ_S3_ACCESS_KEY}
+  NEXIQ_S3_SECRET_KEY: ${NEXIQ_S3_SECRET_KEY}
+  NEXIQ_S3_PATH_STYLE: ${NEXIQ_S3_PATH_STYLE:-true}
+  NEXIQ_SIGNUP_ENABLED: ${NEXIQ_SIGNUP_ENABLED:-false}
+  NEXIQ_STRIPE_SECRET_KEY: ${NEXIQ_STRIPE_SECRET_KEY:-}
+  NEXIQ_STRIPE_WEBHOOK_SECRET: ${NEXIQ_STRIPE_WEBHOOK_SECRET:-}
+  NEXIQ_TURNSTILE_SITE_KEY: ${NEXIQ_TURNSTILE_SITE_KEY:-}
+  NEXIQ_TURNSTILE_SECRET: ${NEXIQ_TURNSTILE_SECRET:-}
+  NEXIQ_BLE_GRANT_KEY: ${NEXIQ_BLE_GRANT_KEY:-}
+  NEXIQ_BLE_GRANT_KEY_ID: ${NEXIQ_BLE_GRANT_KEY_ID:-}
+  NEXIQ_SHUTDOWN_DELAY: 10s
+  NEXIQ_SHUTDOWN_TIMEOUT: 90s
+
+services:
+  postgres:
+    image: postgres:16.15-alpine
+    restart: unless-stopped
+    networks:
+      - internal
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in env file}
+      POSTGRES_DB: postgres
+      NEXIQ_DB_PASSWORD: ${NEXIQ_DB_PASSWORD:?set NEXIQ_DB_PASSWORD in env file}
+    volumes:
+      - ${NEXIQ_POSTGRES_DATA:-/opt/nexiq/postgres/data}:/var/lib/postgresql/data
+      - ./postgres-init-production.sh:/docker-entrypoint-initdb.d/10-nexiq-production.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U nexiq -d nexiq"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    cpus: 0.75
+    mem_limit: 1536m
+
+  s3:
+    image: rustfs/rustfs:1.0.0
+    restart: unless-stopped
+    networks:
+      - internal
+    environment:
+      RUSTFS_ACCESS_KEY: ${NEXIQ_S3_ACCESS_KEY:?set NEXIQ_S3_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${NEXIQ_S3_SECRET_KEY:?set NEXIQ_S3_SECRET_KEY}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "false"
+    volumes:
+      - ${NEXIQ_MEDIA_DATA:-/opt/nexiq/media/rustfs}:/data
+    cpus: 0.35
+    mem_limit: 512m
+
+  s3-init:
+    image: amazon/aws-cli:2.27.38
+    networks:
+      - internal
+    restart: "no"
+    environment:
+      AWS_ACCESS_KEY_ID: ${NEXIQ_S3_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${NEXIQ_S3_SECRET_KEY}
+      AWS_DEFAULT_REGION: ${NEXIQ_S3_REGION:-us-east-1}
+      NEXIQ_S3_BUCKET: ${NEXIQ_S3_BUCKET:?set NEXIQ_S3_BUCKET}
+    volumes:
+      - ./s3-cors.json:/cors.json:ro
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        set -eu
+        ep="http://s3:9000"
+        aws --endpoint-url "$$ep" s3api create-bucket --bucket "$$NEXIQ_S3_BUCKET" 2>/dev/null || true
+        aws --endpoint-url "$$ep" s3api put-bucket-cors --bucket "$$NEXIQ_S3_BUCKET" --cors-configuration file:///cors.json
+        echo "bucket $$NEXIQ_S3_BUCKET ready"
+    depends_on:
+      s3:
+        condition: service_started
+
+  migrate:
+    <<: *cloud-image
+    profiles: [tools]
+    restart: "no"
+    command: [migrate]
+    environment:
+      <<: *cloud-env
+      NEXIQ_INSTANCE_ID: nexiq-migrate
+      NEXIQ_DATABASE_MAX_CONNS: "4"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *cloud-image
+    command: [api]
+    environment:
+      <<: *cloud-env
+      NEXIQ_INSTANCE_ID: nexiq-api
+      NEXIQ_DATABASE_MAX_CONNS: "8"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/nexiq-cloud", "check", "http://127.0.0.1:9090/readyz"]
+      interval: 15s
+      timeout: 8s
+      retries: 8
+      start_period: 120s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      s3-init:
+        condition: service_completed_successfully
+    cpus: 0.75
+    mem_limit: 768m
+
+  gateway:
+    <<: *cloud-image
+    command: [gateway]
+    environment:
+      <<: *cloud-env
+      NEXIQ_INSTANCE_ID: nexiq-gateway
+      NEXIQ_DATABASE_MAX_CONNS: "6"
+      NEXIQ_GATEWAY_DRAIN: 60s
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/nexiq-cloud", "check", "http://127.0.0.1:9090/readyz"]
+      interval: 15s
+      timeout: 8s
+      retries: 8
+      start_period: 120s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      s3-init:
+        condition: service_completed_successfully
+    cpus: 0.75
+    mem_limit: 1024m
+
+  worker:
+    <<: *cloud-image
+    command: [worker]
+    environment:
+      <<: *cloud-env
+      NEXIQ_INSTANCE_ID: nexiq-worker
+      NEXIQ_DATABASE_MAX_CONNS: "6"
+      NEXIQ_SHUTDOWN_DELAY: 0s
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/nexiq-cloud", "check", "http://127.0.0.1:9090/livez"]
+      interval: 20s
+      timeout: 8s
+      retries: 6
+      start_period: 60s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      s3-init:
+        condition: service_completed_successfully
+    cpus: 0.35
+    mem_limit: 384m
+
+  media-worker:
+    build:
+      context: ../..
+      dockerfile: cloud/Dockerfile
+      target: media-worker
+      args:
+        VERSION: ${NEXIQ_VERSION:-dev}
+    image: nexiq-media-worker:${NEXIQ_VERSION:-dev}
+    pull_policy: never
+    restart: unless-stopped
+    networks:
+      - internal
+    command: [media-worker]
+    environment:
+      <<: *cloud-env
+      NEXIQ_INSTANCE_ID: nexiq-media-worker
+      NEXIQ_DATABASE_MAX_CONNS: "4"
+      NEXIQ_MEDIA_CONCURRENCY: ${NEXIQ_MEDIA_CONCURRENCY:-1}
+      NEXIQ_MEDIA_WORK_DIR: /tmp/media-work
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/nexiq-cloud", "check", "http://127.0.0.1:9090/livez"]
+      interval: 30s
+      timeout: 8s
+      retries: 6
+      start_period: 90s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      s3-init:
+        condition: service_completed_successfully
+      api:
+        condition: service_healthy
+    cpus: 1.0
+    mem_limit: 2048m
+
+  proxy:
+    image: caddy:2.10.0-alpine
+    restart: unless-stopped
+    networks:
+      - internal
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL for Let's Encrypt}
+    volumes:
+      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${NEXIQ_PROXY_CERTS:-/opt/nexiq/proxy/certs}:/etc/caddy/wildcard:ro
+      - ${NEXIQ_CADDY_DATA:-/opt/nexiq/proxy/caddy-data}:/data
+      - ${NEXIQ_CADDY_CONFIG:-/opt/nexiq/proxy/caddy-config}:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      gateway:
+        condition: service_healthy
+    cpus: 0.25
+    mem_limit: 256m
+
+networks:
+  internal:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16

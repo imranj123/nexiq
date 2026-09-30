@@ -13,6 +13,7 @@ data/device.json
 *.log
 .DS_Store
 .env
+deploy/compose/production.env
 apps/admin/.env
 cloud/data/
 apps/mobile/app.json.*
