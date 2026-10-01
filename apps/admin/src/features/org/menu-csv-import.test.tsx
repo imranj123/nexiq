@@ -26,7 +26,8 @@ describe("menu CSV import UI", () => {
     );
     renderPage(routes, "/menu");
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("tab", { name: "Import" }));
+    await screen.findByRole("heading", { level: 1, name: "Menu" }, { timeout: 5000 });
+    await user.click(await screen.findByRole("tab", { name: /Import menu/i }));
     expect(await screen.findByText("CSV menu import")).toBeVisible();
     delete window.__NEXIQ__;
   });

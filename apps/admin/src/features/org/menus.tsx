@@ -1,5 +1,5 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import { CheckCheck, Monitor, Plus, Trash2, UtensilsCrossed } from "lucide-react";
+import { CheckCheck, Eye, Monitor, Plus, Trash2, UtensilsCrossed } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useBlocker, useNavigate, useParams } from "react-router-dom";
@@ -38,8 +38,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { can } from "@/lib/permissions";
 import { useMe } from "@/lib/session";
 import { type BoardElement, MenuCanvas, PieceInspector } from "./menu-canvas";
+import { MenuCardEditor } from "./menu-card-editor";
 import { MenuCsvImportCard } from "./menu-csv-import";
-import { MenuSectionsEditor, type DraftSection } from "./menu-sections-editor";
+import { MenuLivePreview } from "./menu-live-preview";
+import { type DraftSection } from "./menu-sections-editor";
+import { fromCents, money, toCents } from "./menu-utils";
 import { PublishState } from "./publish-state";
 import {
   byVersion,
@@ -54,25 +57,6 @@ import {
   type Menu,
   type Product,
 } from "./queries";
-
-function money(cents: number, currency: string) {
-  try {
-    return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(cents / 100);
-  } catch {
-    return `${(cents / 100).toFixed(2)} ${currency}`;
-  }
-}
-
-function toCents(text: string) {
-  const n = Number(text);
-  if (!Number.isFinite(n) || n < 0) return 0;
-  return Math.round(n * 100);
-}
-
-function fromCents(cents?: number | null) {
-  if (cents == null) return "";
-  return (cents / 100).toFixed(2);
-}
 
 type Preset = "list" | "deals" | "columns" | "cards";
 type Photo = "left" | "top" | "circle" | "wide" | "none";
@@ -499,11 +483,13 @@ function ProductDialog({
   products,
   open,
   onOpenChange,
+  onSaved,
 }: {
   product?: Product;
   products: Product[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onSaved?: (product: Product) => void;
 }) {
   const media = useMedia();
   const [name, setName] = useState(product?.name ?? "");
@@ -591,7 +577,12 @@ function ProductDialog({
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    save.mutate(undefined, { onSuccess: () => onOpenChange(false) });
+    save.mutate(undefined, {
+      onSuccess: (saved) => {
+        onSaved?.(saved);
+        onOpenChange(false);
+      },
+    });
   };
   const library = (media.data ?? []).filter(
     (m) => m.status === "ready" || m.status === "processing",
@@ -948,13 +939,13 @@ export function MenuPage() {
     <div className="grid gap-6">
       <PageHeader
         title="Menu"
-        description="Products, the boards screens show, and where those products come from."
+        description="Edit your restaurant menu, import from CSV, preview, then go live to screens."
       />
-      <Tabs defaultValue="products">
+      <Tabs defaultValue="menus">
         <TabsList>
-          <TabsTrigger value="products">Products</TabsTrigger>
-          <TabsTrigger value="menus">Menus</TabsTrigger>
-          <TabsTrigger value="import">Import</TabsTrigger>
+          <TabsTrigger value="menus">My menus</TabsTrigger>
+          <TabsTrigger value="import">Import menu</TabsTrigger>
+          <TabsTrigger value="products">Product catalog</TabsTrigger>
         </TabsList>
         <TabsContent value="products" className="grid gap-4">
           {edit && (
@@ -999,7 +990,14 @@ export function MenuPage() {
               <EmptyState
                 icon={UtensilsCrossed}
                 title="No menus yet"
-                description="A menu arranges products into sections a layout zone can show."
+                description="Create a menu, import from CSV, or add items in the card editor."
+                action={
+                  edit ? (
+                    <Button onClick={() => setCreating(true)}>
+                      <Plus /> New menu
+                    </Button>
+                  ) : undefined
+                }
               />
             }
           />
@@ -1067,6 +1065,18 @@ export function MenuPage() {
   );
 }
 
+function canvasSampleItems(sections: DraftSection[], products: Product[]) {
+  const lines: { name: string; price: string }[] = [];
+  for (const section of sections) {
+    for (const item of section.items) {
+      const p = products.find((x) => x.id === item.product_id);
+      if (p) lines.push({ name: p.name, price: money(p.price_cents, p.currency) });
+      if (lines.length >= 4) return lines;
+    }
+  }
+  return lines;
+}
+
 export function MenuEditorPage() {
   const { id = "" } = useParams();
   const { generation } = useConflict();
@@ -1094,6 +1104,12 @@ function MenuEditor({ menu: board }: { menu: Menu }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [productEdit, setProductEdit] = useState<
+    { product?: Product; addToSection?: number } | null
+  >(null);
+  const [showAdvancedLayout, setShowAdvancedLayout] = useState(false);
   const version = useRef(board.version);
   const selected = style.elements.find((el) => el.id === selectedId) ?? null;
   const blocker = useBlocker(
@@ -1159,7 +1175,7 @@ function MenuEditor({ menu: board }: { menu: Menu }) {
     return saved;
   };
   const invalidate = [ok.menus, ok.menu(board.id)];
-  const save = useWrite(persist, invalidate, "Saved");
+  const save = useWrite(persist, invalidate, "Saved menu draft");
   const publishMenu = useWrite(
     async () => {
       if (dirty) await persist();
@@ -1171,7 +1187,7 @@ function MenuEditor({ menu: board }: { menu: Menu }) {
       );
     },
     invalidate,
-    "Published; screens showing it update now",
+    "Menu published — ready for Go Live on screens",
   );
   const remove = useWrite(
     () =>
@@ -1188,178 +1204,221 @@ function MenuEditor({ menu: board }: { menu: Menu }) {
     setDirty(true);
   };
 
+  const productList = products.data ?? [];
+
   return (
     <>
       <PageHeader
         title={
           <span className="flex flex-wrap items-center gap-3">
-            {name || board.name}
+            Menu: {name || board.name}
             <PublishState item={board} dirty={dirty} />
           </span>
         }
-        description={
-          style.elements.length
-            ? "Drag a piece to move it, its corner to resize. Arrow keys nudge."
-            : "The list the screen draws. Poster or Board turns it into a free layout."
-        }
+        description="Edit items by section, save your draft, preview, publish, then go live to screens."
         actions={
           <>
+            {edit && (
+              <Button variant="outline" onClick={() => setImportOpen(true)}>
+                Import CSV
+              </Button>
+            )}
+            <Button variant="outline" onClick={() => setPreviewOpen(true)}>
+              <Eye /> Preview
+            </Button>
             {publisher && (
-              <Button variant="outline" asChild>
+              <Button variant="default" asChild>
                 <Link to={`/menu/${board.id}/screens`}>
-                  <Monitor /> Show on screens
+                  <Monitor /> Go Live
                 </Link>
               </Button>
             )}
             {edit && (
               <>
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label="Delete menu"
-                onClick={() => setDeleting(true)}
-              >
-                <Trash2 />
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => save.mutate(undefined, saved)}
-                disabled={save.isPending || !dirty}
-              >
-                Save
-              </Button>
-              {publisher && (
                 <Button
-                  onClick={() => publishMenu.mutate(undefined, saved)}
-                  disabled={publishMenu.isPending || !publishable(board, dirty)}
+                  variant="outline"
+                  size="icon"
+                  aria-label="Delete menu"
+                  onClick={() => setDeleting(true)}
                 >
-                  <CheckCheck /> Publish
+                  <Trash2 />
                 </Button>
-              )}
+                <Button
+                  variant="outline"
+                  onClick={() => save.mutate(undefined, saved)}
+                  disabled={save.isPending || !dirty}
+                >
+                  Save changes
+                </Button>
+                {publisher && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => publishMenu.mutate(undefined, saved)}
+                    disabled={publishMenu.isPending || !publishable(board, dirty)}
+                  >
+                    <CheckCheck /> Publish menu
+                  </Button>
+                )}
               </>
             )}
           </>
         }
       />
-      <div className="grid items-start gap-6 xl:grid-cols-[1fr_20rem]">
-        <Card className="xl:sticky xl:top-4">
-          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-            <CardTitle>Screen</CardTitle>
-            {edit && (
-              <div className="flex flex-wrap justify-end gap-2">
-                <Button variant="outline" size="sm" onClick={() => place(posterBoard())}>
-                  Poster
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => place(boardLayout())}>
-                  Board
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => addPiece("text")}>
-                  <Plus /> Title
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => addPiece("badge")}>
-                  Offer
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => addPiece("bar")}>
-                  Bar
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => addPiece("products")}>
-                  Products
-                </Button>
-                {style.elements.length > 0 && (
-                  <Button variant="ghost" size="sm" onClick={() => place([])}>
-                    List
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+          <div className="grid gap-1">
+            <CardTitle>Your menu</CardTitle>
+            <CardDescription>Items grouped by section — edit, reorder, then save.</CardDescription>
+          </div>
+          <div className="grid gap-2 sm:max-w-xs">
+            <Label htmlFor="menu-name">Menu name</Label>
+            <Input
+              id="menu-name"
+              value={name}
+              disabled={!edit}
+              maxLength={200}
+              onChange={(e) => {
+                setName(e.target.value);
+                setDirty(true);
+              }}
+            />
+          </div>
+        </CardHeader>
+        <CardContent>
+          <MenuCardEditor
+            sections={sections}
+            edit={!!edit}
+            products={productList}
+            onChange={editSections}
+            onEditProduct={(product) => setProductEdit({ product })}
+            onAddNewItem={(sectionIndex) => setProductEdit({ addToSection: sectionIndex })}
+          />
+        </CardContent>
+      </Card>
+      {edit && (
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-2">
+            <CardTitle className="text-base">Advanced screen layout</CardTitle>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowAdvancedLayout((v) => !v)}
+            >
+              {showAdvancedLayout ? "Hide" : "Show"}
+            </Button>
+          </CardHeader>
+          {showAdvancedLayout ? (
+            <CardContent className="grid items-start gap-6 xl:grid-cols-[1fr_20rem]">
+              <div className="grid gap-4">
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button variant="outline" size="sm" onClick={() => place(posterBoard())}>
+                    Poster
                   </Button>
+                  <Button variant="outline" size="sm" onClick={() => place(boardLayout())}>
+                    Board
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => addPiece("products")}>
+                    Products piece
+                  </Button>
+                  {style.elements.length > 0 && (
+                    <Button variant="ghost" size="sm" onClick={() => place([])}>
+                      List layout
+                    </Button>
+                  )}
+                </div>
+                {style.elements.length ? (
+                  <MenuCanvas
+                    elements={style.elements}
+                    background={style.background}
+                    accent={style.accent}
+                    ink={style.ink}
+                    disabled={!edit}
+                    selectedId={selectedId}
+                    onSelect={setSelectedId}
+                    onChange={(elements) => changeStyle({ ...style, elements })}
+                    sampleItems={canvasSampleItems(sections, productList)}
+                  />
+                ) : (
+                  <div className="rounded-xl border bg-muted/40 p-4">
+                    <MenuLivePreview
+                      menuName={name || board.name}
+                      sections={sections}
+                      products={productList}
+                      style={style}
+                      compact
+                    />
+                  </div>
                 )}
               </div>
-            )}
-          </CardHeader>
-          <CardContent>
-            {style.elements.length ? (
-              <MenuCanvas
-                elements={style.elements}
-                background={style.background}
-                accent={style.accent}
-                ink={style.ink}
-                disabled={!edit}
-                selectedId={selectedId}
-                onSelect={setSelectedId}
-                onChange={(elements) => changeStyle({ ...style, elements })}
-              />
-            ) : (
-              <div className="aspect-video overflow-auto rounded-xl border bg-muted/40 p-4">
-                <ProductPreview style={style} />
+              <div className="grid content-start gap-6">
+                {selected ? (
+                  <PieceInspector
+                    element={selected}
+                    accent={style.accent || SWATCH[style.preset].accent}
+                    disabled={!edit}
+                    onChange={(patch) =>
+                      changeStyle({
+                        ...style,
+                        elements: style.elements.map((el) =>
+                          el.id === selected.id ? { ...el, ...patch } : el,
+                        ),
+                      })
+                    }
+                    onRemove={() => place(style.elements.filter((el) => el.id !== selected.id))}
+                  />
+                ) : null}
+                <LookForm style={style} disabled={!edit} onChange={changeStyle} />
               </div>
-            )}
-          </CardContent>
+            </CardContent>
+          ) : null}
         </Card>
-        <div className="grid content-start gap-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Menu</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid gap-2">
-                <Label htmlFor="menu-name">Name</Label>
-                <Input
-                  id="menu-name"
-                  value={name}
-                  disabled={!edit}
-                  maxLength={200}
-                  onChange={(e) => {
-                    setName(e.target.value);
-                    setDirty(true);
-                  }}
-                />
-              </div>
-            </CardContent>
-          </Card>
-          {selected ? (
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between">
-                <CardTitle className="capitalize">{selected.kind}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <PieceInspector
-                  element={selected}
-                  accent={style.accent || SWATCH[style.preset].accent}
-                  disabled={!edit}
-                  onChange={(patch) =>
-                    changeStyle({
-                      ...style,
-                      elements: style.elements.map((el) =>
-                        el.id === selected.id ? { ...el, ...patch } : el,
-                      ),
-                    })
-                  }
-                  onRemove={() => place(style.elements.filter((el) => el.id !== selected.id))}
-                />
-              </CardContent>
-            </Card>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              {style.elements.length
-                ? "Select a piece to change its words, colour, and entrance."
-                : "Add a poster or a piece when the list is not the layout you want."}
-            </p>
-          )}
-          <Card>
-            <CardHeader>
-              <CardTitle>Sections</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <MenuSectionsEditor
-                sections={sections}
-                edit={!!edit}
-                products={products.data ?? []}
-                onChange={(next) => {
-                  editSections(next);
-                }}
-              />
-            </CardContent>
-          </Card>
-          <LookForm style={style} disabled={!edit} onChange={changeStyle} />
-        </div>
-      </div>
+      )}
+      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
+        <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Menu preview</DialogTitle>
+          </DialogHeader>
+          <MenuLivePreview
+            menuName={name || board.name}
+            sections={sections}
+            products={productList}
+            style={style}
+          />
+        </DialogContent>
+      </Dialog>
+      <Dialog open={importOpen} onOpenChange={setImportOpen}>
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+          <MenuCsvImportCard
+            menuId={board.id}
+            onImported={() => {
+              setImportOpen(false);
+              setDirty(false);
+            }}
+          />
+        </DialogContent>
+      </Dialog>
+      {productEdit && (
+        <ProductDialog
+          key={productEdit.product?.id ?? "new"}
+          product={productEdit.product}
+          products={productList}
+          open
+          onOpenChange={(open) => {
+            if (!open) setProductEdit(null);
+          }}
+          onSaved={(saved) => {
+            const idx = productEdit.addToSection;
+            if (idx != null) {
+              editSections((cur) =>
+                cur.map((s, i) =>
+                  i === idx ? { ...s, items: [...s.items, { product_id: saved.id }] } : s,
+                ),
+              );
+            }
+            setProductEdit(null);
+          }}
+        />
+      )}
       <ConfirmDialog
         open={deleting}
         onOpenChange={(open) => {
@@ -1741,203 +1800,6 @@ const SWATCH: Record<Preset, { bg: string; accent: string; ink: string; muted: s
   columns: { bg: "#f4f7f5", accent: "#1b8f3a", ink: "#142016", muted: "#3d4a40" },
   cards: { bg: "#f6f1e7", accent: "#f5c518", ink: "#1a1a1a", muted: "#5c5346" },
 };
-
-function paint(style: DraftStyle) {
-  const base = SWATCH[style.preset];
-  const hex = (value: string, fallback: string) =>
-    /^#[0-9A-Fa-f]{6}$/.test(value) ? value : fallback;
-  const accent = hex(style.accent, base.accent);
-  return {
-    bg: hex(style.background, base.bg),
-    accent,
-    ink: hex(style.ink, base.ink),
-    muted: hex(style.muted, base.muted),
-    card: hex(style.card_color, hex(style.background, base.bg)),
-    onAccent: luminance(accent) > 0.6 ? "#1a1a1a" : "#ffffff",
-  };
-}
-
-function luminance(hex: string) {
-  const n = Number.parseInt(hex.slice(1), 16);
-  const r = (n >> 16) & 255;
-  const g = (n >> 8) & 255;
-  const b = n & 255;
-  return (r * 0.299 + g * 0.587 + b * 0.114) / 255;
-}
-
-/** The same arrangement the screen will draw, for one sample product. */
-function ProductPreview({ style }: { style: DraftStyle }) {
-  const color = paint(style);
-  const radius = style.radius === "sharp" ? 0 : style.radius === "round" ? 28 : 12;
-  const pad = style.pad || (style.density === "compact" ? 8 : style.density === "roomy" ? 20 : 12);
-  const name = style.name_style === "upper" ? "CHEESE BURGER" : "Cheese Burger";
-  const align = style.align === "center" ? "center" : "start";
-  const photo = style.show_photos && style.photo !== "none";
-  function sample() {
-    const picture = (
-      <div
-        className="shrink-0 bg-white/20"
-        style={{
-          width: style.photo === "left" || style.photo === "circle" ? 64 : "100%",
-          height: style.photo === "wide" ? 52 : 64,
-          borderRadius: style.photo === "circle" ? 999 : radius,
-          background: color.muted,
-        }}
-      />
-    );
-    const title = (
-      <div
-        className="font-semibold"
-        style={{
-          color: style.name_style === "banner" ? color.onAccent : color.ink,
-          background: style.name_style === "banner" ? color.accent : "transparent",
-          padding: style.name_style === "banner" ? "4px 8px" : 0,
-          textAlign: align,
-          fontSize: style.name_size || undefined,
-          fontWeight:
-            style.weight === "regular"
-              ? 400
-              : style.weight === "medium"
-                ? 500
-                : style.weight === "bold"
-                  ? 700
-                  : 600,
-          letterSpacing: style.tracking ? `${style.tracking}px` : undefined,
-        }}
-      >
-        {name}
-      </div>
-    );
-    const price = (
-      <div
-        className="text-sm font-bold"
-        style={{
-          color: style.price === "chip" || style.price === "banner" ? color.onAccent : color.ink,
-          background:
-            style.price === "chip" || style.price === "banner" ? color.accent : "transparent",
-          display: style.price === "banner" ? "block" : "inline-block",
-          padding: style.price === "chip" || style.price === "banner" ? "2px 8px" : 0,
-          borderRadius: style.price === "chip" ? 4 : 0,
-          textAlign: align,
-          fontSize: style.price_size || undefined,
-          fontWeight: style.weight === "regular" ? 400 : style.weight === "bold" ? 700 : 700,
-        }}
-      >
-        £12.00
-      </div>
-    );
-    const copy = (
-      <div className="min-w-0 flex-1" style={{ textAlign: align }}>
-        {title}
-        {style.show_description ? (
-          <div
-            className="text-xs"
-            style={{ color: color.muted, fontSize: style.body_size || undefined }}
-          >
-            Toasted bun, cheese, pickle
-          </div>
-        ) : null}
-        {style.show_nutrition ? (
-          <div className="text-xs" style={{ color: color.muted }}>
-            540 kcal · gluten
-          </div>
-        ) : null}
-      </div>
-    );
-    let body: ReactNode;
-    if (style.photo === "left" && photo) {
-      body = (
-        <div className="flex items-start gap-3">
-          {picture}
-          <div className="grid min-w-0 flex-1 gap-2">
-            {style.price === "chip" || style.price === "banner" ? price : null}
-            {copy}
-            {style.price === "below" ? price : null}
-          </div>
-          {style.price === "trailing" ? price : null}
-        </div>
-      );
-    } else if (style.price === "trailing" && style.photo !== "top" && style.photo !== "wide") {
-      body = (
-        <div className="flex items-start gap-3">
-          {copy}
-          {price}
-        </div>
-      );
-    } else {
-      body = (
-        <div
-          className="grid gap-2"
-          style={{ justifyItems: align === "center" ? "center" : "stretch" }}
-        >
-          {photo ? picture : null}
-          {style.price === "chip" || style.price === "banner" ? price : null}
-          {style.price === "trailing" ? (
-            <div className="flex items-start gap-3">
-              {copy}
-              {price}
-            </div>
-          ) : (
-            copy
-          )}
-          {style.price === "below" ? price : null}
-        </div>
-      );
-    }
-    return body;
-  }
-  const count = Math.max(style.columns, 1);
-  return (
-    <div
-      className="mx-auto w-full max-w-3xl overflow-hidden rounded-xl shadow-sm"
-      style={{ background: color.bg }}
-    >
-      <div style={{ padding: pad + 16 }}>
-        <div className="mb-4 text-2xl font-semibold" style={{ color: color.ink, textAlign: align }}>
-          Lunch
-        </div>
-        {style.section !== "none" ? (
-          <div
-            className="mb-3 text-xs font-bold tracking-wide"
-            style={{
-              color:
-                style.section === "text"
-                  ? color.muted
-                  : style.section === "bar"
-                    ? "#fff"
-                    : color.onAccent,
-              background: style.section === "text" ? "transparent" : color.accent,
-              borderRadius: style.section === "pill" ? 999 : 0,
-              display: style.section === "pill" ? "inline-block" : "block",
-              padding: style.section === "text" ? 0 : "4px 10px",
-              textAlign: align,
-            }}
-          >
-            Burgers
-          </div>
-        ) : null}
-        <div
-          className="grid"
-          style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))`, gap: style.gap || 12 }}
-        >
-          {Array.from({ length: count }, (_, index) => (
-            <div
-              key={index}
-              style={{
-                padding: style.card === "plain" ? 0 : 12,
-                background: style.card === "filled" ? color.card : "transparent",
-                border: style.card === "outline" ? `2px solid ${color.accent}` : undefined,
-                borderRadius: radius,
-              }}
-            >
-              {sample()}
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function Inspector({ title, children }: { title: string; children: ReactNode }) {
   return (

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError, client, unwrap } from "@/api/client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -23,10 +23,19 @@ export const MENU_CSV_TEMPLATE =
   "\uFEFFCategory,Item Name,Description,Price,Image,Video,Available\n" +
   "Starters,Soup of the Day,Chef soup,6.50,, ,yes\n";
 
-export function MenuCsvImportCard() {
+export function MenuCsvImportCard({
+  menuId: fixedMenuId,
+  onImported,
+}: {
+  menuId?: string;
+  onImported?: () => void;
+} = {}) {
   const navigate = useNavigate();
   const menus = useMenus();
-  const [menuId, setMenuId] = useState("");
+  const [menuId, setMenuId] = useState(fixedMenuId ?? "");
+  useEffect(() => {
+    if (fixedMenuId) setMenuId(fixedMenuId);
+  }, [fixedMenuId]);
   const [currency, setCurrency] = useState("GBP");
   const [csv, setCsv] = useState("");
   const [preview, setPreview] = useState<ImportResult | null>(null);
@@ -69,21 +78,23 @@ export function MenuCsvImportCard() {
       </CardHeader>
       <CardContent className="grid gap-4">
         <div className="grid gap-2 sm:grid-cols-2">
-          <div className="grid gap-2">
-            <Label htmlFor="csv-menu">Menu</Label>
-            <Select value={menuId} onValueChange={setMenuId}>
-              <SelectTrigger id="csv-menu">
-                <SelectValue placeholder="Choose a menu" />
-              </SelectTrigger>
-              <SelectContent>
-                {(menus.data ?? []).map((m) => (
-                  <SelectItem key={m.id} value={m.id}>
-                    {m.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          {!fixedMenuId ? (
+            <div className="grid gap-2">
+              <Label htmlFor="csv-menu">Menu</Label>
+              <Select value={menuId} onValueChange={setMenuId}>
+                <SelectTrigger id="csv-menu">
+                  <SelectValue placeholder="Choose a menu" />
+                </SelectTrigger>
+                <SelectContent>
+                  {(menus.data ?? []).map((m) => (
+                    <SelectItem key={m.id} value={m.id}>
+                      {m.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
           <div className="grid gap-2">
             <Label htmlFor="csv-currency">Currency for new items</Label>
             <Input
@@ -167,7 +178,8 @@ export function MenuCsvImportCard() {
               apply.mutate(undefined, {
                 onSuccess: (r) => {
                   setPreview(r);
-                  if (r.menu?.id) navigate(`/menu/${r.menu.id}`);
+                  onImported?.();
+                  if (!fixedMenuId && r.menu?.id) navigate(`/menu/${r.menu.id}`);
                 },
               })
             }

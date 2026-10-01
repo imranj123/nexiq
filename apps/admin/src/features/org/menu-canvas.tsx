@@ -58,6 +58,7 @@ export function MenuCanvas({
   selectedId,
   onSelect,
   onChange,
+  sampleItems,
 }: {
   elements: BoardElement[];
   background: string;
@@ -67,6 +68,7 @@ export function MenuCanvas({
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onChange: (elements: BoardElement[]) => void;
+  sampleItems?: { name: string; price: string }[];
 }) {
   const canvas = useRef<HTMLDivElement>(null);
   const drag = useRef<{
@@ -167,7 +169,12 @@ export function MenuCanvas({
           onFocus={() => onSelect(el.id)}
           onKeyDown={(e) => key(e, el)}
         >
-          <PieceView element={el} accent={accentColor} ink={inkColor} />
+          <PieceView
+            element={el}
+            accent={accentColor}
+            ink={inkColor}
+            sampleItems={sampleItems}
+          />
           {!disabled && (
             <span
               aria-hidden="true"
@@ -321,10 +328,12 @@ function PieceView({
   element,
   accent,
   ink,
+  sampleItems,
 }: {
   element: BoardElement;
   accent: string;
   ink: string;
+  sampleItems?: { name: string; price: string }[];
 }) {
   const color = /^#[0-9A-Fa-f]{6}$/.test(element.color)
     ? element.color
@@ -332,22 +341,24 @@ function PieceView({
       ? ink
       : accent;
   if (element.kind === "products") {
+    const lines = sampleItems ?? [];
     return (
       <div
         className="h-full w-full p-2 text-left"
         style={{ color: ink, fontSize: Math.max(10, element.size * 0.28) }}
       >
-        <div className="truncate font-medium" style={{ color: accent }}>
-          Section
-        </div>
-        <div className="flex justify-between gap-2">
-          <span className="truncate">Cheese burger</span>
-          <span style={{ color: accent }}>£12.00</span>
-        </div>
-        <div className="flex justify-between gap-2">
-          <span className="truncate">Fries</span>
-          <span style={{ color: accent }}>£4.00</span>
-        </div>
+        {lines.length === 0 ? (
+          <p className="text-xs opacity-70">Your menu items appear here after you add them.</p>
+        ) : (
+          lines.slice(0, 4).map((line) => (
+            <div key={line.name} className="flex justify-between gap-2">
+              <span className="truncate">{line.name}</span>
+              <span className="shrink-0" style={{ color: accent }}>
+                {line.price}
+              </span>
+            </div>
+          ))
+        )}
       </div>
     );
   }
