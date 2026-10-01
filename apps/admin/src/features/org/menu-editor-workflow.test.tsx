@@ -84,6 +84,63 @@ describe("menu editor workflow", () => {
     );
   });
 
+  it("imports CSV into multiple categories and shows category tabs", async () => {
+    const user = userEvent.setup();
+    const pizza = { ...biryani, id: "p2", name: "Margherita" };
+    const burger = { ...biryani, id: "p1", name: "Beef Burger" };
+    let menuState = emptyMenu;
+    server.use(
+      api("get", "/v1/menus/{id}", () => menuState),
+      api("get", "/v1/menus", () => ({ items: [menuState] })),
+      api("get", "/v1/products", { items: [burger, pizza] }),
+      api("post", "/v1/menus/{id}/import-csv", async (req) => {
+        const body = (await req.json()) as { dry_run?: boolean };
+        if (body.dry_run) {
+          return {
+            dry_run: true,
+            ok: true,
+            valid_rows: 2,
+            invalid_rows: 0,
+            sections: 2,
+            products_created: 2,
+            products_updated: 0,
+            errors: [],
+          };
+        }
+        menuState = {
+          ...emptyMenu,
+          sections: [
+            { name: "Burgers", items: [{ product_id: "p1" }] },
+            { name: "Pizzas", items: [{ product_id: "p2" }] },
+          ],
+        };
+        return {
+          dry_run: false,
+          ok: true,
+          valid_rows: 2,
+          invalid_rows: 0,
+          sections: 2,
+          products_created: 2,
+          products_updated: 0,
+          menu: menuState,
+        };
+      }),
+    );
+    renderPage([{ path: "/menu/:id", element: <MenuEditorPage /> }], "/menu/menu_empty");
+    await waitFor(() => screen.getByRole("button", { name: /Import CSV/i }));
+    await user.click(screen.getByRole("button", { name: /Import CSV/i }));
+    await user.type(
+      screen.getByLabelText(/paste csv/i),
+      "Category,Item Name,Description,Price\nBurgers,Beef Burger,,990\nPizzas,Margherita,,1100",
+    );
+    await user.click(screen.getByRole("button", { name: /Check rows/i }));
+    await waitFor(() => screen.getByText(/Ready to import/i));
+    await user.click(screen.getByRole("button", { name: /Import to draft/i }));
+    await waitFor(() => screen.getByRole("tab", { name: "Burgers" }));
+    await user.click(screen.getByRole("tab", { name: "Pizzas" }));
+    expect(screen.queryByText("Beef Burger")).not.toBeInTheDocument();
+  });
+
   it("imports CSV into the current menu draft when embedded in the editor", async () => {
     const user = userEvent.setup();
     let applied = false;

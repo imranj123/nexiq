@@ -1,7 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { CheckCheck, Eye, Monitor, Plus, Trash2, UtensilsCrossed } from "lucide-react";
 import { Link } from "react-router-dom";
-import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useMemo, useRef, useState, useEffect, type FormEvent, type ReactNode } from "react";
 import { useBlocker, useNavigate, useParams } from "react-router-dom";
 import { ApiError, client, unwrap } from "@/api/client";
 import { useConflict } from "@/api/conflict";
@@ -13,7 +13,6 @@ import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -478,7 +477,7 @@ function intIn(
   return value;
 }
 
-function ProductDialog({
+export function ProductDialog({
   product,
   products,
   open,
@@ -514,6 +513,30 @@ function ProductDialog({
       : "",
   );
   const [upsells, setUpsells] = useState<string[]>(product?.upsell_ids ?? []);
+
+  useEffect(() => {
+    if (!open) return;
+    setName(product?.name ?? "");
+    setDescription(product?.description ?? "");
+    setPrice(fromCents(product?.price_cents ?? 0));
+    setCompare(fromCents(product?.compare_at_cents));
+    setCurrency(product?.currency ?? "GBP");
+    setSoldOut(product?.sold_out === true);
+    setCalories(product?.calories?.toString() ?? "");
+    setAllergens((product?.allergens ?? []).join(", "));
+    setMediaId(product?.media_id ?? "none");
+    setMotionId(product?.motion_id ?? "none");
+    setOfferLabel(product?.offer?.label ?? "");
+    setOfferKind(product?.offer?.kind ?? "percent");
+    setOfferAmount(
+      product?.offer
+        ? product.offer.kind === "amount"
+          ? fromCents(product.offer.amount)
+          : String(product.offer.amount)
+        : "",
+    );
+    setUpsells(product?.upsell_ids ?? []);
+  }, [open, product]);
 
   const save = useWrite(async () => {
     const allergenList = allergens
@@ -697,13 +720,17 @@ function ProductDialog({
               </Select>
             </div>
           </div>
-          <div className="flex items-center gap-2 text-sm">
-            <Checkbox
+          <div className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2">
+            <div className="grid gap-0.5">
+              <Label htmlFor="product-sold-out">Sold out</Label>
+              <p className="text-xs text-muted-foreground">Mark unavailable on the menu</p>
+            </div>
+            <Switch
               id="product-sold-out"
               checked={soldOut}
-              onCheckedChange={(v) => setSoldOut(v === true)}
+              aria-label="Sold out"
+              onCheckedChange={setSoldOut}
             />
-            <Label htmlFor="product-sold-out">Sold out</Label>
           </div>
           <div className="grid grid-cols-3 gap-3">
             <div className="grid gap-2">
@@ -1111,6 +1138,17 @@ function MenuEditor({ menu: board }: { menu: Menu }) {
   >(null);
   const [showAdvancedLayout, setShowAdvancedLayout] = useState(false);
   const version = useRef(board.version);
+  useEffect(() => {
+    version.current = board.version;
+    if (dirty) return;
+    setName(board.name);
+    setSections(
+      board.sections.map((s) => ({
+        name: s.name,
+        items: s.items.map((it) => ({ product_id: it.product_id })),
+      })),
+    );
+  }, [board.version, board.name, board.sections, dirty]);
   const selected = style.elements.find((el) => el.id === selectedId) ?? null;
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
