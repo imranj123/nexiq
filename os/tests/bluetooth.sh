@@ -23,6 +23,7 @@ assert_grep os/buildroot/board/nexiq/rpi4_64/config.txt '^dtoverlay=miniuart-bt$
 assert_file "$O/etc/bluetooth/main.conf"
 assert_grep "$O/etc/bluetooth/main.conf" '^AutoEnable = true$' 'the adapter powers on'
 assert_grep "$O/etc/bluetooth/main.conf" '^Experimental = true$' 'advertising intervals'
+assert_grep "$O/etc/bluetooth/main.conf" '^Channels = 1$' 'one ATT bearer, so notifications keep their order'
 D="$O/etc/dbus-1/system.d/nexiq-bluetooth.conf"
 assert_file "$D"
 assert_grep "$D" '<policy user="nexiq">' 'a D-Bus policy for nexiqd'
