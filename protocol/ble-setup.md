@@ -60,7 +60,7 @@ each at most `ATT_MTU − 3` bytes. Every value starts with a 1-byte header:
 - bits 0–6: the fragment's index within the message, mod 128.
 
 Fragments of one message arrive in order (writes with response; notifications are delivered in
-order). A receiver drops a message whose indices don't run 0, 1, 2… or that exceeds 64 KiB.
+order on one ATT bearer, so a screen turns Enhanced ATT off: BlueZ `[GATT] Channels = 1`). A receiver drops a message whose indices don't run 0, 1, 2… or that exceeds 64 KiB.
 
 ## Info (read, plaintext)
 
