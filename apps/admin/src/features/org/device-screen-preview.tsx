@@ -19,15 +19,7 @@ import {
   type Zone,
 } from "./queries";
 
-function PreviewShell({
-  label,
-  busy,
-  inset,
-}: {
-  label: string;
-  busy?: boolean;
-  inset?: boolean;
-}) {
+function PreviewShell({ label, busy, inset }: { label: string; busy?: boolean; inset?: boolean }) {
   return (
     <div
       className={cn(
@@ -105,10 +97,7 @@ function ZoneLayer({
     playlistThumb(zone.playlist_id ? playlists.get(zone.playlist_id) : undefined, media);
 
   return (
-    <div
-      className="absolute overflow-hidden border border-white/10 bg-black/50"
-      style={style}
-    >
+    <div className="absolute overflow-hidden border border-white/10 bg-black/50" style={style}>
       {thumb ? (
         <img src={thumb} alt="" className="size-full object-cover" loading="lazy" />
       ) : (
@@ -230,10 +219,7 @@ export function DeviceScreenPreview({ device }: { device: Device }) {
     return (
       <div className="relative aspect-video w-full overflow-hidden rounded-xl border bg-muted/40">
         <PreviewShell inset label={delivery.label} />
-        <ImageOff
-          className="absolute top-3 right-3 size-4 text-muted-foreground"
-          aria-hidden
-        />
+        <ImageOff className="absolute top-3 right-3 size-4 text-muted-foreground" aria-hidden />
       </div>
     );
   }

@@ -47,4 +47,11 @@ export default tseslint.config(
       "jsx-a11y/label-has-associated-control": "warn",
     },
   },
+  {
+    // Org console forms still reset local state when a dialog opens; warn only.
+    files: ["src/features/org/**/*.tsx"],
+    rules: {
+      "react-hooks/set-state-in-effect": "warn",
+    },
+  },
 );

@@ -134,6 +134,8 @@ void main() {
     await until(() => commands.isNotEmpty);
     expect(commands.single.name, 'identify');
     expect(commands.single.args['seconds'], 30);
+    expect(daemon.state.value?.identifyUntil, isNotNull);
+    expect(daemon.state.value!.identifyUntil!.isAfter(DateTime.now()), isTrue);
     expect(daemon.connected.value, isTrue);
 
     // The daemon restarts: the player comes back on its own.
