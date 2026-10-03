@@ -22,6 +22,8 @@ describe("menu-card-density", () => {
   });
 
   it("builds auto-fill grid columns from min width only", () => {
-    expect(menuCardGridStyle(200).gridTemplateColumns).toBe("repeat(auto-fill, minmax(200px, 1fr))");
+    expect(menuCardGridStyle(200).gridTemplateColumns).toBe(
+      "repeat(auto-fill, minmax(200px, 1fr))",
+    );
   });
 });

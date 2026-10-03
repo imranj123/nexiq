@@ -128,9 +128,7 @@ export async function goLiveMenuToScreens(
 
     const saved: Schedule[] = [];
     for (const dp of plan.dayparts) {
-      saved.push(
-        await upsertDaypartSchedule(menu, layout.id, deviceIds, plan, dp, existingByName),
-      );
+      saved.push(await upsertDaypartSchedule(menu, layout.id, deviceIds, plan, dp, existingByName));
     }
 
     await removeStaleNexiqMenuSchedules(keepNames, managed);

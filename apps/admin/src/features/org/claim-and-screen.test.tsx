@@ -124,7 +124,11 @@ describe("screens", () => {
     expect(screen.getByText("10.0.0.7")).toBeInTheDocument();
     expect(screen.getByText("OS 1.4.0 · nexiqd 1.2.3")).toBeInTheDocument();
     expect(await screen.findByText(/Up to date\./, {}, { timeout: 10_000 })).toBeInTheDocument();
-    const history = await screen.findByRole("list", { name: "Command history" }, { timeout: 10_000 });
+    const history = await screen.findByRole(
+      "list",
+      { name: "Command history" },
+      { timeout: 10_000 },
+    );
     expect(within(history).getByText("Reboot")).toBeInTheDocument();
     expect(within(history).getByText("Not supported")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Mark as checked" }));

@@ -23,7 +23,11 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { DAY_LABELS } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { useMe } from "@/lib/session";
-import { fetchDevicesById, pollDeviceDelivery, screenDeliveryStatus } from "./device-delivery-status";
+import {
+  fetchDevicesById,
+  pollDeviceDelivery,
+  screenDeliveryStatus,
+} from "./device-delivery-status";
 import { goLiveMenuToScreens, type MenuPlayMode } from "./menu-go-live";
 import { menuReadyForScreens, type ScreenAssignOutcome } from "./menu-screen-assignment";
 import {
@@ -261,10 +265,7 @@ export function MenuScreensPage() {
               ) : (
                 <ul className="grid gap-2">
                   {rows.map((d) => (
-                    <li
-                      key={d.id}
-                      className="flex items-center gap-3 rounded-xl border px-3 py-2"
-                    >
+                    <li key={d.id} className="flex items-center gap-3 rounded-xl border px-3 py-2">
                       <Checkbox
                         id={`screen-${d.id}`}
                         checked={selected.has(d.id)}

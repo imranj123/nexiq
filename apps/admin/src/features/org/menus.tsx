@@ -901,9 +901,7 @@ export function MenuPage() {
       {
         id: "sold_out",
         header: "Sold out",
-        cell: ({ row }) => (
-          <ProductSoldOutCell product={row.original} enabled={!!edit} />
-        ),
+        cell: ({ row }) => <ProductSoldOutCell product={row.original} enabled={!!edit} />,
       },
       {
         id: "state",
@@ -1109,9 +1107,10 @@ function MenuEditor({ menu: board }: { menu: Menu }) {
   const [deleting, setDeleting] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const [productEdit, setProductEdit] = useState<
-    { product?: Product; addToSection?: number } | null
-  >(null);
+  const [productEdit, setProductEdit] = useState<{
+    product?: Product;
+    addToSection?: number;
+  } | null>(null);
   const [showAdvancedLayout, setShowAdvancedLayout] = useState(false);
   const version = useRef(board.version);
   useEffect(() => {
@@ -1319,11 +1318,7 @@ function MenuEditor({ menu: board }: { menu: Menu }) {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between gap-2">
             <CardTitle className="text-base">Advanced screen layout</CardTitle>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setShowAdvancedLayout((v) => !v)}
-            >
+            <Button variant="outline" size="sm" onClick={() => setShowAdvancedLayout((v) => !v)}>
               {showAdvancedLayout ? "Hide" : "Show"}
             </Button>
           </CardHeader>

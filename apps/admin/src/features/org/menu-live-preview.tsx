@@ -42,7 +42,10 @@ function paint(style: MenuPreviewStyle) {
     ink: hex(style.ink, base.ink),
     muted: hex(style.muted, base.muted),
     card: hex(style.card_color, hex(style.background, base.bg)),
-    columns: Math.max(1, Math.min(3, style.columns || (preset === "cards" || preset === "deals" ? 3 : 1))),
+    columns: Math.max(
+      1,
+      Math.min(3, style.columns || (preset === "cards" || preset === "deals" ? 3 : 1)),
+    ),
     radius: style.radius === "sharp" ? 0 : style.radius === "round" ? 28 : 12,
   };
 }
@@ -171,7 +174,10 @@ function MenuItemTile({
           {product.description}
         </div>
       ) : null}
-      <div className="mt-1 flex flex-wrap items-center gap-2" style={{ justifyContent: align === "center" ? "center" : "flex-start" }}>
+      <div
+        className="mt-1 flex flex-wrap items-center gap-2"
+        style={{ justifyContent: align === "center" ? "center" : "flex-start" }}
+      >
         <span className="text-sm font-bold" style={{ color: color.accent }}>
           {money(product.price_cents, product.currency)}
         </span>
