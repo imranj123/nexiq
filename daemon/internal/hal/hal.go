@@ -122,7 +122,8 @@ type BLEConn interface {
 	// Notify sends one GATT value on a characteristic (CharHandshake,
 	// CharReply). Values are at most MTU()-3 bytes.
 	Notify(char string, value []byte) error
-	// MTU is the ATT MTU agreed with the phone.
+	// MTU is the ATT MTU agreed with the phone, less anything the stack
+	// adds to a notification beyond ATT's 3 bytes: it sizes Notify's values.
 	MTU() int
 	// Close drops the phone.
 	Close() error

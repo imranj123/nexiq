@@ -584,11 +584,20 @@ func (c *conn) end() { c.once.Do(func() { close(c.done) }) }
 // Writes implements hal.BLEConn.
 func (c *conn) Writes() <-chan hal.BLEWrite { return c.writes }
 
-// MTU implements hal.BLEConn.
+// multiNotifyLength is the length field BlueZ puts before each value in a
+// Multiple Handle Value Notification.
+const multiNotifyLength = 2
+
+// MTU implements hal.BLEConn: the ATT MTU less multiNotifyLength. A phone
+// that turns Multiple Handle Value Notifications on (Android does) gets
+// BlueZ's notifications batched, each value led by a 2-byte length, and
+// BlueZ cuts a value to MTU-5 to fit it (src/shared/gatt-server.c,
+// bt_gatt_server_send_notification). A full MTU-3 fragment lost its last
+// 2 bytes, and the phone's record didn't authenticate.
 func (c *conn) MTU() int {
 	c.app.mu.Lock()
 	defer c.app.mu.Unlock()
-	return c.mtu
+	return c.mtu - multiNotifyLength
 }
 
 // Notify implements hal.BLEConn.

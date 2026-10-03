@@ -54,7 +54,10 @@ service data costs 18 plus its payload, so an advertisement carries one or the o
 ## Fragments
 
 A message (a JSON document, at most 64 KiB) crosses a characteristic as one or more GATT values,
-each at most `ATT_MTU − 3` bytes. Every value starts with a 1-byte header:
+each at most `ATT_MTU − 3` bytes. A screen on BlueZ notifies at most `ATT_MTU − 5`: when the phone
+turns Multiple Handle Value Notifications on, BlueZ batches notifications and cuts each value to
+fit a 2-byte length beside it. A receiver takes values of any size up to the limit. Every value
+starts with a 1-byte header:
 
 - bit 7 set: the last fragment of the message;
 - bits 0–6: the fragment's index within the message, mod 128.

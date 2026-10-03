@@ -126,7 +126,7 @@ func TestReadsAndWritesRouteToTheirPhone(t *testing.T) {
 	go func() { _ = a.chars[hal.CharHandshake].WriteValue([]byte("hello"), dev) }()
 	c := <-got
 	w := <-c.Writes()
-	if w.Char != hal.CharHandshake || string(w.Value) != "hello" || c.MTU() != 100 {
+	if w.Char != hal.CharHandshake || string(w.Value) != "hello" || c.MTU() != 100-multiNotifyLength {
 		t.Fatalf("write %+v mtu %d", w, c.MTU())
 	}
 	if err := a.chars[hal.CharReply].WriteValue([]byte("x"), dev); err == nil {
@@ -138,6 +138,18 @@ func TestReadsAndWritesRouteToTheirPhone(t *testing.T) {
 	a.drop("/dev_A")
 	if _, open := <-c.Writes(); open {
 		t.Fatal("writes stayed open after the phone left")
+	}
+}
+
+// Android turns Multiple Handle Value Notifications on, and BlueZ then cuts
+// each value to ATT MTU - 1 (the opcode) - 2 (handle) - 2 (length).
+func TestValuesFitABatchedNotification(t *testing.T) {
+	for _, att := range []int{defaultMTU, 185, 247, 517} {
+		c := newConn(&app{}, "/dev_A", att)
+		if room := c.MTU() - 3; room > att-1-2-2 {
+			t.Errorf("ATT MTU %d: values of %d bytes, BlueZ batches at most %d", att, room, att-5)
+		}
+		c.end()
 	}
 }
 
