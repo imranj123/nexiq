@@ -35,7 +35,7 @@ for (const r of v.records) {
   const rec = b(r.record); const ctr = rec.readBigUInt64BE(0);
   const iv = Buffer.alloc(12); iv.writeUInt32BE(dir, 0); iv.writeBigUInt64BE(ctr, 4);
   const body = rec.subarray(8), tag = body.subarray(body.length - 16), ct = body.subarray(0, body.length - 16);
-  const d = crypto.createDecipheriv("aes-256-gcm", key, iv); d.setAAD(Buffer.from("nexiq-ble-v1")); d.setAuthTag(tag);
+  const d = crypto.createDecipheriv("aes-256-gcm", key, iv, { authTagLength: 16 }); d.setAAD(Buffer.from("nexiq-ble-v1")); d.setAuthTag(tag);
   ok(`record ${r.direction} #${r.counter}`, Number(ctr) === r.counter && Buffer.concat([d.update(ct), d.final()]).toString() === r.plaintext);
 }
 const msg = b(v.fragments.message); let pos = 0, good = true;
