@@ -15,3 +15,5 @@
 00b7de8846079d5e123b4e3935d9aa0123ac17e8:protocol/ble-setup/vectors.json:generic-api-key:20
 00b7de8846079d5e123b4e3935d9aa0123ac17e8:protocol/ble-setup/vectors.json:generic-api-key:72
 00b7de8846079d5e123b4e3935d9aa0123ac17e8:protocol/devicewire/fixtures/welcome/valid-claimed.json:generic-api-key:24
+# The WebSocket spec's sample Sec-WebSocket-Key (RFC 6455, "the sample nonce") in a curl probe.
+2f053bcc831acb6002a14bdabccac6bb67323c46:deploy/SINGLE-VPS-PRODUCTION.md:generic-api-key:190
