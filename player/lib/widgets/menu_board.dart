@@ -21,7 +21,8 @@ class MenuBoard extends StatelessWidget {
       color: look.background,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final scale = (constraints.maxHeight / 900).clamp(0.55, 1.6) * look.density;
+          final scale =
+              (constraints.maxHeight / 900).clamp(0.55, 1.6) * look.density;
           return Padding(
             padding: EdgeInsets.all(look.pad * scale),
             child: Column(
@@ -32,7 +33,8 @@ class MenuBoard extends StatelessWidget {
                     padding: EdgeInsets.only(bottom: 16 * scale),
                     child: Text(
                       name,
-                      textAlign: look.centered ? TextAlign.center : TextAlign.start,
+                      textAlign:
+                          look.centered ? TextAlign.center : TextAlign.start,
                       style: TextStyle(
                         color: look.ink,
                         fontSize: 36 * scale * (look.nameSize / 22),
@@ -51,7 +53,8 @@ class MenuBoard extends StatelessWidget {
                       : ListView(
                           children: [
                             for (final section in sections)
-                              _Section(section: section, look: look, scale: scale),
+                              _Section(
+                                  section: section, look: look, scale: scale),
                           ],
                         ),
                 ),
@@ -76,7 +79,8 @@ List<Map<String, dynamic>> _boardElements(dynamic style) {
 
 /// A free board: each piece is a percentage of the screen and plays an entrance.
 class _DesignBoard extends StatelessWidget {
-  const _DesignBoard({required this.menu, required this.look, required this.elements});
+  const _DesignBoard(
+      {required this.menu, required this.look, required this.elements});
 
   final Map<String, dynamic> menu;
   final MenuLook look;
@@ -102,8 +106,10 @@ class _DesignBoard extends StatelessWidget {
                   height: _pct(el['h'], 12) / 100 * h,
                   child: _Enter(
                     kind: '${el['enter'] ?? 'none'}',
-                    delayMs: el['delay'] is num ? (el['delay'] as num).round() : 0,
-                    child: _Piece(element: el, menu: menu, look: look, scale: scale),
+                    delayMs:
+                        el['delay'] is num ? (el['delay'] as num).round() : 0,
+                    child: _Piece(
+                        element: el, menu: menu, look: look, scale: scale),
                   ),
                 ),
             ],
@@ -115,7 +121,8 @@ class _DesignBoard extends StatelessWidget {
 }
 
 class _Enter extends StatefulWidget {
-  const _Enter({required this.kind, required this.delayMs, required this.child});
+  const _Enter(
+      {required this.kind, required this.delayMs, required this.child});
 
   final String kind;
   final int delayMs;
@@ -131,7 +138,8 @@ class _EnterState extends State<_Enter> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    _play = AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
+    _play = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 700));
     if (widget.kind == 'none' || widget.kind.isEmpty) {
       _play.value = 1;
       return;
@@ -171,7 +179,11 @@ class _EnterState extends State<_Enter> with SingleTickerProviderStateMixin {
 }
 
 class _Piece extends StatelessWidget {
-  const _Piece({required this.element, required this.menu, required this.look, required this.scale});
+  const _Piece(
+      {required this.element,
+      required this.menu,
+      required this.look,
+      required this.scale});
 
   final Map<String, dynamic> element;
   final Map<String, dynamic> menu;
@@ -182,19 +194,30 @@ class _Piece extends StatelessWidget {
   Widget build(BuildContext context) {
     final kind = '${element['kind']}';
     final text = '${element['text'] ?? ''}';
-    final size = (element['size'] is num && (element['size'] as num) > 0 ? (element['size'] as num).toDouble() : 28) * scale;
-    final color = _hex(element['color'], kind == 'bar' || kind == 'badge' ? look.accent : look.ink);
+    final size = (element['size'] is num && (element['size'] as num) > 0
+            ? (element['size'] as num).toDouble()
+            : 28) *
+        scale;
+    final color = _hex(element['color'],
+        kind == 'bar' || kind == 'badge' ? look.accent : look.ink);
     switch (kind) {
       case 'products':
-        return _ProductBlock(menu: menu, look: look, scale: scale, color: color, size: size);
+        return _ProductBlock(
+            menu: menu, look: look, scale: scale, color: color, size: size);
       case 'badge':
         return Align(
           alignment: Alignment.centerLeft,
           child: DecoratedBox(
-            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(999)),
+            decoration: BoxDecoration(
+                color: color, borderRadius: BorderRadius.circular(999)),
             child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 18 * scale, vertical: 8 * scale),
-              child: Text(text.isEmpty ? 'Offer' : text, style: TextStyle(color: _onAccent(color), fontSize: size * 0.7, fontWeight: FontWeight.w800)),
+              padding: EdgeInsets.symmetric(
+                  horizontal: 18 * scale, vertical: 8 * scale),
+              child: Text(text.isEmpty ? 'Offer' : text,
+                  style: TextStyle(
+                      color: _onAccent(color),
+                      fontSize: size * 0.7,
+                      fontWeight: FontWeight.w800)),
             ),
           ),
         );
@@ -205,21 +228,36 @@ class _Piece extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: 16 * scale),
-              child: Text(text, style: TextStyle(color: _onAccent(color), fontSize: size * 0.55, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+              child: Text(text,
+                  style: TextStyle(
+                      color: _onAccent(color),
+                      fontSize: size * 0.55,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.2)),
             ),
           ),
         );
       default:
         return Align(
           alignment: Alignment.centerLeft,
-          child: Text(text, style: TextStyle(color: color, fontSize: size, fontWeight: FontWeight.w800, height: 1.05)),
+          child: Text(text,
+              style: TextStyle(
+                  color: color,
+                  fontSize: size,
+                  fontWeight: FontWeight.w800,
+                  height: 1.05)),
         );
     }
   }
 }
 
 class _ProductBlock extends StatelessWidget {
-  const _ProductBlock({required this.menu, required this.look, required this.scale, required this.color, required this.size});
+  const _ProductBlock(
+      {required this.menu,
+      required this.look,
+      required this.scale,
+      required this.color,
+      required this.size});
 
   final Map<String, dynamic> menu;
   final MenuLook look;
@@ -235,7 +273,11 @@ class _ProductBlock extends StatelessWidget {
       if (heading.isNotEmpty) {
         rows.add(Padding(
           padding: EdgeInsets.only(top: 8 * scale, bottom: 4 * scale),
-          child: Text(heading, style: TextStyle(color: look.accent, fontSize: size * 0.45, fontWeight: FontWeight.w800)),
+          child: Text(heading,
+              style: TextStyle(
+                  color: look.accent,
+                  fontSize: size * 0.45,
+                  fontWeight: FontWeight.w800)),
         ));
       }
       for (final item in _items(section['items'])) {
@@ -248,7 +290,12 @@ class _ProductBlock extends StatelessWidget {
           child: Row(
             children: [
               if (look.photos && image.isNotEmpty) ...[
-                _Photo(url: image, height: size * 0.7, width: size * 0.7, radius: 1000, circle: true),
+                _Photo(
+                    url: image,
+                    height: size * 0.7,
+                    width: size * 0.7,
+                    radius: 1000,
+                    circle: true),
                 SizedBox(width: 8 * scale),
               ],
               Expanded(
@@ -264,8 +311,13 @@ class _ProductBlock extends StatelessWidget {
                 ),
               ),
               Text(
-                sold ? 'Sold out' : _money(sale ?? price, '${item['currency'] ?? 'GBP'}'),
-                style: TextStyle(color: look.accent, fontSize: size * 0.42, fontWeight: FontWeight.w700),
+                sold
+                    ? 'Sold out'
+                    : _money(sale ?? price, '${item['currency'] ?? 'GBP'}'),
+                style: TextStyle(
+                    color: look.accent,
+                    fontSize: size * 0.42,
+                    fontWeight: FontWeight.w700),
               ),
             ],
           ),
@@ -352,7 +404,8 @@ class MenuLook {
   final double tracking;
 
   factory MenuLook.from(dynamic raw) {
-    final style = raw is Map ? Map<String, dynamic>.from(raw) : const <String, dynamic>{};
+    final style =
+        raw is Map ? Map<String, dynamic>.from(raw) : const <String, dynamic>{};
     final preset = switch ('${style['preset'] ?? 'list'}') {
       'deals' || 'columns' || 'cards' => '${style['preset']}',
       _ => 'list',
@@ -404,7 +457,8 @@ class MenuLook {
         ),
     };
     final columns = style['columns'];
-    final count = columns is num && columns > 0 ? columns.round() : base.columns;
+    final count =
+        columns is num && columns > 0 ? columns.round() : base.columns;
     final background = _hex(style['background'], base.background);
     return MenuLook(
       background: background,
@@ -413,10 +467,14 @@ class MenuLook {
       muted: _hex(style['muted'], base.muted),
       cardColor: _hex(style['card_color'], base.cardColor),
       columns: count < 1 ? 1 : (count > 3 ? 3 : count),
-      photo: _choice(style['photo'], const {'left', 'top', 'circle', 'wide', 'none'}, base.photo),
-      price: _choice(style['price'], const {'trailing', 'chip', 'banner', 'below'}, base.price),
-      nameStyle: _choice(style['name_style'], const {'plain', 'banner', 'upper'}, base.nameStyle),
-      card: _choice(style['card'], const {'plain', 'filled', 'outline'}, base.card),
+      photo: _choice(style['photo'],
+          const {'left', 'top', 'circle', 'wide', 'none'}, base.photo),
+      price: _choice(style['price'],
+          const {'trailing', 'chip', 'banner', 'below'}, base.price),
+      nameStyle: _choice(style['name_style'],
+          const {'plain', 'banner', 'upper'}, base.nameStyle),
+      card: _choice(
+          style['card'], const {'plain', 'filled', 'outline'}, base.card),
       radius: switch ('${style['radius'] ?? ''}') {
         'sharp' => 0.0,
         'round' => 28.0,
@@ -429,11 +487,18 @@ class MenuLook {
         'regular' => 1.0,
         _ => base.density,
       },
-      section: _choice(style['section'], const {'text', 'bar', 'pill', 'none'}, base.section),
-      centered: style['align'] == 'center' || (style['align'] == null && base.centered),
-      photos: style['show_photos'] is bool ? style['show_photos'] as bool : true,
-      description: style['show_description'] is bool ? style['show_description'] as bool : true,
-      nutrition: style['show_nutrition'] is bool ? style['show_nutrition'] as bool : base.nutrition,
+      section: _choice(style['section'], const {'text', 'bar', 'pill', 'none'},
+          base.section),
+      centered: style['align'] == 'center' ||
+          (style['align'] == null && base.centered),
+      photos:
+          style['show_photos'] is bool ? style['show_photos'] as bool : true,
+      description: style['show_description'] is bool
+          ? style['show_description'] as bool
+          : true,
+      nutrition: style['show_nutrition'] is bool
+          ? style['show_nutrition'] as bool
+          : base.nutrition,
       pad: _px(style['pad'], 28),
       gap: _px(style['gap'], 16),
       nameSize: _px(style['name_size'], 22),
@@ -517,7 +582,8 @@ _Preset _preset({
 }
 
 class _Section extends StatelessWidget {
-  const _Section({required this.section, required this.look, required this.scale});
+  const _Section(
+      {required this.section, required this.look, required this.scale});
 
   final Map<String, dynamic> section;
   final MenuLook look;
@@ -530,23 +596,34 @@ class _Section extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(bottom: 22 * scale),
       child: Column(
-        crossAxisAlignment: look.centered ? CrossAxisAlignment.center : CrossAxisAlignment.stretch,
+        crossAxisAlignment: look.centered
+            ? CrossAxisAlignment.center
+            : CrossAxisAlignment.stretch,
         children: [
-          if (look.section != 'none' && heading.isNotEmpty) _Heading(text: heading, look: look, scale: scale),
+          if (look.section != 'none' && heading.isNotEmpty)
+            _Heading(text: heading, look: look, scale: scale),
           if (look.columns <= 1)
-            for (final item in items) _Product(item: item, look: look, scale: scale)
+            for (final item in items)
+              _Product(item: item, look: look, scale: scale)
           else
             LayoutBuilder(
               builder: (context, constraints) {
                 final gap = look.gap * scale;
-                final width = (constraints.maxWidth - gap * (look.columns - 1)) / look.columns;
+                final width =
+                    (constraints.maxWidth - gap * (look.columns - 1)) /
+                        look.columns;
                 return Wrap(
                   spacing: gap,
                   runSpacing: gap,
-                  alignment: look.centered ? WrapAlignment.center : WrapAlignment.start,
+                  alignment: look.centered
+                      ? WrapAlignment.center
+                      : WrapAlignment.start,
                   children: [
                     for (final item in items)
-                      SizedBox(width: width, child: _Product(item: item, look: look, scale: scale)),
+                      SizedBox(
+                          width: width,
+                          child:
+                              _Product(item: item, look: look, scale: scale)),
                   ],
                 );
               },
@@ -582,7 +659,8 @@ class _Heading extends StatelessWidget {
         padding: pad,
         child: Container(
           color: look.accent,
-          padding: EdgeInsets.symmetric(horizontal: 12 * scale, vertical: 8 * scale),
+          padding:
+              EdgeInsets.symmetric(horizontal: 12 * scale, vertical: 8 * scale),
           child: label,
         ),
       );
@@ -593,14 +671,18 @@ class _Heading extends StatelessWidget {
         child: Align(
           alignment: look.centered ? Alignment.center : Alignment.centerLeft,
           child: Container(
-            padding: EdgeInsets.symmetric(horizontal: 14 * scale, vertical: 6 * scale),
+            padding: EdgeInsets.symmetric(
+                horizontal: 14 * scale, vertical: 6 * scale),
             decoration: BoxDecoration(
               color: look.accent,
               borderRadius: BorderRadius.circular(100),
             ),
             child: Text(
               text,
-              style: TextStyle(color: _onAccent(look.accent), fontSize: 16 * scale, fontWeight: FontWeight.w700),
+              style: TextStyle(
+                  color: _onAccent(look.accent),
+                  fontSize: 16 * scale,
+                  fontWeight: FontWeight.w700),
             ),
           ),
         ),
@@ -625,15 +707,23 @@ class _Product extends StatelessWidget {
     final photo = showPhoto
         ? _Photo(
             url: image,
-            height: (look.photo == 'wide' ? 120 : look.photo == 'left' ? 84 : 150) * scale,
-            width: look.photo == 'left' || look.photo == 'circle' ? 84 * scale : double.infinity,
+            height: (look.photo == 'wide'
+                    ? 120
+                    : look.photo == 'left'
+                        ? 84
+                        : 150) *
+                scale,
+            width: look.photo == 'left' || look.photo == 'circle'
+                ? 84 * scale
+                : double.infinity,
             radius: look.photo == 'circle' ? 1000 : look.radius,
             circle: look.photo == 'circle',
           )
         : null;
     final copy = _Copy(item: item, look: look, scale: scale, sold: sold);
     final price = _PriceMark(item: item, look: look, scale: scale, sold: sold);
-    final cross = look.centered ? CrossAxisAlignment.center : CrossAxisAlignment.start;
+    final cross =
+        look.centered ? CrossAxisAlignment.center : CrossAxisAlignment.start;
 
     Widget body;
     if (look.photo == 'left' && photo != null) {
@@ -647,16 +737,22 @@ class _Product extends StatelessWidget {
               crossAxisAlignment: cross,
               children: [
                 if (look.price == 'chip' || look.price == 'banner') price,
-                if (look.price == 'chip' || look.price == 'banner') SizedBox(height: 6 * scale),
+                if (look.price == 'chip' || look.price == 'banner')
+                  SizedBox(height: 6 * scale),
                 copy,
-                if (look.price == 'below') ...[SizedBox(height: 6 * scale), price],
+                if (look.price == 'below') ...[
+                  SizedBox(height: 6 * scale),
+                  price
+                ],
               ],
             ),
           ),
           if (look.price == 'trailing') price,
         ],
       );
-    } else if (look.price == 'trailing' && look.photo != 'top' && look.photo != 'wide') {
+    } else if (look.price == 'trailing' &&
+        look.photo != 'top' &&
+        look.photo != 'wide') {
       body = Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -671,7 +767,8 @@ class _Product extends StatelessWidget {
           if (photo != null && look.photo != 'left') photo,
           if (photo != null) SizedBox(height: 8 * scale),
           if (look.price == 'chip' || look.price == 'banner') price,
-          if (look.price == 'chip' || look.price == 'banner') SizedBox(height: 6 * scale),
+          if (look.price == 'chip' || look.price == 'banner')
+            SizedBox(height: 6 * scale),
           if (look.price == 'trailing')
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -712,7 +809,9 @@ class _Frame extends StatelessWidget {
       decoration: BoxDecoration(
         color: look.card == 'filled' ? look.cardColor : null,
         borderRadius: BorderRadius.circular(look.radius),
-        border: look.card == 'outline' ? Border.all(color: look.accent, width: 2) : null,
+        border: look.card == 'outline'
+            ? Border.all(color: look.accent, width: 2)
+            : null,
       ),
       child: child,
     );
@@ -720,7 +819,11 @@ class _Frame extends StatelessWidget {
 }
 
 class _Copy extends StatelessWidget {
-  const _Copy({required this.item, required this.look, required this.scale, required this.sold});
+  const _Copy(
+      {required this.item,
+      required this.look,
+      required this.scale,
+      required this.sold});
 
   final Map<String, dynamic> item;
   final MenuLook look;
@@ -747,12 +850,14 @@ class _Copy extends StatelessWidget {
       ),
     );
     return Column(
-      crossAxisAlignment: look.centered ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+      crossAxisAlignment:
+          look.centered ? CrossAxisAlignment.center : CrossAxisAlignment.start,
       children: [
         if (look.nameStyle == 'banner')
           Container(
             color: look.accent,
-            padding: EdgeInsets.symmetric(horizontal: 10 * scale, vertical: 6 * scale),
+            padding: EdgeInsets.symmetric(
+                horizontal: 10 * scale, vertical: 6 * scale),
             child: title,
           )
         else
@@ -763,16 +868,20 @@ class _Copy extends StatelessWidget {
             textAlign: align,
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: look.muted, fontSize: look.bodySize * scale),
+            style:
+                TextStyle(color: look.muted, fontSize: look.bodySize * scale),
           ),
-        if (look.nutrition && (calories is num || (allergens is List && allergens.isNotEmpty)))
+        if (look.nutrition &&
+            (calories is num || (allergens is List && allergens.isNotEmpty)))
           Text(
             [
               if (calories is num) '${calories.toInt()} kcal',
-              if (allergens is List && allergens.isNotEmpty) allergens.join(', '),
+              if (allergens is List && allergens.isNotEmpty)
+                allergens.join(', '),
             ].join(' · '),
             textAlign: align,
-            style: TextStyle(color: look.muted, fontSize: look.bodySize * 0.86 * scale),
+            style: TextStyle(
+                color: look.muted, fontSize: look.bodySize * 0.86 * scale),
           ),
       ],
     );
@@ -780,7 +889,11 @@ class _Copy extends StatelessWidget {
 }
 
 class _PriceMark extends StatelessWidget {
-  const _PriceMark({required this.item, required this.look, required this.scale, required this.sold});
+  const _PriceMark(
+      {required this.item,
+      required this.look,
+      required this.scale,
+      required this.sold});
 
   final Map<String, dynamic> item;
   final MenuLook look;
@@ -793,37 +906,53 @@ class _PriceMark extends StatelessWidget {
     final currency = '${item['currency'] ?? 'GBP'}';
     final sale = _priced(item);
     final compare = _cents(item['compare_at_cents']);
-    final offer = item['offer'] is Map ? Map<String, dynamic>.from(item['offer'] as Map) : null;
+    final offer = item['offer'] is Map
+        ? Map<String, dynamic>.from(item['offer'] as Map)
+        : null;
     final amount = _money(sale ?? price, currency);
     final onChip = _onAccent(look.accent);
     final label = Text(
       amount,
       style: TextStyle(
-        color: look.price == 'chip' || look.price == 'banner' ? onChip : look.ink,
-        fontSize: (look.priceSize > 0 ? look.priceSize : (look.price == 'trailing' ? 22 : 16)) * scale,
+        color:
+            look.price == 'chip' || look.price == 'banner' ? onChip : look.ink,
+        fontSize: (look.priceSize > 0
+                ? look.priceSize
+                : (look.price == 'trailing' ? 22 : 16)) *
+            scale,
         fontWeight: look.weight,
       ),
     );
     final extras = Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        if (sold) Text('Sold out', style: TextStyle(color: look.accent, fontSize: 14 * scale)),
+        if (sold)
+          Text('Sold out',
+              style: TextStyle(color: look.accent, fontSize: 14 * scale)),
         if (offer != null && '${offer['label'] ?? ''}'.isNotEmpty)
-          Text('${offer['label']}', style: TextStyle(color: look.accent, fontSize: 14 * scale)),
+          Text('${offer['label']}',
+              style: TextStyle(color: look.accent, fontSize: 14 * scale)),
         if (compare > price)
           Text(
             _money(compare, currency),
-            style: TextStyle(color: look.muted, fontSize: 14 * scale, decoration: TextDecoration.lineThrough),
+            style: TextStyle(
+                color: look.muted,
+                fontSize: 14 * scale,
+                decoration: TextDecoration.lineThrough),
           ),
       ],
     );
     if (look.price == 'chip') {
       return Column(
-        crossAxisAlignment: look.centered ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+        crossAxisAlignment: look.centered
+            ? CrossAxisAlignment.center
+            : CrossAxisAlignment.start,
         children: [
           Container(
-            padding: EdgeInsets.symmetric(horizontal: 10 * scale, vertical: 4 * scale),
-            decoration: BoxDecoration(color: look.accent, borderRadius: BorderRadius.circular(6)),
+            padding: EdgeInsets.symmetric(
+                horizontal: 10 * scale, vertical: 4 * scale),
+            decoration: BoxDecoration(
+                color: look.accent, borderRadius: BorderRadius.circular(6)),
             child: label,
           ),
           extras,
@@ -834,11 +963,13 @@ class _PriceMark extends StatelessWidget {
       return Container(
         width: double.infinity,
         color: look.accent,
-        padding: EdgeInsets.symmetric(horizontal: 10 * scale, vertical: 6 * scale),
+        padding:
+            EdgeInsets.symmetric(horizontal: 10 * scale, vertical: 6 * scale),
         child: label,
       );
     }
-    return Column(crossAxisAlignment: CrossAxisAlignment.end, children: [extras, label]);
+    return Column(
+        crossAxisAlignment: CrossAxisAlignment.end, children: [extras, label]);
   }
 }
 
@@ -867,7 +998,8 @@ class _Photo extends StatelessWidget {
         height: height,
         fit: BoxFit.cover,
         gaplessPlayback: true,
-        errorBuilder: (_, __, ___) => SizedBox(width: circle ? height : width, height: height),
+        errorBuilder: (_, __, ___) =>
+            SizedBox(width: circle ? height : width, height: height),
       ),
     );
   }
@@ -923,7 +1055,8 @@ double _px(dynamic value, double fallback) {
   return fallback;
 }
 
-double _num(dynamic value, double fallback) => value is num ? value.toDouble() : fallback;
+double _num(dynamic value, double fallback) =>
+    value is num ? value.toDouble() : fallback;
 
 FontWeight _weight(dynamic value) {
   switch ('$value') {
