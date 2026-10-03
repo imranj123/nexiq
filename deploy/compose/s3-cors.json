@@ -4,7 +4,8 @@
       "AllowedOrigins": [
         "https://admin.nexiqcloud.com",
         "https://app.nexiqcloud.com",
-        "https://api.nexiqcloud.com"
+        "https://api.nexiqcloud.com",
+        "https://*.nexiqcloud.com"
       ],
       "AllowedMethods": ["PUT", "GET", "HEAD"],
       "AllowedHeaders": ["*"],

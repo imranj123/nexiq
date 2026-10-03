@@ -10,7 +10,6 @@ import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { NotFound } from "@/components/errors";
 import { PageHeader } from "@/components/page-header";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -851,70 +850,16 @@ function ShopifyForm({ initialDomain, connected }: { initialDomain: string; conn
   );
 }
 
-function ProductSoldOutCell({ product, enabled }: { product: Product; enabled: boolean }) {
-  const toggle = useWrite(
-    (soldOut: boolean) =>
-      unwrap(
-        client.PATCH("/v1/products/{id}", {
-          ...byVersion(product),
-          body: { sold_out: soldOut },
-        }),
-      ),
-    [ok.products, ok.menus],
-  );
-  return (
-    <Switch
-      checked={product.sold_out}
-      disabled={!enabled || toggle.isPending}
-      aria-label={`${product.name} sold out`}
-      onCheckedChange={(checked) => toggle.mutate(checked)}
-    />
-  );
-}
-
 export function MenuPage() {
   const navigate = useNavigate();
   const { data: me } = useMe();
   const edit = can(me, "editor");
-  const products = useProducts();
   const menus = useMenus();
-  const [editing, setEditing] = useState<Product | "new" | null>(null);
   const [creating, setCreating] = useState(false);
   const [menuName, setMenuName] = useState("");
   const createMenu = useWrite(
     (name: string) => unwrap(client.POST("/v1/menus", { body: { name } })),
     [ok.menus],
-  );
-  const productColumns = useMemo<ColumnDef<Product, unknown>[]>(
-    () => [
-      {
-        accessorKey: "name",
-        header: "Product",
-        cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
-      },
-      {
-        id: "price",
-        header: "Price",
-        accessorFn: (p) => p.price_cents,
-        cell: ({ row }) => money(row.original.price_cents, row.original.currency),
-      },
-      {
-        id: "sold_out",
-        header: "Sold out",
-        cell: ({ row }) => <ProductSoldOutCell product={row.original} enabled={!!edit} />,
-      },
-      {
-        id: "state",
-        header: "State",
-        cell: ({ row }) => (
-          <span className="flex gap-2">
-            {row.original.sold_out ? <Badge variant="secondary">Sold out</Badge> : null}
-            {row.original.offer ? <Badge>{row.original.offer.label || "Offer"}</Badge> : null}
-          </span>
-        ),
-      },
-    ],
-    [],
   );
   const menuColumns = useMemo<ColumnDef<Menu, unknown>[]>(
     () => [
@@ -946,32 +891,7 @@ export function MenuPage() {
         <TabsList>
           <TabsTrigger value="menus">My menus</TabsTrigger>
           <TabsTrigger value="import">Import menu</TabsTrigger>
-          <TabsTrigger value="products">Product catalog</TabsTrigger>
         </TabsList>
-        <TabsContent value="products" className="grid gap-4">
-          {edit && (
-            <div className="flex justify-end">
-              <Button onClick={() => setEditing("new")}>
-                <Plus /> New product
-              </Button>
-            </div>
-          )}
-          <DataTable
-            aria-label="Products"
-            columns={productColumns}
-            data={products.data}
-            loading={products.isPending}
-            searchPlaceholder="Search products"
-            onRowClick={edit ? (p) => setEditing(p) : undefined}
-            empty={
-              <EmptyState
-                icon={UtensilsCrossed}
-                title="No products yet"
-                description="Add one by hand, or pull them from Shopify."
-              />
-            }
-          />
-        </TabsContent>
         <TabsContent value="menus" className="grid gap-4">
           {edit && (
             <div className="flex justify-end">
@@ -1053,15 +973,6 @@ export function MenuPage() {
           </form>
         </DialogContent>
       </Dialog>
-      {editing && (
-        <ProductDialog
-          key={editing === "new" ? "new" : editing.id}
-          product={editing === "new" ? undefined : editing}
-          products={products.data ?? []}
-          open
-          onOpenChange={(o) => !o && setEditing(null)}
-        />
-      )}
     </div>
   );
 }

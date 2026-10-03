@@ -41,6 +41,15 @@ import { useMe } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { PublishState } from "./publish-state";
 import {
+  inferZoneContentKind,
+  mediaForPromo,
+  mediaForVideosAndGraphics,
+  menuWidgets,
+  patchForContentKind,
+  zoneContentLabel,
+  type ZoneContentKind,
+} from "./layout-zone-content";
+import {
   byId,
   ok,
   useLayout,
@@ -389,7 +398,7 @@ function Editor({ layout }: { layout: Layout }) {
     version.current = saved.version;
     return saved;
   };
-  const save = useWrite(persist, invalidate, "Saved");
+  const save = useWrite(persist, invalidate, "Saved layout draft (screens unchanged until Publish)");
   const publish = useWrite(
     async () => {
       if (dirty) await persist();
@@ -468,11 +477,15 @@ function Editor({ layout }: { layout: Layout }) {
   };
 
   const label = (z: Zone) =>
-    z.zone_type === "widget"
-      ? (widgets.data?.find((w) => w.id === z.widget_id)?.name ?? "Widget")
-      : z.media_id
-        ? (media.data?.find((m) => m.id === z.media_id)?.name ?? "Media")
-        : (playlists.data?.find((p) => p.id === z.playlist_id)?.name ?? "Empty");
+    zoneContentLabel(z, widgets.data ?? [], playlists.data ?? [], media.data ?? []);
+
+  const selectedKind = selected
+    ? inferZoneContentKind(selected, widgets.data ?? [], media.data ?? [])
+    : null;
+  const menuWidgetList = menuWidgets(widgets.data ?? []);
+  const videoGraphicsMedia = mediaForVideosAndGraphics(media.data ?? []);
+  const promoMedia = mediaForPromo(media.data ?? []);
+  const playlistOptions = (playlists.data ?? []).map((p) => ({ value: p.id, label: p.name }));
 
   return (
     <>
@@ -644,90 +657,158 @@ function Editor({ layout }: { layout: Layout }) {
                     onChange={(e) => update(selected.id, { name: e.target.value })}
                   />
                 </div>
-                <ToggleGroup
-                  type="single"
-                  value={selected.zone_type ?? "content"}
-                  disabled={!editable}
-                  onValueChange={(v) =>
-                    v &&
-                    update(
-                      selected.id,
-                      v === "widget"
-                        ? {
-                            zone_type: "widget",
-                            playlist_id: null,
-                            media_id: null,
-                            widget_id: selected.widget_id ?? widgets.data?.[0]?.id ?? null,
-                          }
-                        : { zone_type: "content", widget_id: null },
-                    )
-                  }
-                  aria-label="Zone shows"
-                >
-                  <ToggleGroupItem value="content">Content</ToggleGroupItem>
-                  <ToggleGroupItem value="widget">Widget</ToggleGroupItem>
-                </ToggleGroup>
-                {(selected.zone_type ?? "content") === "widget" ? (
-                  <ZoneSelect
-                    id="zone-widget"
-                    label="Widget"
-                    value={selected.widget_id ?? ""}
+                <div className="grid gap-2">
+                  <Label>Content type</Label>
+                  <p className="text-xs text-muted-foreground">
+                    Choose what this zone shows on screen. Save keeps drafts; Publish sends updates
+                    to connected screens.
+                  </p>
+                  <ToggleGroup
+                    type="single"
+                    value={selectedKind ?? "media"}
                     disabled={!editable}
-                    options={(widgets.data ?? []).map((w) => ({
-                      value: w.id,
-                      label: `${w.name} (${w.type})`,
-                    }))}
-                    onChange={(v) => update(selected.id, { widget_id: v || null })}
-                  />
-                ) : (
-                  <>
+                    onValueChange={(v) => {
+                      if (!v || !selected) return;
+                      update(selected.id, patchForContentKind(v as ZoneContentKind, widgets.data ?? []));
+                    }}
+                    aria-label="Zone content type"
+                    className="flex flex-wrap justify-start"
+                  >
+                    <ToggleGroupItem value="menu">Menu</ToggleGroupItem>
+                    <ToggleGroupItem value="media">Videos &amp; graphics</ToggleGroupItem>
+                    <ToggleGroupItem value="promo">Promotional graphics</ToggleGroupItem>
+                  </ToggleGroup>
+                </div>
+                {selectedKind === "menu" ? (
+                  menuWidgetList.length ? (
                     <ZoneSelect
-                      id="zone-playlist"
-                      label="Playlist"
-                      value={selected.playlist_id ?? ""}
+                      id="zone-menu-widget"
+                      label="Menu on screen"
+                      value={selected.widget_id ?? ""}
                       disabled={!editable}
-                      options={(playlists.data ?? []).map((p) => ({ value: p.id, label: p.name }))}
+                      options={menuWidgetList.map((w) => {
+                        const menuId = (w.config as Record<string, unknown> | undefined)?.menu_id;
+                        return {
+                          value: w.id,
+                          label: menuId ? `${w.name}` : w.name,
+                        };
+                      })}
                       onChange={(v) =>
                         update(selected.id, {
+                          zone_type: "widget",
+                          widget_id: v || null,
+                          playlist_id: null,
+                          media_id: null,
+                        })
+                      }
+                    />
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      No menu widgets yet. Publish a menu and use Go Live, or add a menu widget
+                      from the menu editor.
+                    </p>
+                  )
+                ) : selectedKind === "promo" ? (
+                  <>
+                    <ZoneSelect
+                      id="zone-promo-playlist"
+                      label="Promotional playlist"
+                      value={selected.playlist_id ?? ""}
+                      disabled={!editable}
+                      options={playlistOptions}
+                      onChange={(v) =>
+                        update(selected.id, {
+                          zone_type: "content",
+                          widget_id: null,
                           playlist_id: v || null,
                           media_id: v ? null : selected.media_id,
                         })
                       }
                     />
                     <ZoneSelect
-                      id="zone-media"
-                      label="Or one piece of media"
+                      id="zone-promo-media"
+                      label="Or one promotional image"
                       value={selected.media_id ?? ""}
                       disabled={!editable}
-                      options={(media.data ?? []).map((m) => ({ value: m.id, label: m.name }))}
+                      options={promoMedia.map((m) => ({ value: m.id, label: m.name }))}
                       onChange={(v) =>
                         update(selected.id, {
+                          zone_type: "content",
+                          widget_id: null,
                           media_id: v || null,
                           playlist_id: v ? null : selected.playlist_id,
                         })
                       }
                     />
-                    <div className="grid gap-2">
-                      <Label htmlFor="zone-fit">Fit</Label>
-                      <Select
-                        value={selected.fit_mode ?? "contain"}
-                        disabled={!editable}
-                        onValueChange={(v) =>
-                          update(selected.id, { fit_mode: v as Zone["fit_mode"] })
-                        }
-                      >
-                        <SelectTrigger id="zone-fit" className="w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="contain">Fit inside</SelectItem>
-                          <SelectItem value="cover">Fill and crop</SelectItem>
-                          <SelectItem value="fill">Stretch</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
+                    {!promoMedia.length && !playlistOptions.length ? (
+                      <p className="text-sm text-muted-foreground">
+                        Upload promotional images in Media, or build a playlist of stills.
+                      </p>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    <ZoneSelect
+                      id="zone-media-playlist"
+                      label="Videos &amp; graphics playlist"
+                      value={selected.playlist_id ?? ""}
+                      disabled={!editable}
+                      options={playlistOptions}
+                      onChange={(v) =>
+                        update(selected.id, {
+                          zone_type: "content",
+                          widget_id: null,
+                          playlist_id: v || null,
+                          media_id: v ? null : selected.media_id,
+                        })
+                      }
+                    />
+                    <ZoneSelect
+                      id="zone-media-single"
+                      label="Or one video or image"
+                      value={selected.media_id ?? ""}
+                      disabled={!editable}
+                      options={videoGraphicsMedia.map((m) => ({
+                        value: m.id,
+                        label: `${m.name} (${m.kind})`,
+                      }))}
+                      onChange={(v) =>
+                        update(selected.id, {
+                          zone_type: "content",
+                          widget_id: null,
+                          media_id: v || null,
+                          playlist_id: v ? null : selected.playlist_id,
+                        })
+                      }
+                    />
+                    {!videoGraphicsMedia.length && !playlistOptions.length ? (
+                      <p className="text-sm text-muted-foreground">
+                        Upload videos or images in Media, or create a playlist first.
+                      </p>
+                    ) : null}
                   </>
                 )}
+                {selectedKind !== "menu" ? (
+                  <div className="grid gap-2">
+                    <Label htmlFor="zone-fit">Fit</Label>
+                    <Select
+                      value={selected.fit_mode ?? "contain"}
+                      disabled={!editable}
+                      onValueChange={(v) =>
+                        update(selected.id, { fit_mode: v as Zone["fit_mode"] })
+                      }
+                    >
+                      <SelectTrigger id="zone-fit" className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="contain">Fit inside</SelectItem>
+                        <SelectItem value="cover">Fill and crop</SelectItem>
+                        <SelectItem value="fill">Stretch</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ) : null}
                 <div className="grid grid-cols-2 gap-2">
                   {(["x", "y", "w", "h"] as const).map((k) => (
                     <div key={k} className="grid gap-1">

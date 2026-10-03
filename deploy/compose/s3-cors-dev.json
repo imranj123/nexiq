@@ -1,0 +1,20 @@
+{
+  "CORSRules": [
+    {
+      "AllowedOrigins": [
+        "http://127.0.0.1:5173",
+        "http://localhost:5173",
+        "http://127.0.0.1:8787",
+        "http://localhost:8787",
+        "http://acme.nexiq.localhost:5173",
+        "http://acme.nexiq.localhost:8787",
+        "http://admin.nexiq.localhost:5173",
+        "http://admin.nexiq.localhost:8787"
+      ],
+      "AllowedMethods": ["PUT", "GET", "HEAD"],
+      "AllowedHeaders": ["*"],
+      "ExposeHeaders": ["ETag"],
+      "MaxAgeSeconds": 3600
+    }
+  ]
+}
