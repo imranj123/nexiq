@@ -164,4 +164,24 @@ describe("MenuCardEditor category tabs", () => {
     await user.click(screen.getByRole("tab", { name: "Pizzas" }));
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it("calls onToggleSoldOut from the card switch", async () => {
+    const user = userEvent.setup();
+    const onToggleSoldOut = vi.fn();
+    render(
+      <MenuCardEditor
+        sections={sections}
+        edit
+        products={[burger, chicken, pizza]}
+        onChange={() => {}}
+        onEditProduct={() => {}}
+        onAddNewItem={() => {}}
+        onToggleSoldOut={onToggleSoldOut}
+      />,
+    );
+    const toggle = document.getElementById("sold-p1");
+    expect(toggle).toBeTruthy();
+    await user.click(toggle!);
+    expect(onToggleSoldOut).toHaveBeenCalledWith(burger, true);
+  });
 });

@@ -18,6 +18,7 @@ class IdentifyBanner extends StatefulWidget {
 
 class _IdentifyBannerState extends State<IdentifyBanner> {
   Timer? _end;
+  Timer? _tick;
 
   @override
   void initState() {
@@ -34,10 +35,20 @@ class _IdentifyBannerState extends State<IdentifyBanner> {
   /// Rebuild when identify ends, even if no other event arrives.
   void _schedule() {
     _end?.cancel();
+    _tick?.cancel();
+    _tick = null;
     final until = widget.state.identifyUntil;
     if (until == null) return;
     final left = until.difference(DateTime.now());
     if (left.isNegative) return;
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      if (!widget.state.identifying(DateTime.now())) {
+        setState(() {});
+        _tick?.cancel();
+        _tick = null;
+      }
+    });
     _end = Timer(left, () {
       if (mounted) setState(() {});
     });
@@ -46,6 +57,7 @@ class _IdentifyBannerState extends State<IdentifyBanner> {
   @override
   void dispose() {
     _end?.cancel();
+    _tick?.cancel();
     super.dispose();
   }
 

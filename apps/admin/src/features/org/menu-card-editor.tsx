@@ -20,6 +20,7 @@ import { useEffect, useMemo, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
   Dialog,
@@ -65,6 +66,8 @@ function SortableMenuCard({
   compact,
   onEdit,
   onRemove,
+  onToggleSoldOut,
+  soldOutPending,
 }: {
   id: string;
   edit: boolean;
@@ -73,6 +76,8 @@ function SortableMenuCard({
   compact: boolean;
   onEdit: () => void;
   onRemove: () => void;
+  onToggleSoldOut?: (product: Product, soldOut: boolean) => void;
+  soldOutPending?: boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id });
   const style = { transform: CSS.Transform.toString(transform), transition };
@@ -101,9 +106,25 @@ function SortableMenuCard({
           </p>
         ) : null}
       </CardHeader>
-      <CardContent className={cn("flex flex-wrap items-center gap-2 pt-2", compact ? "p-3" : "p-4")}>
-        {product?.sold_out ? <Badge variant="secondary">Sold out</Badge> : null}
-        {product?.offer ? <Badge>{product.offer.label || "Offer"}</Badge> : null}
+      <CardContent className={cn("flex flex-col gap-2 pt-2", compact ? "p-3" : "p-4")}>
+        <div className="flex flex-wrap items-center gap-2">
+          {product?.sold_out ? <Badge variant="secondary">Sold out</Badge> : null}
+          {product?.offer ? <Badge>{product.offer.label || "Offer"}</Badge> : null}
+        </div>
+        {edit && product && onToggleSoldOut ? (
+          <div className="flex items-center justify-between gap-2 rounded-lg border bg-muted/30 px-2 py-1.5">
+            <Label htmlFor={`sold-${product.id}`} className="text-xs font-normal">
+              {product.sold_out ? "Sold out" : "Available"}
+            </Label>
+            <Switch
+              id={`sold-${product.id}`}
+              checked={product.sold_out === true}
+              disabled={soldOutPending}
+              aria-label={product.sold_out ? "Mark available" : "Mark sold out"}
+              onCheckedChange={(checked) => onToggleSoldOut(product, checked)}
+            />
+          </div>
+        ) : null}
         {edit && product ? (
           <>
             <Button variant="outline" size="sm" onClick={onEdit}>
@@ -151,6 +172,8 @@ export function MenuCardEditor({
   onChange,
   onEditProduct,
   onAddNewItem,
+  onToggleSoldOut,
+  soldOutPending,
 }: {
   sections: DraftSection[];
   edit: boolean;
@@ -158,6 +181,8 @@ export function MenuCardEditor({
   onChange: (next: DraftSection[] | ((cur: DraftSection[]) => DraftSection[])) => void;
   onEditProduct: (product: Product) => void;
   onAddNewItem: (sectionIndex: number) => void;
+  onToggleSoldOut?: (product: Product, soldOut: boolean) => void;
+  soldOutPending?: boolean;
 }) {
   const [active, setActive] = useState<CategoryFilter>("all");
   const [cardMinPx, setCardMinPx] = useMenuCardMinPx();
@@ -403,6 +428,8 @@ export function MenuCardEditor({
                           ),
                         )
                       }
+                      onToggleSoldOut={onToggleSoldOut}
+                      soldOutPending={soldOutPending}
                     />
                   );
                 })}

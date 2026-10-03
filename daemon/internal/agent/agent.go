@@ -172,6 +172,7 @@ type Agent struct {
 	powerLow      bool
 	displayOn     bool
 	identifyUntil time.Time
+	identifyTimer *time.Timer
 	program       playerapi.Program
 	programJSON   string
 	config        devicewire.DeviceConfig
@@ -349,6 +350,10 @@ func (a *Agent) housekeeping(ctx context.Context) {
 			}
 			identifyEnded := !a.identifyUntil.IsZero() && !now.Before(a.identifyUntil)
 			if identifyEnded {
+				if a.identifyTimer != nil {
+					a.identifyTimer.Stop()
+					a.identifyTimer = nil
+				}
 				a.identifyUntil = time.Time{}
 			}
 			a.mu.Unlock()

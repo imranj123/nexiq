@@ -335,8 +335,21 @@ func orEmpty(raw json.RawMessage) json.RawMessage {
 // identify flashes the screen for secs seconds (1 to 300).
 func (a *Agent) identify(secs int) {
 	secs = min(max(secs, 1), 300)
+	until := time.Now().Add(time.Duration(secs) * time.Second)
 	a.mu.Lock()
-	a.identifyUntil = time.Now().Add(time.Duration(secs) * time.Second)
+	if a.identifyTimer != nil {
+		a.identifyTimer.Stop()
+	}
+	a.identifyUntil = until
+	a.identifyTimer = time.AfterFunc(time.Duration(secs)*time.Second, func() {
+		a.mu.Lock()
+		if !a.identifyUntil.IsZero() && !time.Now().Before(a.identifyUntil) {
+			a.identifyUntil = time.Time{}
+		}
+		a.identifyTimer = nil
+		a.mu.Unlock()
+		a.publishState()
+	})
 	a.mu.Unlock()
 	a.player.Publish(playerapi.EventCommand, playerapi.Command{Name: devicewire.CommandIdentify, Args: json.RawMessage(`{"seconds":` + itoa(secs) + `}`)})
 	a.publishState()

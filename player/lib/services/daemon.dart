@@ -127,7 +127,17 @@ class DaemonService {
       case 'program':
         program.value = Program.fromJson(json);
       case 'command':
-        _commands.add(PlayerCommand.fromJson(json));
+        final cmd = PlayerCommand.fromJson(json);
+        if (cmd.name == 'identify') {
+          final secs = (cmd.args['seconds'] as num?)?.toInt() ?? 30;
+          final cur = state.value;
+          if (cur != null) {
+            state.value = cur.copyWith(
+              identifyUntil: DateTime.now().add(Duration(seconds: secs)),
+            );
+          }
+        }
+        _commands.add(cmd);
     }
   }
 
