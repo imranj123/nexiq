@@ -158,7 +158,8 @@ class PlayerState {
   bool identifying(DateTime now) =>
       identifyUntil != null && now.isBefore(identifyUntil!);
 
-  PlayerState copyWith({OtaStatus? ota, DateTime? identifyUntil, bool clearIdentify = false}) {
+  PlayerState copyWith(
+      {OtaStatus? ota, DateTime? identifyUntil, bool clearIdentify = false}) {
     return PlayerState(
       deviceId: deviceId,
       name: name,

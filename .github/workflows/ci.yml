@@ -466,7 +466,7 @@ jobs:
         with:
           persist-credentials: false
       - name: shellcheck
-        run: git ls-files -z '*.sh' | xargs -0 shellcheck -S warning
+        run: git ls-files -z '*.sh' ':(exclude)**/vendor/**' | xargs -0 -r shellcheck -S warning
       # os/tests/rauc.sh builds, signs and verifies real bundles with them.
       - name: Install rauc and the image tools
         run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends rauc squashfs-tools dosfstools mtools

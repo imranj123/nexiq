@@ -17,6 +17,7 @@
         "screenshot",
         "refresh",
         "clear_cache",
+        "key",
         "upload_logs",
         "factory_reset"
       ]

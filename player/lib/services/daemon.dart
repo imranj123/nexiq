@@ -194,8 +194,7 @@ class DaemonService {
 
   /// Blanks the picture or brings it back. The phone's remote uses the
   /// cloud command; this is the same switch from the TV itself.
-  Future<void> postDisplay(bool on) =>
-      _post('/v1/player/display', {'on': on});
+  Future<void> postDisplay(bool on) => _post('/v1/player/display', {'on': on});
 
   /// Records Download or Later. The box starts the download itself.
   Future<void> postOta({required bool download}) =>
