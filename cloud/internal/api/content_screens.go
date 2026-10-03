@@ -372,7 +372,7 @@ func (s *server) validateScheduleTarget(ctx context.Context, q *contentdb.Querie
 	if err != nil {
 		return found(err, "The layout")
 	}
-	if layRow.Published == nil || len(layRow.Published) == 0 {
+	if len(layRow.Published) == 0 {
 		return problem(http.StatusConflict, CodeConflict, "Publish the layout before scheduling it.")
 	}
 	return nil
