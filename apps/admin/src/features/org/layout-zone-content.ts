@@ -38,10 +38,7 @@ export function inferZoneContentKind(
   return "media";
 }
 
-export function patchForContentKind(
-  kind: ZoneContentKind,
-  widgets: Widget[],
-): Partial<Zone> {
+export function patchForContentKind(kind: ZoneContentKind, widgets: Widget[]): Partial<Zone> {
   switch (kind) {
     case "menu": {
       const first = menuWidgets(widgets)[0]?.id ?? null;
