@@ -16,7 +16,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical, Pencil, Plus, Trash2, UtensilsCrossed } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -159,19 +159,16 @@ export function MenuCardEditor({
   onEditProduct: (product: Product) => void;
   onAddNewItem: (sectionIndex: number) => void;
 }) {
-  const [active, setActive] = useState<CategoryFilter>("all");
+  const [chosen, setActive] = useState<CategoryFilter>("all");
+  // A section that's gone (deleted, or the menu reloaded) shows them all.
+  const active: CategoryFilter =
+    typeof chosen === "number" && (chosen < 0 || chosen >= sections.length) ? "all" : chosen;
   const [cardMinPx, setCardMinPx] = useMenuCardMinPx();
   const compact = cardMinPx <= 215;
   const sensors = useSensors(
     useSensor(PointerSensor),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
-
-  useEffect(() => {
-    if (typeof active === "number" && (active < 0 || active >= sections.length)) {
-      setActive("all");
-    }
-  }, [active, sections.length]);
 
   const sectionIds = sections.map((_, i) => `menu-section-${i}`);
 

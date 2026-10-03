@@ -514,30 +514,6 @@ export function ProductDialog({
   );
   const [upsells, setUpsells] = useState<string[]>(product?.upsell_ids ?? []);
 
-  useEffect(() => {
-    if (!open) return;
-    setName(product?.name ?? "");
-    setDescription(product?.description ?? "");
-    setPrice(fromCents(product?.price_cents ?? 0));
-    setCompare(fromCents(product?.compare_at_cents));
-    setCurrency(product?.currency ?? "GBP");
-    setSoldOut(product?.sold_out === true);
-    setCalories(product?.calories?.toString() ?? "");
-    setAllergens((product?.allergens ?? []).join(", "));
-    setMediaId(product?.media_id ?? "none");
-    setMotionId(product?.motion_id ?? "none");
-    setOfferLabel(product?.offer?.label ?? "");
-    setOfferKind(product?.offer?.kind ?? "percent");
-    setOfferAmount(
-      product?.offer
-        ? product.offer.kind === "amount"
-          ? fromCents(product.offer.amount)
-          : String(product.offer.amount)
-        : "",
-    );
-    setUpsells(product?.upsell_ids ?? []);
-  }, [open, product]);
-
   const save = useWrite(async () => {
     const allergenList = allergens
       .split(",")
@@ -1140,15 +1116,21 @@ function MenuEditor({ menu: board }: { menu: Menu }) {
   const version = useRef(board.version);
   useEffect(() => {
     version.current = board.version;
-    if (dirty) return;
-    setName(board.name);
-    setSections(
-      board.sections.map((s) => ({
-        name: s.name,
-        items: s.items.map((it) => ({ product_id: it.product_id })),
-      })),
-    );
-  }, [board.version, board.name, board.sections, dirty]);
+  }, [board.version]);
+  // Without unsaved changes, follow the menu as it reloads.
+  const [synced, setSynced] = useState({ name: board.name, sections: board.sections, dirty });
+  if (synced.name !== board.name || synced.sections !== board.sections || synced.dirty !== dirty) {
+    setSynced({ name: board.name, sections: board.sections, dirty });
+    if (!dirty) {
+      setName(board.name);
+      setSections(
+        board.sections.map((s) => ({
+          name: s.name,
+          items: s.items.map((it) => ({ product_id: it.product_id })),
+        })),
+      );
+    }
+  }
   const selected = style.elements.find((el) => el.id === selectedId) ?? null;
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>

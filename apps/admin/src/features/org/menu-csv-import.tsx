@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError, client, unwrap } from "@/api/client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -32,10 +32,8 @@ export function MenuCsvImportCard({
 } = {}) {
   const navigate = useNavigate();
   const menus = useMenus();
-  const [menuId, setMenuId] = useState(fixedMenuId ?? "");
-  useEffect(() => {
-    if (fixedMenuId) setMenuId(fixedMenuId);
-  }, [fixedMenuId]);
+  const [chosenMenuId, setMenuId] = useState("");
+  const menuId = fixedMenuId || chosenMenuId;
   const [currency, setCurrency] = useState("GBP");
   const [csv, setCsv] = useState("");
   const [preview, setPreview] = useState<ImportResult | null>(null);
