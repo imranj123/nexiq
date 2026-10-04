@@ -17,7 +17,7 @@ interface Flavour {
 const FLAVOURS: Record<AppEnv, Flavour> = {
   development: { name: "NEXIQ Dev", idSuffix: ".dev", cloudUrl: "http://127.0.0.1:8787" },
   preview: { name: "NEXIQ Preview", idSuffix: ".preview", cloudUrl: "https://api.staging.nexiq.app" },
-  production: { name: "NEXIQ", idSuffix: "", cloudUrl: "https://api.nexiq.app" },
+  production: { name: "NEXIQ", idSuffix: "", cloudUrl: "https://api.nexiqcloud.com" },
 };
 
 function appEnv(): AppEnv {
