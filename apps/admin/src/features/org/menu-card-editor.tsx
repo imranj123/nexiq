@@ -415,9 +415,7 @@ export function MenuCardEditor({
                 className="max-w-md font-semibold"
                 onChange={(e) =>
                   onChange((cur) =>
-                    cur.map((s, i) =>
-                      i === resolvedActive ? { ...s, name: e.target.value } : s,
-                    ),
+                    cur.map((s, i) => (i === resolvedActive ? { ...s, name: e.target.value } : s)),
                   )
                 }
               />
