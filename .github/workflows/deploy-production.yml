@@ -1,0 +1,109 @@
+name: Deploy Production
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type DEPLOY to confirm production deployment"
+        required: true
+        type: string
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy main to Hostinger VPS
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Validate confirmation
+        run: |
+          if [ "${{ inputs.confirm }}" != "DEPLOY" ]; then
+            echo "Deployment cancelled: confirmation must be DEPLOY"
+            exit 1
+          fi
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.HOSTINGER_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Deploy main to Hostinger
+        env:
+          HOST: ${{ secrets.HOSTINGER_HOST }}
+          USER: ${{ secrets.HOSTINGER_USER }}
+        run: |
+          ssh "$USER@$HOST" 'bash -se' <<'REMOTE'
+          set -euo pipefail
+
+          SOURCE_DIR="/opt/nexiq/src"
+          COMPOSE_FILE="/opt/nexiq/compose/production.yaml"
+          ENV_FILE="/opt/nexiq/env/production.env"
+
+          cd "$SOURCE_DIR"
+
+          echo "==> Fetching main..."
+          git fetch origin main
+
+          echo "==> Updating source..."
+          git checkout main
+          git reset --hard origin/main
+
+          echo "==> Deployed commit:"
+          git rev-parse HEAD
+          git log -1 --oneline
+
+          test -f "$COMPOSE_FILE"
+          test -f "$ENV_FILE"
+
+          export COMPOSE_FILE
+          export NEXIQ_ENV_FILE="$ENV_FILE"
+
+          echo "==> Building..."
+          docker compose \
+            -f "$COMPOSE_FILE" \
+            --env-file "$NEXIQ_ENV_FILE" \
+            build
+
+          echo "==> Running migrations..."
+          docker compose \
+            -f "$COMPOSE_FILE" \
+            --env-file "$NEXIQ_ENV_FILE" \
+            --profile tools \
+            run --rm migrate
+
+          echo "==> Initializing S3..."
+          docker compose \
+            -f "$COMPOSE_FILE" \
+            --env-file "$NEXIQ_ENV_FILE" \
+            up s3-init
+
+          echo "==> Starting services..."
+          docker compose \
+            -f "$COMPOSE_FILE" \
+            --env-file "$NEXIQ_ENV_FILE" \
+            up -d
+
+          echo "==> Service status:"
+          docker compose \
+            -f "$COMPOSE_FILE" \
+            --env-file "$NEXIQ_ENV_FILE" \
+            ps
+
+          echo "==> Deployment complete."
+          REMOTE
