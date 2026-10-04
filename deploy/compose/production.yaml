@@ -74,9 +74,28 @@ services:
     cpus: 0.75
     mem_limit: 1536m
 
+  # RustFS runs as uid 10001, but a host bind mount is made root-owned, which
+  # stops it with "Permission denied (os error 13)". Hand the directory over
+  # before it starts; a no-op once the owner is right.
+  s3-perms:
+    image: busybox:1.37.0
+    networks:
+      - internal
+    restart: "no"
+    user: "0:0"
+    volumes:
+      - ${NEXIQ_MEDIA_DATA:-/opt/nexiq/media/rustfs}:/data
+    command:
+      - sh
+      - -ec
+      - '[ "$$(stat -c %u:%g /data)" = 10001:10001 ] || chown -R 10001:10001 /data'
+
   s3:
     image: rustfs/rustfs:1.0.0
     restart: unless-stopped
+    depends_on:
+      s3-perms:
+        condition: service_completed_successfully
     networks:
       - internal
     environment:
@@ -108,6 +127,13 @@ services:
       - |
         set -eu
         ep="http://s3:9000"
+        # s3 has no health check (no curl in the image): wait for the API.
+        i=0
+        until aws --endpoint-url "$$ep" s3api list-buckets >/dev/null 2>&1; do
+          i=$$((i + 1))
+          [ "$$i" -lt 60 ] || { echo "s3 not answering at $$ep" >&2; exit 1; }
+          sleep 2
+        done
         aws --endpoint-url "$$ep" s3api create-bucket --bucket "$$NEXIQ_S3_BUCKET" 2>/dev/null || true
         aws --endpoint-url "$$ep" s3api put-bucket-cors --bucket "$$NEXIQ_S3_BUCKET" --cors-configuration file:///cors.json
         echo "bucket $$NEXIQ_S3_BUCKET ready"
