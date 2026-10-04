@@ -1,24 +1,39 @@
-import { Children, Fragment, isValidElement, type ComponentType, type ReactNode } from "react";
+import { Children, Fragment, isValidElement, useEffect, useState, type ComponentType, type ReactNode } from "react";
 
 import type { M3AppearProps } from "./types";
 
-/** The gap between one element's entrance and the next. */
-const STEP_MS = 45;
-/** Past this many, the rest arrive together rather than trickling in. */
-const MAX_STEPS = 8;
+/** How long after a screen opens before what mounts in it counts as arriving. */
+const SETTLE_MS = 1000;
 
 /**
- * A screen's content, each top-level element wrapped to rise in after the
- * one above it, so a page assembles itself instead of appearing at once.
- *
- * Fragments are opened, so a group drawn conditionally (`{ok ? <>…</> : …}`)
- * still enters element by element. Keys come from each element's place in
- * the screen, so a live refresh that redraws the same content animates
- * nothing; only what newly mounts (a screen just linked, an upload) does.
+ * Whether the screen has settled: false while it opens, then true. What a
+ * screen shows as it opens comes in with the system's own transition, so
+ * animating it again reads as a page assembling itself; what mounts after
+ * (a screen just linked, an upload, data that came late) is news, and eases in.
  */
-export function staggered(children: ReactNode, Appear: ComponentType<M3AppearProps & { key?: string }>): ReactNode[] {
-  return flatten(children).map((child, index) => (
-    <Appear key={child.key} delay={Math.min(index, MAX_STEPS) * STEP_MS}>
+export function useSettled(): boolean {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(true), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return settled;
+}
+
+/**
+ * A screen's content, each top-level element wrapped so that one mounting
+ * after the screen settled eases in. Fragments are opened, so a group drawn
+ * conditionally (`{ok ? <>…</> : …}`) still arrives element by element. Keys
+ * follow each element's place, so a live refresh that redraws the same
+ * content mounts nothing new and animates nothing.
+ */
+export function arriving(
+  children: ReactNode,
+  Appear: ComponentType<M3AppearProps & { key?: string }>,
+  settled: boolean,
+): ReactNode[] {
+  return flatten(children).map((child) => (
+    <Appear key={child.key} animate={settled}>
       {child.node}
     </Appear>
   ));

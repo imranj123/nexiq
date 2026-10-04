@@ -63,7 +63,7 @@ import { corner, groupedCorners, typeScale } from "@/constants/m3";
 import { resolvedScheme } from "@/theme/appearance";
 import { palette } from "@/theme/material";
 import { M3Field } from "./fields";
-import { staggered } from "./stagger";
+import { arriving, useSettled } from "./stagger";
 import type {
   M3BannerProps,
   M3PickerProps,
@@ -212,6 +212,7 @@ export function M3Screen({
   refreshing,
   onRefresh,
 }: M3ScreenProps) {
+  const settled = useSettled();
   // The Compose tree draws edge to edge, so the app bar owes the status bar
   // its inset.
   const insets = useSafeAreaInsets();
@@ -295,8 +296,8 @@ export function M3Screen({
       verticalArrangement={{ spacedBy: 2 }}
     >
       {pinned ? null : headline}
-      {/* The headline stays put; everything under it rises in, in order. */}
-      {staggered(children, M3Appear)}
+      {/* What opens with the screen just shows; what arrives later eases in. */}
+      {arriving(children, M3Appear, settled)}
     </LazyColumn>
   );
 
@@ -791,9 +792,7 @@ export function M3Appear({ children, animate = true, delay = 0 }: M3AppearProps)
   return (
     <AnimatedVisibility
       visible={shown}
-      enterTransition={EnterTransition.fadeIn()
-        .plus(EnterTransition.expandVertically())
-        .plus(EnterTransition.scaleIn({ initialScale: 0.9 }))}
+      enterTransition={EnterTransition.fadeIn().plus(EnterTransition.expandVertically())}
     >
       {children}
     </AnimatedVisibility>

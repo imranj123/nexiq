@@ -50,7 +50,6 @@ import {
   foregroundStyle,
   frame,
   opacity,
-  scaleEffect,
   offset,
   animation,
   Animation,
@@ -1020,9 +1019,8 @@ export function M3Appear({ children, animate = true, delay = 0 }: M3AppearProps)
     <VStack
       modifiers={[
         opacity(shown ? 1 : 0),
-        scaleEffect(shown ? 1 : 0.94),
-        offset({ y: shown ? 0 : 14 }),
-        animation(Animation.spring({ duration: 0.5, bounce: 0.25 }), shown),
+        offset({ y: shown ? 0 : 10 }),
+        animation(Animation.spring({ duration: 0.4, bounce: 0.15 }), shown),
       ]}
     >
       {children}
