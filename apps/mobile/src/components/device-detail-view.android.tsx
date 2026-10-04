@@ -43,6 +43,7 @@ import type {
   AssignOption,
   DeviceDetailViewProps,
 } from "./device-detail-types";
+import { SheetHandle } from "@/components/m3/sheet-handle.android";
 import {
   describeUpdate,
   deviceHealth,
@@ -574,7 +575,10 @@ function RemoteSheet({
       onDismissRequest={onDismiss}
       containerColor={palette.surfaceContainerLow}
       contentColor={palette.onSurface}
+      // A plain handle (SheetHandle): Material's ripple came out square.
+      showDragHandle={false}
     >
+      <SheetHandle />
       <Column
         modifiers={[fillMaxWidth(), padding(20, 4, 20, 28)]}
         horizontalAlignment="center"

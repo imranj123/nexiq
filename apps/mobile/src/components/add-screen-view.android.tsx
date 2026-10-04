@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Linking } from "react-native";
 import {
-  Box,
   Column,
   Host,
   Icon,
@@ -13,15 +12,10 @@ import {
   TextButton,
 } from "@expo/ui/jetpack-compose";
 import {
-  alpha,
   animateContentSize,
-  background,
-  clip,
   fillMaxWidth,
   imePadding,
   padding,
-  Shapes,
-  size,
   verticalScroll,
 } from "@expo/ui/jetpack-compose/modifiers";
 import { PAIRING_CODE_LENGTH, type WifiNetwork } from "@/lib/api";
@@ -36,6 +30,7 @@ import {
   type AddScreenViewProps,
   type SetupFlow,
 } from "./add-screen-view-types";
+import { SheetHandle } from "@/components/m3/sheet-handle.android";
 import {
   allowScanning,
   canScan,
@@ -84,20 +79,10 @@ export function AddScreenView(props: AddScreenViewProps) {
         skipPartiallyExpanded
         containerColor={palette.surfaceContainerLow}
         contentColor={palette.onSurface}
-        // Material's handle is clickable, and its ripple came out square. This
-        // one only shows where to drag; the sheet's own gesture does the rest.
+        // A plain handle (SheetHandle): Material's ripple came out square.
         showDragHandle={false}
       >
-        <Box modifiers={[fillMaxWidth(), padding(0, 22, 0, 18)]} contentAlignment="center">
-          <Box
-            modifiers={[
-              size(32, 4),
-              clip(Shapes.RoundedCorner(2)),
-              background(palette.onSurfaceVariant),
-              alpha(0.4),
-            ]}
-          />
-        </Box>
+        <SheetHandle />
         <Column
           modifiers={[
             // Grows and shrinks as the steps change, instead of jumping.

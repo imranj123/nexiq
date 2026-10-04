@@ -66,6 +66,7 @@ import { palette } from "@/theme/material";
 import { M3Field } from "./fields";
 import { haptics, withHaptic } from "@/lib/haptics";
 import { SkeletonBlocks } from "@/components/skeleton";
+import { SheetHandle } from "@/components/m3/sheet-handle.android";
 import type {
   M3BannerProps,
   M3PickerProps,
@@ -1792,7 +1793,10 @@ export function M3Picker({
       onDismissRequest={onDismiss}
       containerColor={palette.surfaceContainerLow}
       contentColor={palette.onSurface}
+      // A plain handle (SheetHandle): Material's ripple came out square.
+      showDragHandle={false}
     >
+      <SheetHandle />
       <Column
         modifiers={[fillMaxWidth(), padding(16, 0, 16, 24), imePadding()]}
         verticalArrangement={{ spacedBy: 8 }}
