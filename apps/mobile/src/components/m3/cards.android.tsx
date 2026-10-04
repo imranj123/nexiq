@@ -16,6 +16,7 @@ import {
 import { typeScale } from "@/constants/m3";
 import { resolvedScheme } from "@/theme/appearance";
 import { withHaptic } from "@/lib/haptics";
+import { useCountTo } from "@/lib/count-to";
 import { palette } from "@/theme/material";
 
 /**
@@ -288,12 +289,15 @@ export function CardHeading({ title, count }: { title: string; count?: number })
 export function Ticks({ total, lit, tone = "hero" }: { total: number; lit: number; tone?: CardTone }) {
   const on = tone === "hero" ? palette.primary : palette.primary;
   const off = tone === "hero" ? palette.surfaceContainerLowest : palette.surfaceContainerHighest;
+  // They light one by one, on opening and as screens come and go.
+  const shown = useCountTo(lit, 70);
   return (
     <Row modifiers={[fillMaxWidth(), height(14)]} horizontalArrangement={{ spacedBy: 5 }}>
       {Array.from({ length: Math.max(total, 1) }, (_, index) => (
         <Box
-          key={index}
-          modifiers={[weight(1), height(14), clip(Shapes.RoundedCorner(7)), background(index < lit ? on : off)]}
+          // Keyed by state: a mounted view keeps its first background here.
+          key={`${index}:${index < shown}`}
+          modifiers={[weight(1), height(14), clip(Shapes.RoundedCorner(7)), background(index < shown ? on : off)]}
         />
       ))}
     </Row>

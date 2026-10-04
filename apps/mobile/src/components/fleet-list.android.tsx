@@ -22,6 +22,7 @@ import {
   Ticks,
 } from "@/components/m3/cards.android";
 import { haptics } from "@/lib/haptics";
+import { useCountTo } from "@/lib/count-to";
 import { FLEET_FILTERS, type FleetListProps } from "./fleet-list-types";
 
 /** A tick per screen on the headline card — enough to read at a glance. */
@@ -60,6 +61,8 @@ export function FleetList({
 }: FleetListProps) {
   // Nothing loaded yet and the last try failed: say that, not "0 of 0".
   const unreachable = !!error && !updatedAt;
+  // The headline climbs to its count rather than appearing at it.
+  const shownOnline = useCountTo(onlineCount, 60);
   const offline = total - onlineCount;
   const rows: Device[][] = [];
   for (let i = 0; i < devices.length; i += 2) rows.push(devices.slice(i, i + 2));
@@ -100,7 +103,7 @@ export function FleetList({
             <CardRow>
               <Grow>
                 <CardCaption tone="hero">Screens online</CardCaption>
-                <BigValue value={String(onlineCount)} unit={`of ${total}`} tone="hero" />
+                <BigValue value={String(shownOnline)} unit={`of ${total}`} tone="hero" />
               </Grow>
               <IconBlob icon={require("@/assets/icons/sensors.xml")} shape="cookie" emphasis size={60} />
             </CardRow>

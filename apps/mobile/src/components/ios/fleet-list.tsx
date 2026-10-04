@@ -18,6 +18,7 @@ import {
   StatusPill,
   headlineTint,
 } from "./surfaces";
+import { useCountTo } from "@/lib/count-to";
 import { FILL } from "./shared";
 
 /**
@@ -61,6 +62,8 @@ export function FleetList({
 }: FleetListProps) {
   // Nothing loaded yet and the last try failed: say that, not "0 of 0".
   const unreachable = !!error && !updatedAt;
+  // The headline climbs to its count rather than appearing at it.
+  const shownOnline = useCountTo(onlineCount, 60);
   const offline = total - onlineCount;
   const current = FLEET_FILTERS.find((item) => item.key === filter)?.label ?? "All";
   const rows: Device[][] = [];
@@ -120,7 +123,7 @@ export function FleetList({
             <CardRow>
               <VStack alignment="leading" spacing={2}>
                 <CardCaption>Screens online</CardCaption>
-                <BigValue value={String(onlineCount)} unit={`of ${total}`} size={52} />
+                <BigValue value={String(shownOnline)} unit={`of ${total}`} size={52} />
               </VStack>
               <Spacer />
               <IconBubble systemName="dot.radiowaves.left.and.right" emphasis size={48} />
@@ -287,7 +290,8 @@ function ScreenCard({
 /** One tick per screen, lit for the live ones — the fleet as a gauge. */
 function FleetTicks({ total, online }: { total: number; online: number }) {
   const count = Math.min(total, MAX_TICKS);
-  const lit = Math.round((online / total) * count);
+  // They light one by one, on opening and as screens come and go.
+  const lit = useCountTo(Math.round((online / total) * count), 70);
   return (
     <HStack spacing={5} modifiers={[frame({ maxWidth: FILL, minHeight: 26, maxHeight: 26 })]}>
       {Array.from({ length: count }, (_, index) => (
