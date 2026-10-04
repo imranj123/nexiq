@@ -4,13 +4,13 @@ import {
   M3Dialog,
   M3Empty,
   M3Fab,
-  M3Loading,
   M3Meter,
   M3Picker,
   M3PickerRow,
   M3Row,
   M3Screen,
   M3Section,
+  M3Skeleton,
   M3Stat,
   M3StatRow,
 } from "@/components/m3";
@@ -70,7 +70,7 @@ export function DeviceDetailView({
   if (loading) {
     return (
       <M3Screen title="Screen" onBack={onBack}>
-        <M3Loading label="Loading screen…" />
+        <M3Skeleton variant="detail" />
       </M3Screen>
     );
   }

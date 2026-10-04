@@ -4,7 +4,7 @@ import { fillMaxWidth, padding } from "@expo/ui/jetpack-compose/modifiers";
 import type { Approval } from "@/lib/api";
 import { typeScale } from "@/constants/m3";
 import { palette } from "@/theme/material";
-import { M3Button, M3Empty, M3Loading, M3PromptDialog, M3Screen } from "@/components/m3";
+import { M3Button, M3Empty, M3PromptDialog, M3Screen, M3Skeleton } from "@/components/m3";
 import {
   Card,
   CardCaption,
@@ -92,7 +92,7 @@ export function ApprovalsView({
       </SingleChoiceSegmentedButtonRow>
 
       {loading ? (
-        <M3Loading label="Loading approvals…" />
+        <M3Skeleton variant="rows" />
       ) : tab === "pending" ? (
         pending.length === 0 ? (
           <M3Empty

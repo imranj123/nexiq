@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { useRouter } from "expo-router";
-import { M3Button, M3Empty, M3Loading, M3PromptDialog, M3Row, M3Screen } from "@/components/m3";
+import { M3Button, M3Empty, M3PromptDialog, M3Row, M3Screen, M3Skeleton } from "@/components/m3";
 import { useRefresh } from "@/components/m3/use-refresh";
 import { useAuth } from "@/lib/auth";
 import { createMenu, listMenus, type Menu, ApiError, isConflict } from "@/lib/api";
@@ -79,7 +79,7 @@ export default function MenusScreen() {
         <M3Button title="New menu" variant="outlined" onPress={() => setCreating(true)} />
       ) : null}
       {loading ? (
-        <M3Loading label="Loading menus…" />
+        <M3Skeleton variant="rows" />
       ) : menus.length === 0 ? (
         <M3Empty
           icon={require("@/assets/icons/widgets.xml")}

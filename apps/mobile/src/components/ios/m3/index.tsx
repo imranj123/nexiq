@@ -79,6 +79,7 @@ import type {
   M3EmptyProps,
   M3OfflineProps,
   M3AppearProps,
+  M3SkeletonProps,
   M3FabMenuProps,
   M3FabProps,
   M3GlowProps,
@@ -102,6 +103,7 @@ import type {
 import { ScrollEdgeLink } from "../../../../modules/nexiq-scroll-edge";
 import { M3Field } from "./fields";
 import { ButtonSpinner, FILL, GlassToast, bare, secondary, tertiary, useHeldBusy } from "../shared";
+import { SkeletonBlocks } from "@/components/skeleton";
 import { symbolFor } from "../symbols";
 
 /**
@@ -1025,6 +1027,15 @@ export function M3Appear({ children, animate = true }: M3AppearProps) {
     >
       {children}
     </VStack>
+  );
+}
+
+/** The shape of what's coming while a screen loads for the first time. */
+export function M3Skeleton(props: M3SkeletonProps) {
+  return (
+    <RNHostView matchContents>
+      <SkeletonBlocks {...props} />
+    </RNHostView>
   );
 }
 

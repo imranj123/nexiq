@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { M3Button, M3Loading, M3PromptDialog, M3Row, M3Screen, M3Section } from "@/components/m3";
+import { M3Button, M3PromptDialog, M3Row, M3Screen, M3Section, M3Skeleton } from "@/components/m3";
 import { useRefresh } from "@/components/m3/use-refresh";
 import { useAuth } from "@/lib/auth";
 import { getMenu, updateMenu, type Menu } from "@/lib/api";
@@ -108,7 +108,7 @@ export default function MenuSectionsScreen() {
       }
     >
       {loading ? (
-        <M3Loading label="Loading…" />
+        <M3Skeleton variant="rows" />
       ) : (
         <>
           {sections.map((section, index) => (

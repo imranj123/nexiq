@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { useRouter } from "expo-router";
-import { M3Empty, M3Loading, M3Row, M3Screen } from "@/components/m3";
+import { M3Empty, M3Row, M3Screen, M3Skeleton } from "@/components/m3";
 import { useRefresh } from "@/components/m3/use-refresh";
 import { listSchedules, type Schedule } from "@/lib/api";
 import { useLiveRefresh } from "@/lib/live-refresh";
@@ -45,7 +45,7 @@ export default function SchedulesScreen() {
       snackbar={{ message: error, actionLabel: "Retry", onAction: load, onDismiss: () => setError("") }}
     >
       {loading ? (
-        <M3Loading label="Loading schedules…" />
+        <M3Skeleton variant="rows" />
       ) : rows.length === 0 ? (
         <M3Empty
           icon={require("@/assets/icons/widgets.xml")}

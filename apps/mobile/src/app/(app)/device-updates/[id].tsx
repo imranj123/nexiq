@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { listDeviceUpdates, type UpdateAttempt } from "@/lib/api";
 import { outcome } from "@/lib/update-steps";
-import { M3Empty, M3Loading, M3Row, M3Screen } from "@/components/m3";
+import { M3Empty, M3Row, M3Screen, M3Skeleton } from "@/components/m3";
 import { useRefresh } from "@/components/m3/use-refresh";
 import { isCached, useCached } from "@/lib/screen-cache";
 
@@ -52,7 +52,7 @@ export default function DeviceUpdatesScreen() {
       snackbar={{ message: error, actionLabel: "Retry", onAction: load, onDismiss: () => setError("") }}
     >
       {loading ? (
-        <M3Loading label="Loading the history…" />
+        <M3Skeleton variant="rows" />
       ) : attempts.length === 0 ? (
         <M3Empty
           icon={require("@/assets/icons/history.xml")}

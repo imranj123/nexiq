@@ -49,6 +49,7 @@ import {
   IconBubble,
   StatusPill,
 } from "./surfaces";
+import { M3Skeleton } from "@/components/m3";
 import { FILL } from "./shared";
 
 /** Online keeps a fixed green, never the accent; see AGENTS.md. */
@@ -96,13 +97,7 @@ export function DeviceDetailView({
   if (loading) {
     return (
       <CardPage title="Screen">
-        <VStack
-          spacing={12}
-          modifiers={[frame({ maxWidth: FILL }), padding({ top: 80 })]}
-        >
-          <ProgressView />
-          <CardCaption>Loading screen…</CardCaption>
-        </VStack>
+        <M3Skeleton variant="cards" />
       </CardPage>
     );
   }

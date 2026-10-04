@@ -1,6 +1,6 @@
 import { notesLines } from "@/lib/update-steps";
 import { formatBytes } from "@/components/device-format";
-import { M3Button, M3Empty, M3Loading, M3Row, M3Screen, M3Section } from "@/components/m3";
+import { M3Button, M3Empty, M3Row, M3Screen, M3Section, M3Skeleton } from "@/components/m3";
 import type { DeviceUpdateViewProps } from "@/components/device-update-view-types";
 
 /**
@@ -24,7 +24,7 @@ export function DeviceUpdateView({
   if (loading) {
     return (
       <M3Screen title="Software Update" onBack={onBack}>
-        <M3Loading label="Loading the update…" />
+        <M3Skeleton variant="detail" />
       </M3Screen>
     );
   }

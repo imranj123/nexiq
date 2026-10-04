@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { M3Button, M3Loading, M3Row, M3Screen, M3Section } from "@/components/m3";
+import { M3Button, M3Row, M3Screen, M3Section, M3Skeleton } from "@/components/m3";
 import { useRefresh } from "@/components/m3/use-refresh";
 import { useAuth } from "@/lib/auth";
 import { getMenu, listDevices, type Device } from "@/lib/api";
@@ -98,7 +98,7 @@ export default function MenuGoLiveScreen() {
       snackbar={{ message: error, actionLabel: "Retry", onAction: load, onDismiss: () => setError("") }}
     >
       {loading ? (
-        <M3Loading label="Loading screens…" />
+        <M3Skeleton variant="rows" />
       ) : (
         <>
           {done ? <M3Section label={done} /> : null}

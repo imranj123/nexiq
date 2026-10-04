@@ -6,7 +6,6 @@ import {
   HStack,
   Image,
   Picker,
-  ProgressView,
   Text,
   VStack,
 } from "@expo/ui/swift-ui";
@@ -24,7 +23,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import type { SFSymbol } from "sf-symbols-typescript";
 import type { Approval } from "@/lib/api";
-import { M3PromptDialog } from "@/components/m3";
+import { M3PromptDialog, M3Skeleton } from "@/components/m3";
 import { formatWhen, resourceLabel, type ApprovalsTab, type ApprovalsViewProps } from "../approvals-view-types";
 import { Card, CardCaption, CardPage, CardRow, CardTitle, IconBubble, Spacer } from "./surfaces";
 import { ButtonSpinner, FILL } from "./shared";
@@ -101,10 +100,7 @@ export function ApprovalsView({
       </Picker>
 
       {loading ? (
-        <VStack spacing={12} modifiers={[frame({ maxWidth: FILL }), padding({ top: 80 })]}>
-          <ProgressView />
-          <CardCaption>Loading approvals…</CardCaption>
-        </VStack>
+        <M3Skeleton variant="rows" />
       ) : tab === "pending" ? (
         pending.length === 0 ? (
           <ContentUnavailableView

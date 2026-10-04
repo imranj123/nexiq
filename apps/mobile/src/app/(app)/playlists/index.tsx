@@ -8,10 +8,10 @@ import {
   M3ChipRow,
   M3Empty,
   M3Fab,
-  M3Loading,
   M3PromptDialog,
   M3Row,
   M3Screen,
+  M3Skeleton,
 } from "@/components/m3";
 import { useRefresh } from "@/components/m3/use-refresh";
 import { useLiveRefresh } from "@/lib/live-refresh";
@@ -107,7 +107,7 @@ export default function PlaylistsScreen() {
       </M3ChipRow>
 
       {loading ? (
-        <M3Loading label="Loading playlists…" />
+        <M3Skeleton variant="rows" />
       ) : shown.length === 0 ? (
         <M3Empty
           icon={require("@/assets/icons/playlist_play.xml")}

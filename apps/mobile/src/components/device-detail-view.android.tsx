@@ -17,11 +17,11 @@ import {
   M3Dialog,
   M3Empty,
   M3Fab,
-  M3Loading,
   M3Meter,
   M3Picker,
   M3PromptDialog,
   M3Screen,
+  M3Skeleton,
 } from "@/components/m3";
 import {
   BigValue,
@@ -99,7 +99,7 @@ export function DeviceDetailView({
   if (loading) {
     return (
       <M3Screen title="Screen" onBack={onBack}>
-        <M3Loading label="Loading screen…" />
+        <M3Skeleton variant="cards" />
       </M3Screen>
     );
   }

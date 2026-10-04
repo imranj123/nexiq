@@ -4,7 +4,7 @@ import { typeScale } from "@/constants/m3";
 import { palette } from "@/theme/material";
 import { notesLines } from "@/lib/update-steps";
 import { formatBytes } from "@/components/device-format";
-import { M3Button, M3Empty, M3Loading, M3Screen } from "@/components/m3";
+import { M3Button, M3Empty, M3Screen, M3Skeleton } from "@/components/m3";
 import {
   BigValue,
   Card,
@@ -41,7 +41,7 @@ export function DeviceUpdateView({
   if (loading) {
     return (
       <M3Screen title="Software Update" onBack={onBack}>
-        <M3Loading label="Loading the update…" />
+        <M3Skeleton variant="detail" />
       </M3Screen>
     );
   }

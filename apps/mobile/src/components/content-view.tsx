@@ -6,12 +6,12 @@ import {
   M3Dialog,
   M3Empty,
   M3FabMenu,
-  M3Loading,
   M3Picker,
   M3PromptDialog,
   M3Row,
   M3Screen,
   M3Section,
+  M3Skeleton,
   M3Thumb,
 } from "@/components/m3";
 import type { ContentViewProps } from "./content-view-types";
@@ -194,7 +194,7 @@ export function ContentView({ library, folderId, onOpenFolder, onBack }: Content
       }
     >
       {library.loading ? (
-        <M3Loading label="Loading media…" />
+        <M3Skeleton variant="rows" />
       ) : (
         <>
           {summaries.length ? <M3Section label={`Folders · ${summaries.length}`} /> : null}

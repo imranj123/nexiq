@@ -11,10 +11,10 @@ import {
   M3Dialog,
   M3Empty,
   M3FabMenu,
-  M3Loading,
   M3Picker,
   M3PromptDialog,
   M3Screen,
+  M3Skeleton,
 } from "@/components/m3";
 import {
   Card,
@@ -240,7 +240,7 @@ export function ContentView({ library, folderId, onOpenFolder, onBack }: Content
         </>
       }
     >
-      {library.loading ? <M3Loading label="Loading media…" /> : null}
+      {library.loading ? <M3Skeleton variant="cards" /> : null}
 
       {folderId && folder && !picked ? (
         <Card tone="tonal">

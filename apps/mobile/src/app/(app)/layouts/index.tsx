@@ -4,11 +4,11 @@ import { createLayout, duplicateLayout, listLayouts, type Layout } from "@/lib/a
 import {
   M3Empty,
   M3Fab,
-  M3Loading,
   M3Picker,
   M3Row,
   M3Screen,
   M3Section,
+  M3Skeleton,
   M3ZonePreview,
 } from "@/components/m3";
 import { useRefresh } from "@/components/m3/use-refresh";
@@ -140,7 +140,7 @@ export default function LayoutsScreen() {
     >
 
       {loading ? (
-        <M3Loading label="Loading layouts…" />
+        <M3Skeleton variant="rows" />
       ) : (
         <>
           <M3Section label="Default templates" />

@@ -4,7 +4,7 @@ import type { Device } from "@/lib/api";
 import { typeScale } from "@/constants/m3";
 import { palette } from "@/theme/material";
 import { VenueButton } from "@/components/venue-button";
-import { M3Appear, M3Banner, M3Empty, M3Screen } from "@/components/m3";
+import { M3Appear, M3Banner, M3Empty, M3Screen, M3Skeleton } from "@/components/m3";
 import {
   BigValue,
   Card,
@@ -99,7 +99,9 @@ export function FleetList({
           </CardRow>
         </Card>
       ) : null}
-      {unreachable ? null : (
+      {/* The very first load, with nothing cached: the shape of the fleet. */}
+      {loading && !devices.length && !unreachable ? <M3Skeleton variant="cards" /> : null}
+      {unreachable || (loading && !devices.length) ? null : (
         <>
           <Card tone="hero" spacing={16} backdrop={<StarField total={total} online={onlineCount} />}>
             <CardRow>

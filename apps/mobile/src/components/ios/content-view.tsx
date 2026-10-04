@@ -9,7 +9,6 @@ import {
   HStack,
   Image,
   Menu,
-  ProgressView,
   RNHostView,
   RoundedRectangle,
   Text,
@@ -20,7 +19,7 @@ import { buttonStyle, font, foregroundStyle, frame, lineLimit, padding } from "@
 import type { MediaAsset } from "@/lib/api";
 import { canRetryMedia, mediaCaption, type FolderSummary } from "@/lib/use-media-library";
 import { palette } from "@/theme/material";
-import { M3Appear, M3Dialog, M3PromptDialog } from "@/components/m3";
+import { M3Appear, M3Dialog, M3PromptDialog, M3Skeleton } from "@/components/m3";
 import type { ContentViewProps } from "../content-view-types";
 import { Card, CardCaption, CardHeading, CardPage, CardPair, CardTitle, IconBubble, Spacer } from "./surfaces";
 import { FILL } from "./shared";
@@ -204,10 +203,7 @@ export function ContentView({ library, folderId, onOpenFolder, onBack }: Content
       />
 
       {library.loading ? (
-        <VStack spacing={12} modifiers={[frame({ maxWidth: FILL }), padding({ top: 80 })]}>
-          <ProgressView />
-          <CardCaption>Loading media…</CardCaption>
-        </VStack>
+        <M3Skeleton variant="cards" />
       ) : null}
 
       {!picked && folderRows.length ? (

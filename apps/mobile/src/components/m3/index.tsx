@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { corner, groupedCorners, typeScale } from "@/constants/m3";
 import { resolvedScheme } from "@/theme/appearance";
 import { palette } from "@/theme/material";
+import { SkeletonBlocks } from "@/components/skeleton";
 import type {
   M3BannerProps,
   M3PickerProps,
@@ -38,6 +39,7 @@ import type {
   M3EmptyProps,
   M3OfflineProps,
   M3AppearProps,
+  M3SkeletonProps,
   M3LoadingProps,
   M3MeterProps,
   M3StatProps,
@@ -1203,6 +1205,11 @@ export function M3Picker({
 
 // Public types, so screens import everything from the kit entry.
 export type { M3HeroShape, M3HeroSlide } from "./types";
+
+/** The shape of what's coming while a screen loads for the first time. */
+export function M3Skeleton(props: M3SkeletonProps) {
+  return <SkeletonBlocks {...props} />;
+}
 
 /** Something new arriving in a list: a short rise and fade. */
 export function M3Appear({ children, animate = true }: M3AppearProps) {

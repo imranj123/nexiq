@@ -20,11 +20,11 @@ import {
   M3Button,
   M3Empty,
   M3Fab,
-  M3Loading,
   M3Picker,
   M3PickerRow,
   M3Screen,
   M3Section,
+  M3Skeleton,
   M3ZonePreview,
 } from "@/components/m3";
 import { isCached, useCached } from "@/lib/screen-cache";
@@ -215,7 +215,7 @@ export default function LayoutDetailScreen() {
   if (loading) {
     return (
       <M3Screen title="Layout" onBack={router.back}>
-        <M3Loading label="Loading layout…" />
+        <M3Skeleton variant="detail" />
       </M3Screen>
     );
   }

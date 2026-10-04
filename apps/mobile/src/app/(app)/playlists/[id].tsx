@@ -29,12 +29,12 @@ import {
   M3Dialog,
   M3Empty,
   M3FabMenu,
-  M3Loading,
   M3Picker,
   M3PromptDialog,
   M3Row,
   M3Screen,
   M3Section,
+  M3Skeleton,
 } from "@/components/m3";
 import { cached, isCached, useCached } from "@/lib/screen-cache";
 
@@ -258,7 +258,7 @@ export default function PlaylistEditorScreen() {
   if (loading) {
     return (
       <M3Screen title="Playlist" onBack={router.back}>
-        <M3Loading label="Loading playlist…" />
+        <M3Skeleton variant="detail" />
       </M3Screen>
     );
   }

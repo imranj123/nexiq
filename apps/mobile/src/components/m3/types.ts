@@ -157,6 +157,13 @@ export interface M3AppearProps {
   animate?: boolean;
 }
 
+export interface M3SkeletonProps {
+  /** The shape of what's coming: list rows, a card page, or a headline and rows. */
+  variant?: "rows" | "cards" | "detail";
+  /** How many rows, or pairs of cards. */
+  count?: number;
+}
+
 export interface M3OfflineProps {
   /** A check is running: the screen shows it, and Try again waits. */
   checking: boolean;

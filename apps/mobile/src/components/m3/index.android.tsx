@@ -19,6 +19,7 @@ import {
   LoadingIndicator,
   OutlinedButton,
   PullToRefreshBox,
+  RNHostView,
   Row,
   Shape,
   Snackbar,
@@ -64,6 +65,7 @@ import { resolvedScheme } from "@/theme/appearance";
 import { palette } from "@/theme/material";
 import { M3Field } from "./fields";
 import { haptics, withHaptic } from "@/lib/haptics";
+import { SkeletonBlocks } from "@/components/skeleton";
 import type {
   M3BannerProps,
   M3PickerProps,
@@ -85,6 +87,7 @@ import type {
   M3EmptyProps,
   M3OfflineProps,
   M3AppearProps,
+  M3SkeletonProps,
   M3LoadingProps,
   M3MeterProps,
   M3StatProps,
@@ -794,6 +797,19 @@ export function M3Appear({ children, animate = true }: M3AppearProps) {
     >
       {children}
     </AnimatedVisibility>
+  );
+}
+
+/**
+ * The shape of what's coming while a screen loads for the first time, in
+ * place of a spinner: hosted from React Native, where Reanimated breathes it
+ * on the UI thread.
+ */
+export function M3Skeleton(props: M3SkeletonProps) {
+  return (
+    <RNHostView matchContents>
+      <SkeletonBlocks {...props} />
+    </RNHostView>
   );
 }
 

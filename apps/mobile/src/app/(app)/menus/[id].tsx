@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { M3Button, M3Loading, M3PromptDialog, M3Row, M3Screen, M3Section } from "@/components/m3";
+import { M3Button, M3PromptDialog, M3Row, M3Screen, M3Section, M3Skeleton } from "@/components/m3";
 import { useRefresh } from "@/components/m3/use-refresh";
 import { useAuth } from "@/lib/auth";
 import {
@@ -151,7 +151,7 @@ export default function MenuScreen() {
       }
     >
       {loading ? (
-        <M3Loading label="Loading menu…" />
+        <M3Skeleton variant="detail" />
       ) : (
         <>
           {publisher && canPublish ? (

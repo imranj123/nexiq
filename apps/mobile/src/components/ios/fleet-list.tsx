@@ -3,7 +3,7 @@ import { Capsule, HStack, Image, Spacer, VStack } from "@expo/ui/swift-ui";
 import { font, foregroundStyle, frame, padding } from "@expo/ui/swift-ui/modifiers";
 import type { Device } from "@/lib/api";
 import { palette } from "@/theme/material";
-import { M3Appear, M3Banner, M3Empty } from "@/components/m3";
+import { M3Appear, M3Banner, M3Empty, M3Skeleton } from "@/components/m3";
 import { FLEET_FILTERS, type FleetListProps } from "../fleet-list-types";
 import {
   BigValue,
@@ -120,7 +120,9 @@ export function FleetList({
           </CardRow>
         </Card>
       ) : null}
-      {unreachable ? null : (
+      {/* The very first load, with nothing cached: the shape of the fleet. */}
+      {loading && !devices.length && !unreachable ? <M3Skeleton variant="cards" /> : null}
+      {unreachable || (loading && !devices.length) ? null : (
         <>
           <Card
                 tone="glass"
