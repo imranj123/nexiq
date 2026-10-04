@@ -82,10 +82,6 @@ export function useMediaLibrary(folderId?: string) {
   // Resolved once per asset when the list loads, so rendering stays free of
   // filesystem work.
   const [previews, setPreviews] = useState<Record<string, string>>({});
-  // Items that just appeared (all of them on the first load), so a view can
-  // animate them in; and the ids the last load saw, to tell which.
-  const [freshIds, setFreshIds] = useState<string[]>([]);
-  const known = useRef<Set<string> | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -104,9 +100,6 @@ export function useMediaLibrary(folderId?: string) {
         listFolders().catch(() => [] as MediaFolder[]),
       ]);
       setMedia(assets);
-      const arrived = assets.filter((asset) => !known.current?.has(asset.id)).map((asset) => asset.id);
-      known.current = new Set(assets.map((asset) => asset.id));
-      if (arrived.length) setFreshIds(arrived);
       setFolders(folderList);
       pruneSources(assets);
       setPreviews((shown) =>
@@ -410,7 +403,6 @@ export function useMediaLibrary(folderId?: string) {
     summaries: folderId ? [] : summaries,
     media: here,
     previews,
-    freshIds,
     upload,
     addFolder,
     rename,

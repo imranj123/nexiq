@@ -45,17 +45,11 @@ export default function FleetScreen() {
   // An error dismissed while the cloud is still down stays dismissed: the
   // live refresh fails every few seconds and would bring it straight back.
   const dismissed = useRef("");
-  // The ids seen on the last load, to tell a screen that was just linked.
-  const known = useRef<Set<string> | null>(null);
-  const [freshIds, setFreshIds] = useState<string[]>([]);
 
   const load = useCallback(async () => {
     try {
       const [devs, pls] = await Promise.all([listDevices(), listPlaylists()]);
       setDevices(devs);
-      const arrived = devs.filter((device) => !known.current?.has(device.id)).map((device) => device.id);
-      known.current = new Set(devs.map((device) => device.id));
-      if (arrived.length) setFreshIds(arrived);
       setPlaylists(pls);
       setUpdatedAt(Date.now());
       setError("");
@@ -136,7 +130,6 @@ export default function FleetScreen() {
         }}
         venue={venue}
         updatedAt={updatedAt}
-        freshIds={freshIds}
         notice={billingNotice(me?.org?.billing)}
         updates={(() => {
           const u = fleetUpdates(devices);
