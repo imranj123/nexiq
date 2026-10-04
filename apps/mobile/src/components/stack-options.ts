@@ -24,10 +24,11 @@ export function stackScreenOptions(): StackOptions {
     return {
       headerShown: false,
       contentStyle: { backgroundColor: palette.background },
-      // Material's own: the new screen rises and fades in. Compose draws a
-      // screen a frame or two after it's attached, so a slide showed a blank
-      // page (and, going back, a blank strip) at the edge; a fade starts clear.
-      animation: "fade_from_bottom",
+      // A cross-fade in place. Compose draws a screen a frame or two after it's
+      // attached, so a slide showed a blank page (and, going back, a blank
+      // strip) at the edge, and rising from the bottom read as a sheet; a fade
+      // starts clear and goes nowhere.
+      animation: "fade",
     };
   }
   return {
