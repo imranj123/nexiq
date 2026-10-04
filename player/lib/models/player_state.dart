@@ -158,8 +158,7 @@ class PlayerState {
   bool identifying(DateTime now) =>
       identifyUntil != null && now.isBefore(identifyUntil!);
 
-  PlayerState copyWith(
-      {OtaStatus? ota, DateTime? identifyUntil, bool clearIdentify = false}) {
+  PlayerState copyWith({OtaStatus? ota}) {
     return PlayerState(
       deviceId: deviceId,
       name: name,
@@ -177,20 +176,10 @@ class PlayerState {
       power: power,
       powerLow: powerLow,
       displayOn: displayOn,
-      identifyUntil:
-          clearIdentify ? null : (identifyUntil ?? this.identifyUntil),
+      identifyUntil: identifyUntil,
       ble: ble,
       about: about,
     );
-  }
-
-  static DateTime? _parseIdentifyUntil(Object? raw) {
-    if (raw == null) return null;
-    if (raw is! String || raw.isEmpty) return null;
-    final parsed = DateTime.tryParse(raw);
-    if (parsed == null) return null;
-    if (!DateTime.now().isBefore(parsed)) return null;
-    return parsed;
   }
 
   factory PlayerState.fromJson(Map<String, dynamic> json) {
@@ -211,7 +200,9 @@ class PlayerState {
       power: (json['power'] as String? ?? '').trim().toLowerCase(),
       powerLow: json['power_low'] as bool? ?? false,
       displayOn: json['display_on'] as bool? ?? true,
-      identifyUntil: _parseIdentifyUntil(json['identify_until']),
+      identifyUntil: json['identify_until'] is String
+          ? DateTime.tryParse(json['identify_until'] as String)
+          : null,
       ble: BleSetup.tryParse(json['ble']),
       about: AboutInfo.tryParse(json['about']),
     );

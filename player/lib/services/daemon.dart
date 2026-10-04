@@ -127,17 +127,8 @@ class DaemonService {
       case 'program':
         program.value = Program.fromJson(json);
       case 'command':
-        final cmd = PlayerCommand.fromJson(json);
-        if (cmd.name == 'identify') {
-          final secs = (cmd.args['seconds'] as num?)?.toInt() ?? 30;
-          final cur = state.value;
-          if (cur != null) {
-            state.value = cur.copyWith(
-              identifyUntil: DateTime.now().add(Duration(seconds: secs)),
-            );
-          }
-        }
-        _commands.add(cmd);
+        // Identify's end time comes in the state event that follows.
+        _commands.add(PlayerCommand.fromJson(json));
     }
   }
 
