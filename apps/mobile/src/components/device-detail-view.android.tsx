@@ -238,7 +238,8 @@ export function DeviceDetailView({
         </>
       }
     >
-      <Card tone="hero" spacing={16}>
+      {/* Uptime and the remote are one card in two parts, connected. */}
+      <Card tone="hero" spacing={16} group="top">
         <CardRow>
           <Grow>
             <CardCaption tone="hero">
@@ -268,7 +269,7 @@ export function DeviceDetailView({
         <CardCaption tone="hero">{`Last seen ${lastSeen}`}</CardCaption>
       </Card>
 
-      <Card onPress={() => setRemoteOpen(true)}>
+      <Card group="bottom" onPress={() => setRemoteOpen(true)}>
         <CardRow>
           <IconBlob icon={require("@/assets/icons/sensors.xml")} shape="cookie" size={44} />
           <Grow>
@@ -300,7 +301,7 @@ export function DeviceDetailView({
               }
             />
           </CardPair>
-          <Card>
+          <Card group={software ? "top" : undefined}>
             <CardRow>
               <IconBlob
                 icon={require("@/assets/icons/lan.xml")}
@@ -322,11 +323,12 @@ export function DeviceDetailView({
       ) : null}
 
       {software ? (
-        <SoftwareCard software={software} onOpen={onOpenUpdate} />
+        <SoftwareCard software={software} onOpen={onOpenUpdate} group={hasTelemetry ? "bottom" : undefined} />
       ) : null}
 
       <CardHeading title="Content" />
       <AssignCard
+        group="top"
         icon={require("@/assets/icons/dashboard.xml")}
         label="Layout"
         value={layout?.label ?? "Not set"}
@@ -334,8 +336,8 @@ export function DeviceDetailView({
         onChange={() => setPicking("layout")}
         emptyNote="No layouts yet — create one from Layouts."
       />
-      <Gap />
       <AssignCard
+        group="bottom"
         icon={require("@/assets/icons/playlist_add.xml")}
         label="Playlist"
         value={playlist?.label ?? "Not set"}
@@ -395,11 +397,20 @@ function StatCard({
  * sheet, which says what's new and what will happen first.
  */
 /** The screen's software; tapping it opens Software Update, with its history. */
-function SoftwareCard({ software, onOpen }: { software: UpdateSummary; onOpen: () => void }) {
+function SoftwareCard({
+  software,
+  onOpen,
+  group,
+}: {
+  software: UpdateSummary;
+  onOpen: () => void;
+  /** Connected under the LAN address, when the screen reports one. */
+  group?: "bottom";
+}) {
   const tone = software.available ? "tonal" : "surface";
   const failed = software.outcome?.tone === "error";
   return (
-    <Card tone={tone} onPress={onOpen}>
+    <Card tone={tone} group={group} onPress={onOpen}>
       <CardRow>
         <IconBlob
           icon={require("@/assets/icons/system_update.xml")}
@@ -487,6 +498,7 @@ function AssignCard({
   options,
   onChange,
   emptyNote,
+  group,
 }: {
   icon: number;
   label: string;
@@ -494,10 +506,12 @@ function AssignCard({
   options: AssignOption[];
   onChange: () => void;
   emptyNote: string;
+  /** Layout and playlist are connected: what the screen plays. */
+  group?: "top" | "bottom";
 }) {
   const empty = options.every((option) => option.id === null);
   return (
-    <Card onPress={onChange}>
+    <Card group={group} onPress={onChange}>
       <CardRow>
         <IconBlob icon={icon} shape="circle" size={44} />
         <Grow>
