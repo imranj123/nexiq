@@ -4,7 +4,7 @@ import type { Device } from "@/lib/api";
 import { typeScale } from "@/constants/m3";
 import { palette } from "@/theme/material";
 import { VenueButton } from "@/components/venue-button";
-import { M3Banner, M3Empty, M3Screen } from "@/components/m3";
+import { M3Appear, M3Banner, M3Empty, M3Screen } from "@/components/m3";
 import {
   BigValue,
   Card,
@@ -58,6 +58,7 @@ export function FleetList({
   updatedAt,
   notice,
   updates,
+  freshIds,
 }: FleetListProps) {
   // Nothing loaded yet and the last try failed: say that, not "0 of 0".
   const unreachable = !!error && !updatedAt;
@@ -149,19 +150,25 @@ export function FleetList({
           </Row>
 
           {rows.map((row) => (
-            <CardPair key={row.map((device) => device.id).join("+")}>
-              {row.map((device) => (
-                <ScreenCard
-                  key={device.id}
-                  device={device}
-                  playlist={playlistName(device.playlist_id)}
-                  delivery={deliveryLabel?.(device)}
-                  seen={lastSeen(device.last_seen)}
-                  onPress={() => onSelect(device.id)}
-                />
-              ))}
-              {row.length === 1 ? <HalfFiller /> : null}
-            </CardPair>
+            <M3Appear
+              key={row.map((device) => device.id).join("+")}
+              // A screen just linked rises into its place; on the first load, the whole fleet does.
+              animate={row.some((device) => freshIds?.includes(device.id))}
+            >
+              <CardPair>
+                {row.map((device) => (
+                  <ScreenCard
+                    key={device.id}
+                    device={device}
+                    playlist={playlistName(device.playlist_id)}
+                    delivery={deliveryLabel?.(device)}
+                    seen={lastSeen(device.last_seen)}
+                    onPress={() => onSelect(device.id)}
+                  />
+                ))}
+                {row.length === 1 ? <HalfFiller /> : null}
+              </CardPair>
+            </M3Appear>
           ))}
 
         </>

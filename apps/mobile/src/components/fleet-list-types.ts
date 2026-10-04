@@ -25,6 +25,8 @@ export interface FleetListProps {
   venue?: { name: string; org?: string };
   /** When the fleet was last loaded, in ms since the epoch. */
   updatedAt?: number | null;
+  /** Screens that just appeared (all of them on the first load): they animate in. */
+  freshIds?: string[];
   /** A billing notice for the organization (payment late, trial ending). */
   notice?: string;
   /** Screens that can update ("3 screens can update"); opens the first one's update sheet. */

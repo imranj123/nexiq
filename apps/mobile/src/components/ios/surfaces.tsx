@@ -35,8 +35,6 @@ import { palette } from "@/theme/material";
 import type { M3SnackbarRequest } from "../m3/types";
 import { ScrollEdgeLink } from "../../../modules/nexiq-scroll-edge";
 import { FILL, GlassToast } from "./shared";
-import { M3Appear } from "./m3";
-import { arriving, useSettled } from "../m3/stagger";
 
 /**
  * The card language of NEXIQ on iOS: soft warm cards with large continuous
@@ -101,7 +99,6 @@ export function CardPage({
   sheet,
 }: CardPageProps) {
   const insets = useSafeAreaInsets();
-  const settled = useSettled();
   return (
     <View style={[styles.fill, { backgroundColor: palette.background }]}>
       <Stack.Screen options={{ title, headerLargeTitleEnabled: true }} />
@@ -113,8 +110,7 @@ export function CardPage({
           {glow ? <PageGlow /> : null}
           <ScrollView modifiers={[tint(palette.primary)]}>
             <VStack spacing={14} alignment="leading" modifiers={[padding({ horizontal: 16, top: 4, bottom: 32 })]}>
-              {/* What opens with the page just shows; what arrives later springs in. */}
-              {arriving(children, M3Appear, settled)}
+              {children}
             </VStack>
           </ScrollView>
         </ZStack>

@@ -999,13 +999,13 @@ export function M3Glow(_props: M3GlowProps) {
 }
 
 /** Hidden for the first frame when it should animate, then shown. */
-function useShownAfterMount(animate: boolean, delay = 0) {
+function useShownAfterMount(animate: boolean) {
   const [shown, setShown] = useState(!animate);
   useEffect(() => {
     if (shown) return;
-    const timer = setTimeout(() => setShown(true), 16 + delay);
+    const timer = setTimeout(() => setShown(true), 16);
     return () => clearTimeout(timer);
-  }, [shown, delay]);
+  }, [shown]);
   return shown;
 }
 
@@ -1013,8 +1013,8 @@ function useShownAfterMount(animate: boolean, delay = 0) {
  * Something new arriving in a list: it springs into place, rising and
  * fading in, the way SwiftUI inserts a row.
  */
-export function M3Appear({ children, animate = true, delay = 0 }: M3AppearProps) {
-  const shown = useShownAfterMount(animate, delay);
+export function M3Appear({ children, animate = true }: M3AppearProps) {
+  const shown = useShownAfterMount(animate);
   return (
     <VStack
       modifiers={[

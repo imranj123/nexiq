@@ -10,6 +10,7 @@ import { assignMenuToScreens } from "@/lib/menu-screens";
 import { menuReadyForScreens } from "@/lib/menu-state";
 import { atLeast } from "@/lib/playlist";
 import { isConflict, ApiError } from "@/lib/api";
+import { isCached, useCached } from "@/lib/screen-cache";
 
 /** Menu → screens (all-the-time layout assignment via Cloud). */
 export default function MenuGoLiveScreen() {
@@ -18,9 +19,10 @@ export default function MenuGoLiveScreen() {
   const { session } = useAuth();
   const publisher = atLeast(session?.role, "publisher");
   const [menuName, setMenuName] = useState("");
-  const [devices, setDevices] = useState<Device[]>([]);
+  const [devices, setDevices] = useCached<Device[]>("fleet:devices", []);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [loading, setLoading] = useState(true);
+  // Opens on what it last showed, and refreshes behind it.
+  const [loading, setLoading] = useState(() => !isCached("fleet:devices"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<string | null>(null);
@@ -39,7 +41,7 @@ export default function MenuGoLiveScreen() {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, setDevices]);
 
   const { refreshing, onRefresh } = useRefresh(load);
   useLiveRefresh(load, 8_000);

@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { getDevice, getDeviceUpdate, updateDeviceOS, type Device, type DeviceUpdate } from "@/lib/api";
 import { useLiveRefresh } from "@/lib/live-refresh";
 import { DeviceUpdateView } from "@/components/device-update-view";
+import { isCached, useCached } from "@/lib/screen-cache";
 
 /**
  * The update sheet: the newer version a screen can take, what's new in it,
@@ -13,9 +14,10 @@ import { DeviceUpdateView } from "@/components/device-update-view";
 export default function DeviceUpdateScreen() {
   const { id = "" } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const [device, setDevice] = useState<Device | null>(null);
-  const [update, setUpdate] = useState<DeviceUpdate | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [device, setDevice] = useCached<Device | null>(`device:${id}`, null);
+  const [update, setUpdate] = useCached<DeviceUpdate | null>(`device-update:${id}`, null);
+  // Opens on what it last showed, and refreshes behind it.
+  const [loading, setLoading] = useState(() => !isCached(`device-update:${id}`));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -31,7 +33,7 @@ export default function DeviceUpdateScreen() {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, setDevice, setUpdate]);
 
   // Presence flips while this sheet is open (a screen reconnects, or drops
   // off to install). A single load left "offline" on screen after it was back.

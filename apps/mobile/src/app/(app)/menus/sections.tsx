@@ -7,6 +7,7 @@ import { getMenu, updateMenu, type Menu } from "@/lib/api";
 import { useLiveRefresh } from "@/lib/live-refresh";
 import { atLeast } from "@/lib/playlist";
 import { isConflict, ApiError } from "@/lib/api";
+import { cached, isCached, useCached } from "@/lib/screen-cache";
 
 type DraftSection = { name: string; items: { product_id: string }[] };
 
@@ -16,10 +17,12 @@ export default function MenuSectionsScreen() {
   const router = useRouter();
   const { session } = useAuth();
   const editor = atLeast(session?.role, "editor");
-  const [menu, setMenu] = useState<Menu | null>(null);
-  const [sections, setSections] = useState<DraftSection[]>([]);
-  const [version, setVersion] = useState(0);
-  const [loading, setLoading] = useState(true);
+  // Opens on the menu as it was last saved, and refreshes behind it. Only the
+  // saved copy is cached: the draft made here never is.
+  const [menu, setMenu] = useCached<Menu | null>(`menu:${id}`, null);
+  const [sections, setSections] = useState<DraftSection[]>(() => draftOf(cached<Menu>(`menu:${id}`)));
+  const [version, setVersion] = useState(() => cached<Menu>(`menu:${id}`)?.version ?? 0);
+  const [loading, setLoading] = useState(() => !isCached(`menu:${id}`));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [renameIndex, setRenameIndex] = useState<number | null>(null);
@@ -31,18 +34,13 @@ export default function MenuSectionsScreen() {
       const m = await getMenu(id);
       setMenu(m);
       setVersion(m.version);
-      setSections(
-        m.sections.map((s) => ({
-          name: s.name,
-          items: s.items.map((it) => ({ product_id: it.product_id })),
-        })),
-      );
+      setSections(draftOf(m));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load menu");
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, setMenu]);
 
   const { refreshing, onRefresh } = useRefresh(load);
   useLiveRefresh(load, 8_000);
@@ -139,4 +137,12 @@ export default function MenuSectionsScreen() {
       )}
     </M3Screen>
   );
+}
+
+/** The sections of a saved menu, as a draft to edit. */
+function draftOf(m: Menu | undefined): DraftSection[] {
+  return (m?.sections ?? []).map((s) => ({
+    name: s.name,
+    items: s.items.map((it) => ({ product_id: it.product_id })),
+  }));
 }

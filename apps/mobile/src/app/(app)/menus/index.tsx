@@ -7,14 +7,16 @@ import { createMenu, listMenus, type Menu, ApiError, isConflict } from "@/lib/ap
 import { menuStateLabel } from "@/lib/menu-state";
 import { useLiveRefresh } from "@/lib/live-refresh";
 import { atLeast } from "@/lib/playlist";
+import { isCached, useCached } from "@/lib/screen-cache";
 
 /** Menus the organization publishes to screens. */
 export default function MenusScreen() {
   const router = useRouter();
   const { session } = useAuth();
   const editor = atLeast(session?.role, "editor");
-  const [menus, setMenus] = useState<Menu[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [menus, setMenus] = useCached<Menu[]>("menus", []);
+  // Opens on what it last showed, and refreshes behind it.
+  const [loading, setLoading] = useState(() => !isCached("menus"));
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -28,7 +30,7 @@ export default function MenusScreen() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [setMenus]);
 
   const { refreshing, onRefresh } = useRefresh(load);
   useLiveRefresh(load, 5_000);

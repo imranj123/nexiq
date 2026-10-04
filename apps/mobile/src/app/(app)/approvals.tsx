@@ -4,11 +4,13 @@ import { approveApproval, listApprovals, rejectApproval, type Approval } from "@
 import { ApprovalsView } from "@/components/approvals-view";
 import type { ApprovalsTab } from "@/components/approvals-view-types";
 import { useRefresh } from "@/components/m3/use-refresh";
+import { isCached, useCached } from "@/lib/screen-cache";
 
 export default function ApprovalsScreen() {
   const router = useRouter();
-  const [approvals, setApprovals] = useState<Approval[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [approvals, setApprovals] = useCached<Approval[]>("approvals", []);
+  // Opens on what it last showed, and refreshes behind it.
+  const [loading, setLoading] = useState(() => !isCached("approvals"));
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [tab, setTab] = useState<ApprovalsTab>("pending");
@@ -22,7 +24,7 @@ export default function ApprovalsScreen() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [setApprovals]);
 
   const { refreshing, onRefresh } = useRefresh(load);
 

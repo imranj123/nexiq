@@ -26,6 +26,7 @@ import {
 import { completeOnboarding, hasCompletedOnboarding } from "@/lib/onboarding";
 import { canNotifyNearby, resumeNearbyNotifications, stopNearbyNotifications } from "@/lib/nearby";
 import { clearFleetSnapshot } from "@/components/fleet-widget";
+import { clearScreenCache } from "@/lib/screen-cache";
 
 /** A sign-in waiting on its second factor. */
 export type PendingSignIn =
@@ -186,6 +187,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const chooseOrg = useCallback(
     async (slug: string) => {
       clearFleetSnapshot();
+      clearScreenCache();
       await advance(await apiChooseOrg(slug));
     },
     [advance],
@@ -198,12 +200,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setPending(null);
     setRecoveryCodes(null);
     clearFleetSnapshot();
+    clearScreenCache();
   }, []);
 
   // Started without a session (signed out elsewhere, a reinstall, an expired
   // token): the widget must not keep showing the last fleet it saw.
   useEffect(() => {
-    if (ready && !session) clearFleetSnapshot();
+    if (ready && !session) {
+      clearFleetSnapshot();
+      clearScreenCache();
+    }
   }, [ready, session]);
 
   // "Screen nearby" notifications run only while someone who can add screens

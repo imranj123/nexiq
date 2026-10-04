@@ -63,7 +63,6 @@ import { corner, groupedCorners, typeScale } from "@/constants/m3";
 import { resolvedScheme } from "@/theme/appearance";
 import { palette } from "@/theme/material";
 import { M3Field } from "./fields";
-import { arriving, useSettled } from "./stagger";
 import { haptics, withHaptic } from "@/lib/haptics";
 import type {
   M3BannerProps,
@@ -213,7 +212,6 @@ export function M3Screen({
   refreshing,
   onRefresh,
 }: M3ScreenProps) {
-  const settled = useSettled();
   // The Compose tree draws edge to edge, so the app bar owes the status bar
   // its inset.
   const insets = useSafeAreaInsets();
@@ -297,8 +295,7 @@ export function M3Screen({
       verticalArrangement={{ spacedBy: 2 }}
     >
       {pinned ? null : headline}
-      {/* What opens with the screen just shows; what arrives later eases in. */}
-      {arriving(children, M3Appear, settled)}
+      {children}
     </LazyColumn>
   );
 
@@ -773,23 +770,23 @@ export function M3Empty({ title, body, icon }: M3EmptyProps) {
 }
 
 /** Hidden for the first frame when it should animate, then shown. */
-function useShownAfterMount(animate: boolean, delay = 0) {
+function useShownAfterMount(animate: boolean) {
   const [shown, setShown] = useState(!animate);
   useEffect(() => {
     if (shown) return;
-    const timer = setTimeout(() => setShown(true), 16 + delay);
+    const timer = setTimeout(() => setShown(true), 16);
     return () => clearTimeout(timer);
-  }, [shown, delay]);
+  }, [shown]);
   return shown;
 }
 
 /**
- * Something new arriving in a list (a screen just linked, a page's cards on
- * first load): Compose's own enter transition, fading in as it grows into
+ * Something new arriving in a list (a screen just linked, an upload):
+ * Compose's own enter transition, fading in as it grows into
  * its place. Compose only animates a view that mounts hidden, hence the hook.
  */
-export function M3Appear({ children, animate = true, delay = 0 }: M3AppearProps) {
-  const shown = useShownAfterMount(animate, delay);
+export function M3Appear({ children, animate = true }: M3AppearProps) {
+  const shown = useShownAfterMount(animate);
   return (
     <AnimatedVisibility
       visible={shown}

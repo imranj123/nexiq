@@ -155,8 +155,6 @@ export interface M3AppearProps {
   children: ReactNode;
   /** Animate it in when it mounts; false draws it at once. */
   animate?: boolean;
-  /** How long after mounting it starts, in ms: lets a page stagger its parts. */
-  delay?: number;
 }
 
 export interface M3OfflineProps {

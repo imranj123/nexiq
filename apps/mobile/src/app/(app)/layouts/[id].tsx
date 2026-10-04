@@ -27,6 +27,7 @@ import {
   M3Section,
   M3ZonePreview,
 } from "@/components/m3";
+import { isCached, useCached } from "@/lib/screen-cache";
 
 type ContentMode = "playlist" | "media" | "widget";
 
@@ -51,11 +52,11 @@ function zoneContentMode(zone: Zone): ContentMode {
 export default function LayoutDetailScreen() {
   const { id = "" } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const [layout, setLayout] = useState<Layout | null>(null);
-  const [zones, setZones] = useState<Zone[]>([]);
-  const [playlists, setPlaylists] = useState<Playlist[]>([]);
-  const [media, setMedia] = useState<MediaAsset[]>([]);
-  const [widgets, setWidgets] = useState<Widget[]>([]);
+  const [layout, setLayout] = useCached<Layout | null>(`layout:${id}`, null);
+  const [zones, setZones] = useCached<Zone[]>(`layout-zones:${id}`, []);
+  const [playlists, setPlaylists] = useCached<Playlist[]>("playlists", []);
+  const [media, setMedia] = useCached<MediaAsset[]>("media:assets", []);
+  const [widgets, setWidgets] = useCached<Widget[]>("widgets", []);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /**
    * What the operator said this zone should show, which is not always what its
@@ -66,7 +67,8 @@ export default function LayoutDetailScreen() {
    * is picked; it is cleared whenever the selected zone changes.
    */
   const [modeChoice, setModeChoice] = useState<ContentMode | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Opens on what it last showed, and refreshes behind it.
+  const [loading, setLoading] = useState(() => !isCached(`layout:${id}`));
   const [saving, setSaving] = useState(false);
   const [picking, setPicking] = useState<"content" | "mode" | "fit" | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -97,7 +99,7 @@ export default function LayoutDetailScreen() {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, setLayout, setZones, setPlaylists, setMedia, setWidgets]);
 
   useEffect(() => {
     void load();

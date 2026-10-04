@@ -19,6 +19,7 @@ import {
 import { menuPublishable, menuStateLabel } from "@/lib/menu-state";
 import { useLiveRefresh } from "@/lib/live-refresh";
 import { atLeast } from "@/lib/playlist";
+import { isCached, useCached } from "@/lib/screen-cache";
 
 function money(cents: number, currency: string) {
   const text = (cents / 100).toFixed(2);
@@ -45,8 +46,9 @@ export default function MenuScreen() {
   const { session } = useAuth();
   const publisher = atLeast(session?.role, "publisher");
   const editor = atLeast(session?.role, "editor");
-  const [menu, setMenu] = useState<Menu | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [menu, setMenu] = useCached<Menu | null>(`menu:${id}`, null);
+  // Opens on what it last showed, and refreshes behind it.
+  const [loading, setLoading] = useState(() => !isCached(`menu:${id}`));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [offerFor, setOfferFor] = useState<MenuItem | null>(null);
@@ -61,7 +63,7 @@ export default function MenuScreen() {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, setMenu]);
 
   const { refreshing, onRefresh } = useRefresh(load);
   useLiveRefresh(load, 5_000);

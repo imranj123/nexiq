@@ -8,6 +8,7 @@ import {
 } from "@/lib/api";
 import { ReportsView } from "@/components/reports-view";
 import { useRefresh } from "@/components/m3/use-refresh";
+import { isCached, useCached } from "@/lib/screen-cache";
 
 const EMPTY_SUMMARY: PlaysSummary = {
   total_plays: 0,
@@ -17,9 +18,10 @@ const EMPTY_SUMMARY: PlaysSummary = {
 
 export default function ReportsScreen() {
   const router = useRouter();
-  const [summary, setSummary] = useState<PlaysSummary>(EMPTY_SUMMARY);
-  const [uptime, setUptime] = useState<UptimeDevice[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [summary, setSummary] = useCached<PlaysSummary>("reports:plays", EMPTY_SUMMARY);
+  const [uptime, setUptime] = useCached<UptimeDevice[]>("reports:uptime", []);
+  // Opens on what it last showed, and refreshes behind it.
+  const [loading, setLoading] = useState(() => !isCached("reports:uptime"));
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
@@ -36,7 +38,7 @@ export default function ReportsScreen() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [setSummary, setUptime]);
 
   const { refreshing, onRefresh } = useRefresh(load);
 

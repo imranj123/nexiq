@@ -20,6 +20,8 @@ import { startLiveRefresh } from "@/lib/live-refresh";
 import { steadyPreview, toPreviewUri } from "@/lib/media-preview";
 import { MediaUpload, UploadCancelled, pickedType } from "@/lib/media-upload";
 import { forgetSource, pruneSources, rememberSource, sourceFor } from "@/lib/upload-sources";
+import { isCached, useCached } from "@/lib/screen-cache";
+import { useArrivals } from "@/lib/arrivals";
 
 /** How long an image holds the screen in a playlist made from the library. */
 export const IMAGE_SECONDS = 10;
@@ -77,12 +79,13 @@ export interface FolderSummary extends MediaFolder {
  * platforms' views draw from this; only how they look differs.
  */
 export function useMediaLibrary(folderId?: string) {
-  const [folders, setFolders] = useState<MediaFolder[]>([]);
-  const [media, setMedia] = useState<MediaAsset[]>([]);
+  // Opens on the library it last showed, and refreshes behind it.
+  const [folders, setFolders] = useCached<MediaFolder[]>("media:folders", []);
+  const [media, setMedia] = useCached<MediaAsset[]>("media:assets", []);
   // Resolved once per asset when the list loads, so rendering stays free of
   // filesystem work.
-  const [previews, setPreviews] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(true);
+  const [previews, setPreviews] = useCached<Record<string, string>>("media:previews", {});
+  const [loading, setLoading] = useState(() => !isCached("media:assets"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -116,7 +119,7 @@ export function useMediaLibrary(folderId?: string) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [setMedia, setFolders, setPreviews]);
 
   const { refreshing, onRefresh } = useRefresh(load);
 
@@ -136,6 +139,11 @@ export function useMediaLibrary(folderId?: string) {
         .filter((asset) => (asset.folder_id ?? undefined) === (folderId ?? undefined))
         .sort((a, b) => stamp(b) - stamp(a)),
     [media, folderId],
+  );
+
+  const freshIds = useArrivals(
+    media.map((asset) => asset.id),
+    !loading,
   );
 
   const summaries = useMemo<FolderSummary[]>(
@@ -311,7 +319,7 @@ export function useMediaLibrary(folderId?: string) {
         setFolders((prev) => [...prev, created]);
         return created;
       }),
-    [run],
+    [run, setFolders],
   );
 
   const rename = useCallback(
@@ -320,7 +328,7 @@ export function useMediaLibrary(folderId?: string) {
         const updated = await renameFolder(id, name, folders.find((item) => item.id === id)?.version);
         setFolders((prev) => prev.map((item) => (item.id === id ? { ...item, ...updated } : item)));
       }),
-    [folders, run],
+    [folders, run, setFolders],
   );
 
   const removeFolder = useCallback(
@@ -331,7 +339,7 @@ export function useMediaLibrary(folderId?: string) {
         // Its contents moved to the top level on the server.
         setMedia((prev) => prev.map((asset) => (asset.folder_id === id ? { ...asset, folder_id: null } : asset)));
       }),
-    [folders, run],
+    [folders, run, setFolders, setMedia],
   );
 
   const move = useCallback(
@@ -345,7 +353,7 @@ export function useMediaLibrary(folderId?: string) {
         const where = target ? folders.find((item) => item.id === target)?.name : "the top level";
         setNotice(`Moved ${assetIds.length === 1 ? "1 item" : `${assetIds.length} items`} to ${where ?? "the folder"}`);
       }),
-    [folders, media, run],
+    [folders, media, run, setMedia],
   );
 
   const remove = useCallback(
@@ -357,7 +365,7 @@ export function useMediaLibrary(folderId?: string) {
         }
         setMedia((prev) => prev.filter((asset) => !assetIds.includes(asset.id)));
       }),
-    [media, run],
+    [media, run, setMedia],
   );
 
   /** A playlist of these assets, in the order given. */
@@ -403,6 +411,8 @@ export function useMediaLibrary(folderId?: string) {
     summaries: folderId ? [] : summaries,
     media: here,
     previews,
+    /** Items that just joined the library (an upload): they animate in. */
+    freshIds,
     upload,
     addFolder,
     rename,
