@@ -19,6 +19,7 @@ export function DeviceUpdateView({
   onDismissError,
   onInstall,
   onUpdateFromPhone,
+  onHistory,
 }: DeviceUpdateViewProps) {
   if (loading) {
     return (
@@ -49,6 +50,7 @@ export function DeviceUpdateView({
             body={update?.version ? `This screen runs ${update.version}, the newest on its channel.` : "Nothing newer is available."}
           />
         )}
+        {device ? <HistoryRow onPress={onHistory} /> : null}
       </M3Screen>
     );
   }
@@ -137,6 +139,24 @@ export function DeviceUpdateView({
         meta={`If ${rel.version} doesn't start properly, the screen returns to ${current} on its own.`}
         leadingIcon={require("@/assets/icons/history.xml")}
       />
+
+      <HistoryRow onPress={onHistory} />
     </M3Screen>
+  );
+}
+
+function HistoryRow({ onPress }: { onPress: () => void }) {
+  return (
+    <>
+      <M3Section label="History" />
+      <M3Row
+        index={0}
+        count={1}
+        title="Update history"
+        meta="Past updates and how they went"
+        leadingIcon={require("@/assets/icons/history.xml")}
+        onPress={onPress}
+      />
+    </>
   );
 }

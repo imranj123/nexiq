@@ -62,6 +62,7 @@ export default function DeviceUpdateScreen() {
       onDismissError={() => setError("")}
       onInstall={() => void install()}
       onUpdateFromPhone={() => router.push(`/(app)/update/${id}` as never)}
+      onHistory={() => router.push(`/(app)/device-updates/${id}` as never)}
     />
   );
 }

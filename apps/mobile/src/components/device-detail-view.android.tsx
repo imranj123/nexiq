@@ -77,7 +77,6 @@ export function DeviceDetailView({
   update,
   lastUpdate,
   onOpenUpdate,
-  onUpdateHistory,
   onOpenLayout,
   onBack,
 }: DeviceDetailViewProps) {
@@ -322,7 +321,7 @@ export function DeviceDetailView({
       ) : null}
 
       {software ? (
-        <SoftwareCard software={software} onOpen={onOpenUpdate} onHistory={onUpdateHistory} />
+        <SoftwareCard software={software} onOpen={onOpenUpdate} />
       ) : null}
 
       <CardHeading title="Content" />
@@ -394,19 +393,12 @@ function StatCard({
  * while one runs, and how the last one ended. Installing is on the update
  * sheet, which says what's new and what will happen first.
  */
-function SoftwareCard({
-  software,
-  onOpen,
-  onHistory,
-}: {
-  software: UpdateSummary;
-  onOpen: () => void;
-  onHistory: () => void;
-}) {
+/** The screen's software; tapping it opens Software Update, with its history. */
+function SoftwareCard({ software, onOpen }: { software: UpdateSummary; onOpen: () => void }) {
   const tone = software.available ? "tonal" : "surface";
   const failed = software.outcome?.tone === "error";
   return (
-    <Card tone={tone}>
+    <Card tone={tone} onPress={onOpen}>
       <CardRow>
         <IconBlob
           icon={require("@/assets/icons/system_update.xml")}
@@ -420,6 +412,7 @@ function SoftwareCard({
           <CardTitle tone={tone}>{software.title}</CardTitle>
           <CardCaption tone={tone}>{software.caption}</CardCaption>
         </Grow>
+        <Icon source={require("@/assets/icons/chevron_right.xml")} size={22} tint={palette.onSurfaceVariant} />
       </CardRow>
       {software.steps ? (
         <Column verticalArrangement={{ spacedBy: 10 }}>
@@ -481,7 +474,6 @@ function SoftwareCard({
       {software.available ? (
         <M3Button title={failed ? "Try again" : "See what's new"} onPress={onOpen} />
       ) : null}
-      <M3Button title="Update history" variant="outlined" onPress={onHistory} />
     </Card>
   );
 }

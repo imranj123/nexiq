@@ -15,6 +15,7 @@ import {
   Grow,
   IconBlob,
   StatusPill,
+  stateColors,
 } from "@/components/m3/cards.android";
 import type { DeviceUpdateViewProps } from "@/components/device-update-view-types";
 
@@ -35,6 +36,7 @@ export function DeviceUpdateView({
   onDismissError,
   onInstall,
   onUpdateFromPhone,
+  onHistory,
 }: DeviceUpdateViewProps) {
   if (loading) {
     return (
@@ -59,12 +61,21 @@ export function DeviceUpdateView({
             body="NEXIQ didn’t answer. Check your connection and try again."
           />
         ) : (
-          <M3Empty
-            icon={require("@/assets/icons/check_circle.xml")}
-            title="Up to date"
-            body={update?.version ? `This screen runs ${update.version}, the newest on its channel.` : "Nothing newer is available."}
-          />
+          <Card tone="hero" spacing={16}>
+            <CardRow>
+              <Grow>
+                <CardCaption tone="hero">NEXIQ OS</CardCaption>
+                <BigValue value={update?.version || "—"} size={44} tone="hero" />
+              </Grow>
+              <IconBlob icon={require("@/assets/icons/check_circle.xml")} shape="burst" emphasis size={60} tone="hero" />
+            </CardRow>
+            <CardRow>
+              <StatusPill tone="hero" color={stateColors().online} label="Up to date" />
+            </CardRow>
+            <CardCaption tone="hero">The newest version on this screen’s channel.</CardCaption>
+          </Card>
         )}
+        {device ? <HistoryCard onPress={onHistory} /> : null}
       </M3Screen>
     );
   }
@@ -170,7 +181,24 @@ export function DeviceUpdateView({
           body={`If ${rel.version} doesn’t start properly, the screen returns to ${current} on its own.`}
         />
       </Card>
+
+      <HistoryCard onPress={onHistory} />
     </M3Screen>
+  );
+}
+
+function HistoryCard({ onPress }: { onPress: () => void }) {
+  return (
+    <Card onPress={onPress}>
+      <CardRow>
+        <IconBlob icon={require("@/assets/icons/history.xml")} shape="cookie" size={44} />
+        <Grow>
+          <CardTitle>Update history</CardTitle>
+          <CardCaption>Past updates and how they went</CardCaption>
+        </Grow>
+        <Icon source={require("@/assets/icons/chevron_right.xml")} size={22} tint={palette.onSurfaceVariant} />
+      </CardRow>
+    </Card>
   );
 }
 

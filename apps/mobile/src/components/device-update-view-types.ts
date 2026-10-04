@@ -13,4 +13,6 @@ export interface DeviceUpdateViewProps {
   onInstall: () => void;
   /** Opens carrying the update over from this phone. */
   onUpdateFromPhone: () => void;
+  /** Opens the screen's past updates. */
+  onHistory: () => void;
 }

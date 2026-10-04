@@ -42,8 +42,6 @@ export interface DeviceDetailViewProps {
   lastUpdate: UpdateAttempt | null;
   /** Opens the update sheet: what's new, and Update now. */
   onOpenUpdate: () => void;
-  /** Opens the screen's update history. */
-  onUpdateHistory: () => void;
   /** Opens the assigned layout's editor, or the layouts list when none is set. */
   onOpenLayout: () => void;
   onBack: () => void;

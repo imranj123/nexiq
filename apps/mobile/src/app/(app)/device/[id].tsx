@@ -160,7 +160,6 @@ export default function DeviceDetailScreen() {
       update={update}
       lastUpdate={lastUpdate}
       onOpenUpdate={() => router.push(`/(app)/device-update/${id}` as never)}
-      onUpdateHistory={() => router.push(`/(app)/device-updates/${id}` as never)}
       onOpenLayout={() =>
         router.push((device?.layout_id ? `/(app)/layouts/${device.layout_id}` : "/(app)/layouts") as never)
       }

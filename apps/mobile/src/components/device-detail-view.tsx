@@ -48,7 +48,6 @@ export function DeviceDetailView({
   update,
   lastUpdate,
   onOpenUpdate,
-  onUpdateHistory,
   onOpenLayout,
   onBack,
 }: DeviceDetailViewProps) {
@@ -233,6 +232,7 @@ export function DeviceDetailView({
             count={1}
             title={software.title}
             meta={software.caption}
+            onPress={onOpenUpdate}
             caption={software.teaser && !software.outcome ? `New: ${software.teaser}` : undefined}
             badge={
               software.available
@@ -271,7 +271,6 @@ export function DeviceDetailView({
               onPress={onOpenUpdate}
             />
           ) : null}
-          <M3Button title="Update history" variant="outlined" onPress={onUpdateHistory} />
         </>
       ) : null}
 
