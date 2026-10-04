@@ -51,7 +51,11 @@ jobs:
           HOST: ${{ secrets.HOSTINGER_HOST }}
           USER: ${{ secrets.HOSTINGER_USER }}
         run: |
-          ssh "$USER@$HOST" 'bash -se' <<'REMOTE'
+          # The script reaches the VPS on ssh's stdin. Anything in it that
+          # reads stdin would eat the rest and the run would pass half done,
+          # so each such command reads /dev/null, and the run passes only
+          # when the last line printed is the script's own.
+          ssh "$USER@$HOST" 'bash -se' <<'REMOTE' | tee deploy.log
           set -euo pipefail
 
           SOURCE_DIR="/opt/nexiq"
@@ -89,7 +93,7 @@ jobs:
             -f "$COMPOSE_FILE" \
             --env-file "$NEXIQ_ENV_FILE" \
             --profile tools \
-            run --rm migrate
+            run --rm -T migrate </dev/null
 
           echo "==> Initializing S3..."
           sudo -n docker compose \
@@ -111,3 +115,7 @@ jobs:
 
           echo "==> Deployment complete."
           REMOTE
+          tail -n 1 deploy.log | grep -qx '==> Deployment complete.' || {
+            echo "::error::The deploy script stopped before its last step."
+            exit 1
+          }
