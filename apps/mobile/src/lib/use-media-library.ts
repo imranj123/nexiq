@@ -19,6 +19,7 @@ import { useRefresh } from "@/components/m3/use-refresh";
 import { startLiveRefresh } from "@/lib/live-refresh";
 import { steadyPreview, toPreviewUri } from "@/lib/media-preview";
 import { MediaUpload, UploadCancelled, pickedType } from "@/lib/media-upload";
+import { forgetSource, pruneSources, rememberSource, sourceFor } from "@/lib/upload-sources";
 
 /** How long an image holds the screen in a playlist made from the library. */
 export const IMAGE_SECONDS = 10;
@@ -38,6 +39,13 @@ const problems: Record<string, string> = {
   fetch_failed: "Couldn't fetch its link",
   internal: "Processing failed; try again",
 };
+
+/** Failures that were the file's own: sending it again would fail the same way. */
+const REFUSED = new Set(["unsupported_type", "too_large", "infected"]);
+
+/** Whether an item can be sent again: it failed for a reason other than the file. */
+export const canRetryMedia = (asset: Pick<MediaAsset, "status" | "error">) =>
+  asset.status === "failed" && !REFUSED.has(asset.error ?? "");
 
 /** The line under an item's name: its kind and length, or where it is. */
 export function mediaCaption(asset: MediaAsset): string {
@@ -93,6 +101,7 @@ export function useMediaLibrary(folderId?: string) {
       ]);
       setMedia(assets);
       setFolders(folderList);
+      pruneSources(assets);
       setPreviews((shown) =>
         Object.fromEntries(
           assets.flatMap((asset) => {
@@ -167,9 +176,13 @@ export function useMediaLibrary(folderId?: string) {
     [load],
   );
 
-  /** Sends each upload in parts; one that fails is kept for Retry to resume. */
+  /**
+   * Sends each upload in parts; one that fails is kept for Retry to resume.
+   * `replacing` is a failed item these uploads stand in for: it is deleted
+   * once they all arrive.
+   */
   const send = useCallback(
-    async (uploads: MediaUpload[]) => {
+    async (uploads: MediaUpload[], replacing?: MediaAsset) => {
       setError("");
       setBusy(true);
       const total = uploads.reduce((n, u) => n + u.size, 0);
@@ -184,6 +197,7 @@ export function useMediaLibrary(folderId?: string) {
           await u.run();
         } catch (err) {
           if (err instanceof UploadCancelled) continue;
+          if (u.media) rememberSource(u.media.id, u.file);
           stopped.push(u);
           reason =
             err instanceof ApiError && err.code === "quota_exceeded"
@@ -192,6 +206,12 @@ export function useMediaLibrary(folderId?: string) {
                 ? err.message
                 : "Upload failed";
         }
+      }
+      // A file that arrived may still fail to process: keep where it came from.
+      for (const u of uploads) if (u.media && !stopped.includes(u)) rememberSource(u.media.id, u.file);
+      if (replacing && !stopped.length) {
+        await deleteMedia(replacing.id, replacing.version).catch(() => undefined);
+        forgetSource(replacing.id);
       }
       failed.current = stopped;
       setProgress(null);
@@ -210,7 +230,7 @@ export function useMediaLibrary(folderId?: string) {
   );
 
   const upload = useCallback(
-    async (source: "library" | "camera") => {
+    async (source: "library" | "camera", replacing?: MediaAsset) => {
       setError("");
       const perm =
         source === "library"
@@ -231,8 +251,9 @@ export function useMediaLibrary(folderId?: string) {
           ? await ImagePicker.launchImageLibraryAsync({
               mediaTypes: ["images", "videos"],
               quality: 0.85,
-              allowsMultipleSelection: true,
-              selectionLimit: 20,
+              // Picking again for a failed item takes the one file.
+              allowsMultipleSelection: !replacing,
+              selectionLimit: replacing ? 1 : 20,
             })
           : await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.85 });
       if (result.canceled || !result.assets?.length) return;
@@ -247,12 +268,34 @@ export function useMediaLibrary(folderId?: string) {
             contentType: pickedType(fileName, asset.mimeType, isVideo),
             size: asset.fileSize ?? undefined,
           },
-          { folderId, tags: ["mobile"] },
+          { folderId: replacing ? (replacing.folder_id ?? undefined) : folderId, tags: ["mobile"] },
         );
       });
-      await send(uploads);
+      await send(uploads, replacing);
     },
     [folderId, send],
+  );
+
+  /**
+   * Sends a failed item again: resumes an upload that stopped, or sends the
+   * file it came from if it's still on this phone, or asks for the file again.
+   * The failed item is replaced by the new one.
+   */
+  const retryItem = useCallback(
+    async (asset: MediaAsset) => {
+      const stopped = failed.current.find((u) => u.media?.id === asset.id);
+      if (stopped) {
+        await send([stopped]);
+        return;
+      }
+      const file = sourceFor(asset.id);
+      if (file) {
+        await send([new MediaUpload(file, { folderId: asset.folder_id ?? undefined, tags: ["mobile"] })], asset);
+        return;
+      }
+      await upload("library", asset);
+    },
+    [send, upload],
   );
 
   /** Retry: resumes uploads that stopped, else reads the library again. */
@@ -308,7 +351,10 @@ export function useMediaLibrary(folderId?: string) {
   const remove = useCallback(
     (assetIds: string[]) =>
       run("Delete failed", async () => {
-        for (const id of assetIds) await deleteMedia(id, media.find((asset) => asset.id === id)?.version);
+        for (const id of assetIds) {
+          await deleteMedia(id, media.find((asset) => asset.id === id)?.version);
+          forgetSource(id);
+        }
         setMedia((prev) => prev.filter((asset) => !assetIds.includes(asset.id)));
       }),
     [media, run],
@@ -347,6 +393,7 @@ export function useMediaLibrary(folderId?: string) {
     dismissError: () => setError(""),
     dismissNotice: () => setNotice(""),
     retry,
+    retryItem,
     /** Bytes sent of the uploads in progress, or null. */
     progress,
     folder,

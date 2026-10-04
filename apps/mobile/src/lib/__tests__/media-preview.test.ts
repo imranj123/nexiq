@@ -6,6 +6,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 
 jest.mock("expo-file-system", () => ({ Directory: class {}, File: class {}, Paths: {} }));
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- loads after the mock above
 const { steadyPreview } = require("../media-preview") as typeof import("../media-preview");
 
 const signed = (path: string, date: string, expires = 3600, sig = "a") =>

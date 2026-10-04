@@ -18,7 +18,7 @@ import {
 } from "@expo/ui/swift-ui";
 import { buttonStyle, font, foregroundStyle, frame, lineLimit, padding } from "@expo/ui/swift-ui/modifiers";
 import type { MediaAsset } from "@/lib/api";
-import { mediaCaption, type FolderSummary } from "@/lib/use-media-library";
+import { canRetryMedia, mediaCaption, type FolderSummary } from "@/lib/use-media-library";
 import { palette } from "@/theme/material";
 import { M3Dialog, M3PromptDialog } from "@/components/m3";
 import type { ContentViewProps } from "../content-view-types";
@@ -249,6 +249,7 @@ export function ContentView({ library, folderId, onOpenFolder, onBack }: Content
               onMove={(target) => void library.move([item.id], target)}
               onDelete={() => setConfirm({ kind: "asset", asset: item })}
               onPlaylist={() => setPicked([item.id])}
+              onRetry={canRetryMedia(item) ? () => void library.retryItem(item) : undefined}
             />
           ))}
           {row.length === 1 ? <HalfFiller /> : null}
@@ -319,6 +320,7 @@ function MediaCard({
   onMove,
   onDelete,
   onPlaylist,
+  onRetry,
 }: {
   asset: MediaAsset;
   preview?: string;
@@ -329,6 +331,8 @@ function MediaCard({
   onMove: (target: string | null) => void;
   onDelete: () => void;
   onPlaylist: () => void;
+  /** Sends a failed item again; absent when it can't be. */
+  onRetry?: () => void;
 }) {
   const picking = order !== undefined;
   const card = (
@@ -354,6 +358,7 @@ function MediaCard({
     <WithMenu
       items={
         <>
+          {onRetry ? <Button label="Try Again" systemImage="arrow.clockwise" onPress={onRetry} /> : null}
           {moveTargets.length ? (
             <Menu label="Move to" systemImage="folder">
               {moveTargets.map((target) => (

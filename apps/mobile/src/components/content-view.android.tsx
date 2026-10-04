@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Box, Column, Icon, Image, Row, Text } from "@expo/ui/jetpack-compose";
 import { background, clip, fillMaxWidth, height, padding, Shapes, size } from "@expo/ui/jetpack-compose/modifiers";
 import type { MediaAsset } from "@/lib/api";
-import { mediaCaption, type FolderSummary } from "@/lib/use-media-library";
+import { canRetryMedia, mediaCaption, type FolderSummary } from "@/lib/use-media-library";
 import { typeScale } from "@/constants/m3";
 import { palette } from "@/theme/material";
 import {
@@ -187,6 +187,9 @@ export function ContentView({ library, folderId, onOpenFolder, onBack }: Content
             visible={sheet?.kind === "asset"}
             title={sheet?.kind === "asset" ? sheet.asset.name : ""}
             options={[
+              ...(sheet?.kind === "asset" && canRetryMedia(sheet.asset)
+                ? [{ id: "retry", label: "Try again", icon: require("@/assets/icons/refresh.xml") }]
+                : []),
               ...(moveTargets.length ? [{ id: "move", label: "Move to folder", icon: require("@/assets/icons/drive_file_move.xml") }] : []),
               { id: "playlist", label: "New playlist from here", icon: require("@/assets/icons/playlist_add.xml") },
               { id: "delete", label: "Delete", icon: require("@/assets/icons/close.xml") },
@@ -196,7 +199,8 @@ export function ContentView({ library, folderId, onOpenFolder, onBack }: Content
               if (sheet?.kind !== "asset") return;
               const asset = sheet.asset;
               after(() => {
-                if (choice === "move") setSheet({ kind: "move", asset });
+                if (choice === "retry") void library.retryItem(asset);
+                else if (choice === "move") setSheet({ kind: "move", asset });
                 else if (choice === "playlist") setPicked([asset.id]);
                 else setConfirm({ kind: "asset", asset });
               });
