@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import * as SplashScreen from "expo-splash-screen";
+import * as SystemUI from "expo-system-ui";
 import { AppState, LogBox } from "react-native";
 import { M3Launch, M3Offline } from "@/components/m3";
 import { Stack, useRouter, useSegments } from "expo-router";
@@ -142,6 +143,14 @@ export default function RootLayout() {
   useEffect(() => {
     loadAppearanceChoice().finally(() => setAppearanceReady(true));
   }, []);
+
+  // The window behind every screen takes the theme's background: during a
+  // transition or a back swipe the window shows for a frame, and left white it
+  // flashed between screens.
+  useEffect(() => {
+    if (!appearanceReady) return;
+    void SystemUI.setBackgroundColorAsync(palette.background).catch(() => undefined);
+  }, [appearanceReady, paletteRevision]);
 
   if (!appearanceReady) return null;
 
