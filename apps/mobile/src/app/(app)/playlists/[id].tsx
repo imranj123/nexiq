@@ -25,7 +25,6 @@ import {
   textSlide,
 } from "@/lib/playlist";
 import {
-  M3Banner,
   M3Button,
   M3Dialog,
   M3Empty,
@@ -262,8 +261,16 @@ export default function PlaylistEditorScreen() {
 
   if (!playlist) {
     return (
-      <M3Screen title="Playlist" onBack={router.back}>
-        <M3Banner message={error || "Playlist not found"} onRetry={load} />
+      <M3Screen
+        title="Playlist"
+        onBack={router.back}
+        snackbar={{ message: error, actionLabel: "Retry", onAction: () => void load(), onDismiss: () => setError("") }}
+      >
+        <M3Empty
+          icon={error ? require("@/assets/icons/wifi_off.xml") : require("@/assets/icons/playlist_play.xml")}
+          title={error ? "Can’t load this playlist" : "Playlist not found"}
+          body={error ? "NEXIQ didn’t answer. Check your connection and try again." : "It may have been deleted."}
+        />
       </M3Screen>
     );
   }

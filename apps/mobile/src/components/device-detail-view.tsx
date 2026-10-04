@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
 import {
-  M3Banner,
   M3Button,
   M3Dialog,
   M3Empty,
@@ -78,18 +77,22 @@ export function DeviceDetailView({
   }
 
   if (!device) {
-    // The banner says what went wrong; the placeholder below it is what stops
-    // the rest of the page reading as a screen that failed to draw. A lone
-    // banner over an empty page looks like a second, silent failure.
+    // Nothing to show: the placeholder says so, and what went wrong goes to
+    // the snackbar at the bottom with Retry, like every other screen.
     return (
-      <M3Screen title="Screen" onBack={onBack}>
-        <M3Banner message={error || "Screen not found"} onRetry={onRetry} />
+      <M3Screen
+        title="Screen"
+        onBack={onBack}
+        refreshing={refreshing}
+        onRefresh={onRefresh}
+        snackbar={{ message: error, actionLabel: "Retry", onAction: onRetry, onDismiss: onDismissError }}
+      >
         <M3Empty
-          icon={require("@/assets/icons/monitor.xml")}
+          icon={error ? require("@/assets/icons/wifi_off.xml") : require("@/assets/icons/monitor.xml")}
           title={error ? "Can’t reach this screen" : "Screen not found"}
           body={
             error
-              ? "The fleet service didn’t answer. Check the connection and try again."
+              ? "NEXIQ didn’t answer. Check your connection; it tries again on its own."
               : "It may have been removed from this organisation."
           }
         />

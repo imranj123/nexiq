@@ -4,7 +4,7 @@ import { getDevice, getDeviceUpdate, updateDeviceOS, type Device, type DeviceUpd
 import { useLiveRefresh } from "@/lib/live-refresh";
 import { notesLines } from "@/lib/update-steps";
 import { formatBytes } from "@/components/device-format";
-import { M3Banner, M3Button, M3Empty, M3Loading, M3Row, M3Screen, M3Section } from "@/components/m3";
+import { M3Button, M3Empty, M3Loading, M3Row, M3Screen, M3Section } from "@/components/m3";
 
 /**
  * The update sheet: the newer version a screen can take, what's new in it,
@@ -63,9 +63,17 @@ export default function DeviceUpdateScreen() {
   const rel = update?.available;
   if (!device || !update || !rel) {
     return (
-      <M3Screen title="Software Update" onBack={router.back}>
+      <M3Screen
+        title="Software Update"
+        onBack={router.back}
+        snackbar={{ message: error, actionLabel: "Retry", onAction: () => void load(), onDismiss: () => setError("") }}
+      >
         {error ? (
-          <M3Banner message={error} onRetry={load} />
+          <M3Empty
+            icon={require("@/assets/icons/wifi_off.xml")}
+            title="Can’t check for updates"
+            body="NEXIQ didn’t answer. Check your connection and try again."
+          />
         ) : (
           <M3Empty
             icon={require("@/assets/icons/check_circle.xml")}

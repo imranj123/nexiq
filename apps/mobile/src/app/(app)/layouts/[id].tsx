@@ -17,7 +17,6 @@ import {
 } from "@/lib/api";
 import { MediaUpload, pickedType } from "@/lib/media-upload";
 import {
-  M3Banner,
   M3Button,
   M3Empty,
   M3Fab,
@@ -221,8 +220,16 @@ export default function LayoutDetailScreen() {
 
   if (!layout) {
     return (
-      <M3Screen title="Layout" onBack={router.back}>
-        <M3Banner message={error || "Layout not found"} onRetry={load} />
+      <M3Screen
+        title="Layout"
+        onBack={router.back}
+        snackbar={{ message: error, actionLabel: "Retry", onAction: () => void load(), onDismiss: () => setError("") }}
+      >
+        <M3Empty
+          icon={error ? require("@/assets/icons/wifi_off.xml") : require("@/assets/icons/dashboard.xml")}
+          title={error ? "Can’t load this layout" : "Layout not found"}
+          body={error ? "NEXIQ didn’t answer. Check your connection and try again." : "It may have been deleted."}
+        />
       </M3Screen>
     );
   }
