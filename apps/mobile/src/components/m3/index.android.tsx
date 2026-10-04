@@ -82,6 +82,7 @@ import type {
   M3ZonePreviewProps,
   M3ButtonProps,
   M3EmptyProps,
+  M3OfflineProps,
   M3LoadingProps,
   M3MeterProps,
   M3StatProps,
@@ -763,6 +764,59 @@ export function M3Empty({ title, body, icon }: M3EmptyProps) {
         {body}
       </Text>
     </Column>
+  );
+}
+
+/**
+ * The whole screen, when the app opened signed in but couldn't reach the
+ * cloud: what happened, and Try again. It rises in with Compose's own
+ * enter transition, and while a check runs the Expressive loading indicator
+ * morphs where the icon was.
+ */
+export function M3Offline({ checking, onRetry }: M3OfflineProps) {
+  // Compose only animates a view that mounts hidden, so it's shown a frame later.
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(true), 16);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <Host style={{ flex: 1 }} colorScheme={resolvedScheme()} useViewportSizeMeasurement>
+      <Box modifiers={[fillMaxSize(), background(palette.background)]} contentAlignment="center">
+        <AnimatedVisibility
+          visible={shown}
+          enterTransition={EnterTransition.fadeIn().plus(EnterTransition.scaleIn({ initialScale: 0.92 }))}
+        >
+          <Column
+            modifiers={[fillMaxWidth(), padding(32, 0, 32, 0)]}
+            horizontalAlignment="center"
+            verticalArrangement={{ spacedBy: 16 }}
+          >
+            <Box
+              modifiers={[
+                size(112, 112),
+                clip(Shapes.RoundedCorner(corner.extraLargeIncreased)),
+                background(palette.secondaryContainer),
+              ]}
+              contentAlignment="center"
+            >
+              {checking ? (
+                <LoadingIndicator color={palette.onSecondaryContainer} />
+              ) : (
+                <Icon source={require("@/assets/icons/wifi_off.xml")} size={48} tint={palette.onSecondaryContainer} />
+              )}
+            </Box>
+            <Text style={{ ...typeScale.headlineMedium, textAlign: "center" }} color={palette.onSurface}>
+              Can’t reach NEXIQ
+            </Text>
+            <Text style={{ ...typeScale.bodyLarge, textAlign: "center" }} color={palette.onSurfaceVariant}>
+              Your phone is offline, or NEXIQ isn’t answering. Your screens keep playing what they have. This tries again on its own.
+            </Text>
+            <M3Button title={checking ? "Checking…" : "Try again"} disabled={checking} layout="inline" onPress={onRetry} />
+          </Column>
+        </AnimatedVisibility>
+      </Box>
+    </Host>
   );
 }
 

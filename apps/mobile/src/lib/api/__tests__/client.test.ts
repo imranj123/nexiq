@@ -208,7 +208,7 @@ describe("cloud client", () => {
     // A second create gets a key of its own; a second drop is reported.
     replies.push(new TypeError("Network request failed"));
     replies.push(new TypeError("Network request failed"));
-    await expect(api.createPlaylist("Again", [])).rejects.toThrow("Network request failed");
+    await expect(api.createPlaylist("Again", [])).rejects.toBeInstanceOf(api.NetworkError);
     expect(requests).toHaveLength(4);
     expect(requests[2].headers.get("Idempotency-Key")).not.toBe(key);
   });
@@ -216,9 +216,9 @@ describe("cloud client", () => {
   it("never retries a read or a change without a key", async () => {
     const api = load();
     replies.push(new TypeError("Network request failed"));
-    await expect(api.getMe()).rejects.toThrow("Network request failed");
+    await expect(api.getMe()).rejects.toThrow("Can't reach NEXIQ");
     replies.push(new TypeError("Network request failed"));
-    await expect(api.updateLayout("lay_1", { name: "x" })).rejects.toThrow("Network request failed");
+    await expect(api.updateLayout("lay_1", { name: "x" })).rejects.toBeInstanceOf(api.NetworkError);
     expect(requests).toHaveLength(2);
   });
 });

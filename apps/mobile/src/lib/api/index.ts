@@ -122,6 +122,19 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * The cloud couldn't be reached at all: no network, a name that didn't
+ * resolve, or no answer in time. Unlike an ApiError, nothing was said.
+ */
+export class NetworkError extends Error {
+  constructor() {
+    super("Can't reach NEXIQ. Check your connection and try again.");
+    this.name = "NetworkError";
+  }
+}
+
+export const isNetworkError = (err: unknown): err is NetworkError => err instanceof NetworkError;
+
 // ── Session ───────────────────────────────────────────────
 //
 // The phone holds one bearer token at a time. Signing in gives an account
@@ -205,10 +218,31 @@ async function send(request: Request): Promise<Response> {
   const retry = request.method === "POST" && request.headers.has(IDEMPOTENCY_HEADER);
   const again = retry ? request.clone() : null;
   try {
-    return await globalThis.fetch(request);
+    return await attempt(request);
   } catch (err) {
-    if (!again) throw err;
-    return globalThis.fetch(again);
+    if (!again || !isNetworkError(err)) throw err;
+    return attempt(again);
+  }
+}
+
+/** How long a cloud call may go unanswered: a stalled network shouldn't hang a screen. */
+const CLOUD_TIMEOUT_MS = 20_000;
+
+/** One fetch, given up after CLOUD_TIMEOUT_MS; a failure to connect is a NetworkError. */
+async function attempt(request: Request): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CLOUD_TIMEOUT_MS);
+  const cancel = () => controller.abort();
+  request.signal?.addEventListener?.("abort", cancel);
+  try {
+    return await globalThis.fetch(request, { signal: controller.signal });
+  } catch (err) {
+    // The caller's own cancel stays a cancel.
+    if (request.signal?.aborted) throw err;
+    throw new NetworkError();
+  } finally {
+    clearTimeout(timer);
+    request.signal?.removeEventListener?.("abort", cancel);
   }
 }
 

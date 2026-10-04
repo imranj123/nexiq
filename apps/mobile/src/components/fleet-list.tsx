@@ -24,7 +24,10 @@ export function FleetList({
   onDismissError,
   notice,
   updates,
+  updatedAt,
 }: FleetListProps) {
+  // Nothing loaded yet and the last try failed: say that, not "0 of 0".
+  const unreachable = !!error && !updatedAt;
   return (
     <M3Screen
       title="Fleet"
@@ -104,7 +107,15 @@ export function FleetList({
         />
       ))}
 
-      {!loading && devices.length === 0 ? (
+      {unreachable ? (
+        <M3Empty
+          title="Can’t reach NEXIQ"
+          icon={require("@/assets/icons/wifi_off.xml")}
+          body="Your screens keep playing what they have. The fleet shows here once the connection is back."
+        />
+      ) : null}
+
+      {!loading && !unreachable && devices.length === 0 ? (
         <M3Empty
           title="No screens yet"
           icon={require("@/assets/icons/monitor.xml")}

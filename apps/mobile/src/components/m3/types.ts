@@ -151,6 +151,12 @@ export interface M3EmptyProps {
   icon?: number;
 }
 
+export interface M3OfflineProps {
+  /** A check is running: the screen shows it, and Try again waits. */
+  checking: boolean;
+  onRetry: () => void;
+}
+
 export interface M3ButtonProps {
   title: string;
   onPress: () => void;

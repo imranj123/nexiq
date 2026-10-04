@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import * as SplashScreen from "expo-splash-screen";
-import { LogBox } from "react-native";
-import { M3Launch } from "@/components/m3";
+import { AppState, LogBox } from "react-native";
+import { M3Launch, M3Offline } from "@/components/m3";
 import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { AuthProvider, useAuth } from "@/lib/auth";
@@ -39,8 +39,42 @@ SplashScreen.preventAutoHideAsync().catch(() => {
  */
 const LAUNCH_HOLD_MS = 1400;
 
+/** While the cloud can't be reached, how often the app tries again by itself. */
+const OFFLINE_RETRY_MS = 5000;
+
+/**
+ * Signed in but unreachable at launch: the offline screen, which tries again
+ * every few seconds and whenever the app comes back to the front. Without it
+ * the fleet opened empty ("0 of 0", "No screens yet"), which reads as if every
+ * screen had been removed.
+ */
+function useReconnect(offline: boolean, reconnect: () => Promise<void>) {
+  const [checking, setChecking] = useState(false);
+  const check = useCallback(async () => {
+    setChecking(true);
+    try {
+      await reconnect();
+    } finally {
+      setChecking(false);
+    }
+  }, [reconnect]);
+  useEffect(() => {
+    if (!offline) return;
+    const timer = setInterval(() => void check(), OFFLINE_RETRY_MS);
+    const foreground = AppState.addEventListener("change", (state) => {
+      if (state === "active") void check();
+    });
+    return () => {
+      clearInterval(timer);
+      foreground.remove();
+    };
+  }, [offline, check]);
+  return { checking, check };
+}
+
 function AuthGate({ children }: { children: ReactNode }) {
-  const { ready, stage, onboarded } = useAuth();
+  const { ready, stage, onboarded, offline, reconnect } = useAuth();
+  const { checking, check } = useReconnect(offline, reconnect);
   const segments = useSegments();
   const router = useRouter();
   const [held, setHeld] = useState(false);
@@ -85,6 +119,10 @@ function AuthGate({ children }: { children: ReactNode }) {
 
   if (!ready || !held) {
     return <M3Launch />;
+  }
+
+  if (offline) {
+    return <M3Offline checking={checking} onRetry={() => void check()} />;
   }
 
   return <>{children}</>;

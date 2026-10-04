@@ -57,6 +57,8 @@ export function FleetList({
   notice,
   updates,
 }: FleetListProps) {
+  // Nothing loaded yet and the last try failed: say that, not "0 of 0".
+  const unreachable = !!error && !updatedAt;
   const offline = total - onlineCount;
   const rows: Device[][] = [];
   for (let i = 0; i < devices.length; i += 2) rows.push(devices.slice(i, i + 2));
@@ -91,69 +93,82 @@ export function FleetList({
           </CardRow>
         </Card>
       ) : null}
-      <Card tone="hero" spacing={16}>
-        <CardRow>
-          <Grow>
-            <CardCaption tone="hero">Screens online</CardCaption>
-            <BigValue value={String(onlineCount)} unit={`of ${total}`} tone="hero" />
-          </Grow>
-          <IconBlob icon={require("@/assets/icons/sensors.xml")} shape="cookie" emphasis size={60} />
-        </CardRow>
-        {total > 0 ? <Ticks total={ticks} lit={Math.round((onlineCount / total) * ticks)} /> : null}
-        <StatusPill
-          tone="hero"
-          color={offline > 0 ? palette.error : stateColors().online}
-          label={offline > 0 ? `${offline} offline` : "All reporting"}
-        />
-      </Card>
-
-      <NeedsAttention
-        offline={devices.filter((device) => !device.online)}
-        count={offline}
-        lastSeen={lastSeen}
-        onOpen={onSelect}
-        onShowAll={() => onFilterChange("offline")}
-      />
-
-      <CardHeading title="Screens" count={devices.length} />
-      <Row modifiers={[fillMaxWidth(), padding(0, 0, 0, 8)]} horizontalArrangement={{ spacedBy: 8 }}>
-        {FLEET_FILTERS.map((item) => (
-          <FilterChip
-            key={item.key}
-            selected={filter === item.key}
-            onClick={() => onFilterChange(item.key)}
-            border={{ width: 1, color: filter === item.key ? "#00000000" : palette.outlineVariant }}
-            colors={{
-              containerColor: palette.surfaceContainerLow,
-              labelColor: palette.onSurfaceVariant,
-              selectedContainerColor: palette.secondaryContainer,
-              selectedLabelColor: palette.onSecondaryContainer,
-            }}
-          >
-            <FilterChip.Label>
-              <Text style={typeScale.labelLarge}>{item.label}</Text>
-            </FilterChip.Label>
-          </FilterChip>
-        ))}
-      </Row>
-
-      {rows.map((row) => (
-        <CardPair key={row.map((device) => device.id).join("+")}>
-          {row.map((device) => (
-            <ScreenCard
-              key={device.id}
-              device={device}
-              playlist={playlistName(device.playlist_id)}
-              delivery={deliveryLabel?.(device)}
-              seen={lastSeen(device.last_seen)}
-              onPress={() => onSelect(device.id)}
+      {unreachable ? null : (
+        <>
+          <Card tone="hero" spacing={16}>
+            <CardRow>
+              <Grow>
+                <CardCaption tone="hero">Screens online</CardCaption>
+                <BigValue value={String(onlineCount)} unit={`of ${total}`} tone="hero" />
+              </Grow>
+              <IconBlob icon={require("@/assets/icons/sensors.xml")} shape="cookie" emphasis size={60} />
+            </CardRow>
+            {total > 0 ? <Ticks total={ticks} lit={Math.round((onlineCount / total) * ticks)} /> : null}
+            <StatusPill
+              tone="hero"
+              color={offline > 0 ? palette.error : stateColors().online}
+              label={offline > 0 ? `${offline} offline` : "All reporting"}
             />
-          ))}
-          {row.length === 1 ? <HalfFiller /> : null}
-        </CardPair>
-      ))}
+          </Card>
 
-      {!loading && devices.length === 0 ? (
+          <NeedsAttention
+            offline={devices.filter((device) => !device.online)}
+            count={offline}
+            lastSeen={lastSeen}
+            onOpen={onSelect}
+            onShowAll={() => onFilterChange("offline")}
+          />
+
+          <CardHeading title="Screens" count={devices.length} />
+          <Row modifiers={[fillMaxWidth(), padding(0, 0, 0, 8)]} horizontalArrangement={{ spacedBy: 8 }}>
+            {FLEET_FILTERS.map((item) => (
+              <FilterChip
+                key={item.key}
+                selected={filter === item.key}
+                onClick={() => onFilterChange(item.key)}
+                border={{ width: 1, color: filter === item.key ? "#00000000" : palette.outlineVariant }}
+                colors={{
+                  containerColor: palette.surfaceContainerLow,
+                  labelColor: palette.onSurfaceVariant,
+                  selectedContainerColor: palette.secondaryContainer,
+                  selectedLabelColor: palette.onSecondaryContainer,
+                }}
+              >
+                <FilterChip.Label>
+                  <Text style={typeScale.labelLarge}>{item.label}</Text>
+                </FilterChip.Label>
+              </FilterChip>
+            ))}
+          </Row>
+
+          {rows.map((row) => (
+            <CardPair key={row.map((device) => device.id).join("+")}>
+              {row.map((device) => (
+                <ScreenCard
+                  key={device.id}
+                  device={device}
+                  playlist={playlistName(device.playlist_id)}
+                  delivery={deliveryLabel?.(device)}
+                  seen={lastSeen(device.last_seen)}
+                  onPress={() => onSelect(device.id)}
+                />
+              ))}
+              {row.length === 1 ? <HalfFiller /> : null}
+            </CardPair>
+          ))}
+
+        </>
+      )}
+
+      {unreachable ? (
+        <M3Empty
+          title="Can’t reach NEXIQ"
+          icon={require("@/assets/icons/wifi_off.xml")}
+          body="Your screens keep playing what they have. The fleet shows here once the connection is back."
+        />
+      ) : null}
+
+      {!loading && !unreachable && devices.length === 0 ? (
         <M3Empty
           title={total === 0 ? "No screens yet" : `No ${filter} screens`}
           icon={require("@/assets/icons/monitor.xml")}
