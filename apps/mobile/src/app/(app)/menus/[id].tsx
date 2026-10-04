@@ -1,5 +1,4 @@
-import { useCallback, useState } from "react";
-import { View } from "react-native";
+import { Fragment, useCallback, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { M3Button, M3PromptDialog, M3Row, M3Screen, M3Section, M3Skeleton } from "@/components/m3";
 import { useRefresh } from "@/components/m3/use-refresh";
@@ -172,7 +171,9 @@ export default function MenuScreen() {
             />
           ) : null}
           {menu?.sections.map((section) => (
-            <View key={section.name}>
+            // A Fragment, not a View: a raw React Native view inside the
+            // screen's Compose list was re-attached on the way back, and crashed.
+            <Fragment key={section.name}>
               <M3Section label={section.name} />
               {section.items.map((item, index) => (
                 <M3Row
@@ -196,7 +197,7 @@ export default function MenuScreen() {
                   }
                 />
               ))}
-            </View>
+            </Fragment>
           ))}
         </>
       )}

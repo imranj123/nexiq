@@ -19,7 +19,6 @@ import {
   LoadingIndicator,
   OutlinedButton,
   PullToRefreshBox,
-  RNHostView,
   Row,
   Shape,
   Snackbar,
@@ -59,13 +58,13 @@ import {
 } from "@expo/ui/jetpack-compose/modifiers";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useWindowDimensions } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { corner, groupedCorners, typeScale } from "@/constants/m3";
 import { resolvedScheme } from "@/theme/appearance";
 import { palette } from "@/theme/material";
 import { M3Field } from "./fields";
 import { haptics, withHaptic } from "@/lib/haptics";
-import { SkeletonBlocks } from "@/components/skeleton";
 import { SheetHandle } from "@/components/m3/sheet-handle.android";
 import type {
   M3BannerProps,
@@ -801,16 +800,90 @@ export function M3Appear({ children, animate = true }: M3AppearProps) {
   );
 }
 
+/** How the skeleton breathes: its opacity, step by step, and back. */
+const BREATH = [1, 0.86, 0.72, 0.6, 0.52, 0.6, 0.72, 0.86];
+const BREATH_STEP_MS = 120;
+
 /**
  * The shape of what's coming while a screen loads for the first time, in
- * place of a spinner: hosted from React Native, where Reanimated breathes it
- * on the UI thread.
+ * place of a spinner: grey blocks where the rows or cards will be, breathing
+ * together. Drawn in Compose, not hosted from React Native: a hosted view in
+ * a list was re-attached on the way back to a screen and crashed. The breath
+ * is driven from JS and remounts each step, since a modifier here applies
+ * only when its view mounts (AGENTS.md); it holds still for less motion.
  */
-export function M3Skeleton(props: M3SkeletonProps) {
+export function M3Skeleton({ variant = "rows", count }: M3SkeletonProps) {
+  const still = useReducedMotion();
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    if (still) return;
+    const timer = setInterval(() => setStep((s) => (s + 1) % BREATH.length), BREATH_STEP_MS);
+    return () => clearInterval(timer);
+  }, [still]);
+  const fade = alpha(still ? 0.8 : BREATH[step]);
+  const block = (h: number, r: number, w?: number) => (
+    <Box
+      modifiers={[
+        ...(w ? [width(w)] : [fillMaxWidth()]),
+        height(h),
+        clip(Shapes.RoundedCorner(r)),
+        background(palette.surfaceContainerHigh),
+        fade,
+      ]}
+    />
+  );
+  const line = (fraction: number, h = 14) => (
+    <Box modifiers={[fillMaxWidth(fraction), height(h), clip(Shapes.RoundedCorner(h / 2)), background(palette.surfaceContainerHigh), fade]} />
+  );
+  const row = (key: number) => (
+    <Row
+      key={key}
+      modifiers={[fillMaxWidth(), clip(Shapes.RoundedCorner(20)), background(palette.surfaceContainerLow), paddingAll(14)]}
+      verticalAlignment="center"
+      horizontalArrangement={{ spacedBy: 14 }}
+    >
+      {block(40, 12, 40)}
+      <Column modifiers={[weight(1)]} verticalArrangement={{ spacedBy: 8 }}>
+        {line(0.62)}
+        {line(0.38, 11)}
+      </Column>
+    </Row>
+  );
+  const card = () => (
+    <Column
+      modifiers={[weight(1), height(150), clip(Shapes.RoundedCorner(32)), background(palette.surfaceContainerLow), paddingAll(18)]}
+      verticalArrangement={{ spacedBy: 40 }}
+    >
+      {block(44, 22, 44)}
+      <Column verticalArrangement={{ spacedBy: 8 }}>
+        {line(0.7, 16)}
+        {line(0.45, 11)}
+      </Column>
+    </Column>
+  );
   return (
-    <RNHostView matchContents>
-      <SkeletonBlocks {...props} />
-    </RNHostView>
+    // Keyed by the step: each breath is a fresh mount, so its alpha applies.
+    <Column key={step} modifiers={[fillMaxWidth(), padding(0, 8, 0, 8)]} verticalArrangement={{ spacedBy: 12 }}>
+      {variant === "cards" ? (
+        <>
+          {block(170, 32)}
+          {Array.from({ length: count ?? 2 }, (_, i) => (
+            <Row key={i} modifiers={[fillMaxWidth()]} horizontalArrangement={{ spacedBy: 12 }}>
+              {card()}
+              {card()}
+            </Row>
+          ))}
+        </>
+      ) : variant === "detail" ? (
+        <>
+          {block(170, 32)}
+          {line(0.4, 20)}
+          {Array.from({ length: count ?? 4 }, (_, i) => row(i))}
+        </>
+      ) : (
+        Array.from({ length: count ?? 7 }, (_, i) => row(i))
+      )}
+    </Column>
   );
 }
 

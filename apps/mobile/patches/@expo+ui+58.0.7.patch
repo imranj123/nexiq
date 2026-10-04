@@ -1,0 +1,19 @@
+diff --git a/node_modules/@expo/ui/android/src/main/java/expo/modules/ui/RNHostView.kt b/node_modules/@expo/ui/android/src/main/java/expo/modules/ui/RNHostView.kt
+index 8c78a88..cc6010b 100644
+--- a/node_modules/@expo/ui/android/src/main/java/expo/modules/ui/RNHostView.kt
++++ b/node_modules/@expo/ui/android/src/main/java/expo/modules/ui/RNHostView.kt
+@@ -257,7 +257,13 @@ internal class RNHostView(context: Context, appContext: AppContext) :
+  * This causes https://github.com/expo/expo/issues/46386
+  */
+ internal fun detachForReuse(wrapper: View) {
+-  (wrapper.parent as? ViewGroup)?.removeView(wrapper)
++  (wrapper.parent as? ViewGroup)?.let { parent ->
++    // A view leaving in a screen transition keeps its parent until the
++    // transition ends, so removeView alone left it attached, and reusing it
++    // on the way back threw "The specified child already has a parent".
++    parent.endViewTransition(wrapper)
++    parent.removeView(wrapper)
++  }
+   wrapper.layout(0, 0, 0, 0)
+ }
+ 
