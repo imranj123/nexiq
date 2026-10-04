@@ -65,7 +65,7 @@ export function DeviceUpdateView({
             body="NEXIQ didn’t answer. Check your connection and try again."
           />
         ) : (
-          <Card tone="hero" spacing={16}>
+          <Card tone="hero" spacing={16} group={device ? "top" : undefined}>
             <CardRow>
               <Grow>
                 <CardCaption tone="hero">NEXIQ OS</CardCaption>
@@ -79,7 +79,7 @@ export function DeviceUpdateView({
             <CardCaption tone="hero">The newest version on this screen’s channel.</CardCaption>
           </Card>
         )}
-        {device ? <HistoryCard onPress={onHistory} /> : null}
+        {device ? <HistoryCard onPress={onHistory} group="bottom" /> : null}
       </M3Screen>
     );
   }
@@ -118,7 +118,8 @@ export function DeviceUpdateView({
         )
       }
     >
-      <Card tone="hero" spacing={16}>
+      {/* The version and what's happening to it are one card in two parts. */}
+      <Card tone="hero" spacing={16} group={installing || !device.online ? "top" : undefined}>
         <CardRow>
           <Grow>
             <CardCaption tone="hero">NEXIQ OS</CardCaption>
@@ -133,7 +134,7 @@ export function DeviceUpdateView({
       </Card>
 
       {installing ? (
-        <Card tone="tonal">
+        <Card tone="tonal" group="bottom">
           <CardRow>
             <IconBlob icon={require("@/assets/icons/system_update.xml")} shape="puffy" emphasis size={44} tone="tonal" />
             <Grow>
@@ -143,7 +144,7 @@ export function DeviceUpdateView({
           </CardRow>
         </Card>
       ) : device.online ? null : (
-        <Card tone="tonal">
+        <Card tone="tonal" group="bottom">
           <CardRow>
             <IconBlob icon={require("@/assets/icons/wifi_off.xml")} shape="cookie" size={44} tone="tonal" />
             <Grow>
@@ -157,9 +158,10 @@ export function DeviceUpdateView({
       )}
 
       <CardHeading title="What’s new" />
-      <Card spacing={14}>
-        {(notes.length ? notes : ["Improvements and fixes"]).map((line, index) => (
-          <Row key={`${index}-${line}`} modifiers={[fillMaxWidth()]} verticalAlignment="top" horizontalArrangement={{ spacedBy: 12 }}>
+      {/* One card per change, connected: a list that reads as one. */}
+      {(notes.length ? notes : ["Improvements and fixes"]).map((line, index, all) => (
+        <Card key={`${index}-${line}`} group={runGroup(index, all.length)}>
+          <Row modifiers={[fillMaxWidth()]} verticalAlignment="top" horizontalArrangement={{ spacedBy: 12 }}>
             <Icon source={require("@/assets/icons/check_circle.xml")} size={20} tint={palette.primary} />
             <Grow>
               <Text style={typeScale.bodyLarge} color={palette.onSurface}>
@@ -167,36 +169,37 @@ export function DeviceUpdateView({
               </Text>
             </Grow>
           </Row>
-        ))}
-      </Card>
+        </Card>
+      ))}
 
       <CardHeading title="What happens" />
-      <Card spacing={18}>
-        <Step
-          icon={require("@/assets/icons/system_update.xml")}
-          title="It downloads while the screen plays"
-          body={rel.size ? `${formatBytes(rel.size)}, checked before it installs.` : "Checked before it installs."}
-        />
-        <Step
-          icon={require("@/assets/icons/restart_alt.xml")}
-          title="The screen restarts once"
-          body="About two minutes of nothing on the TV, in its update window if it has one."
-        />
-        <Step
-          icon={require("@/assets/icons/history.xml")}
-          title="It goes back if anything’s wrong"
-          body={`If ${rel.version} doesn’t start properly, the screen returns to ${current} on its own.`}
-        />
-      </Card>
+      <Step
+        group="top"
+        icon={require("@/assets/icons/system_update.xml")}
+        title="It downloads while the screen plays"
+        body={rel.size ? `${formatBytes(rel.size)}, checked before it installs.` : "Checked before it installs."}
+      />
+      <Step
+        group="middle"
+        icon={require("@/assets/icons/restart_alt.xml")}
+        title="The screen restarts once"
+        body="About two minutes of nothing on the TV, in its update window if it has one."
+      />
+      <Step
+        group="bottom"
+        icon={require("@/assets/icons/history.xml")}
+        title="It goes back if anything’s wrong"
+        body={`If ${rel.version} doesn’t start properly, the screen returns to ${current} on its own.`}
+      />
 
       <HistoryCard onPress={onHistory} />
     </M3Screen>
   );
 }
 
-function HistoryCard({ onPress }: { onPress: () => void }) {
+function HistoryCard({ onPress, group }: { onPress: () => void; group?: "bottom" }) {
   return (
-    <Card onPress={onPress}>
+    <Card group={group} onPress={onPress}>
       <CardRow>
         <IconBlob icon={require("@/assets/icons/history.xml")} shape="cookie" size={44} />
         <Grow>
@@ -209,14 +212,25 @@ function HistoryCard({ onPress }: { onPress: () => void }) {
   );
 }
 
-function Step({ icon, title, body }: { icon: number; title: string; body: string }) {
+/** One step of what happens, a card in a connected run of three. */
+function Step({ icon, title, body, group }: { icon: number; title: string; body: string; group: CardGroup }) {
   return (
-    <CardRow>
-      <IconBlob icon={icon} shape="cookie" size={40} />
-      <Grow>
-        <CardTitle>{title}</CardTitle>
-        <CardCaption>{body}</CardCaption>
-      </Grow>
-    </CardRow>
+    <Card group={group}>
+      <CardRow>
+        <IconBlob icon={icon} shape="cookie" size={40} />
+        <Grow>
+          <CardTitle>{title}</CardTitle>
+          <CardCaption>{body}</CardCaption>
+        </Grow>
+      </CardRow>
+    </Card>
   );
+}
+
+type CardGroup = "top" | "middle" | "bottom";
+
+/** A card's place in a connected run of `count`; a run of one stands alone. */
+function runGroup(index: number, count: number): CardGroup | undefined {
+  if (count < 2) return undefined;
+  return index === 0 ? "top" : index === count - 1 ? "bottom" : "middle";
 }
