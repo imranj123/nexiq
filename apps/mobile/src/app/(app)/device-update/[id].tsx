@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { getDevice, getDeviceUpdate, updateDeviceOS, type Device, type DeviceUpdate } from "@/lib/api";
 import { useLiveRefresh } from "@/lib/live-refresh";
+import { useRefresh } from "@/components/m3/use-refresh";
 import { DeviceUpdateView } from "@/components/device-update-view";
 import { isCached, useCached } from "@/lib/screen-cache";
 
@@ -38,6 +39,7 @@ export default function DeviceUpdateScreen() {
   // Presence flips while this sheet is open (a screen reconnects, or drops
   // off to install). A single load left "offline" on screen after it was back.
   useLiveRefresh(load, 5_000);
+  const { refreshing, onRefresh } = useRefresh(load);
 
   async function install() {
     setBusy(true);
@@ -58,6 +60,8 @@ export default function DeviceUpdateScreen() {
       device={device}
       update={update}
       busy={busy}
+      refreshing={refreshing}
+      onRefresh={() => void onRefresh()}
       error={error}
       onBack={router.back}
       onRetry={() => void load()}

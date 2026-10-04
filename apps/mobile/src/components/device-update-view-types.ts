@@ -6,6 +6,8 @@ export interface DeviceUpdateViewProps {
   device: Device | null;
   update: DeviceUpdate | null;
   busy: boolean;
+  refreshing: boolean;
+  onRefresh: () => void;
   error: string;
   onBack: () => void;
   onRetry: () => void;

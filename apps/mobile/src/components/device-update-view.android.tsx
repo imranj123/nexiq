@@ -30,6 +30,8 @@ export function DeviceUpdateView({
   device,
   update,
   busy,
+  refreshing,
+  onRefresh,
   error,
   onBack,
   onRetry,
@@ -40,7 +42,7 @@ export function DeviceUpdateView({
 }: DeviceUpdateViewProps) {
   if (loading) {
     return (
-      <M3Screen title="Software Update" onBack={onBack}>
+      <M3Screen title="Software Update" onBack={onBack} refreshing={refreshing} onRefresh={onRefresh}>
         <M3Skeleton variant="detail" />
       </M3Screen>
     );
@@ -52,6 +54,8 @@ export function DeviceUpdateView({
       <M3Screen
         title="Software Update"
         onBack={onBack}
+        refreshing={refreshing}
+        onRefresh={onRefresh}
         snackbar={{ message: error, actionLabel: "Retry", onAction: onRetry, onDismiss: onDismissError }}
       >
         {error ? (
@@ -94,7 +98,10 @@ export function DeviceUpdateView({
       title="Software Update"
       subtitle={name}
       onBack={onBack}
-      busy={busy}
+      // The wavy bar while an update starts, and for as long as it installs.
+      busy={busy || !!installing}
+      refreshing={refreshing}
+      onRefresh={onRefresh}
       snackbar={{ message: error, actionLabel: "Retry", onAction: onRetry, onDismiss: onDismissError }}
       footer={
         installing ? undefined : (
