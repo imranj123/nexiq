@@ -1,0 +1,187 @@
+import { Icon, Row, Text } from "@expo/ui/jetpack-compose";
+import { fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
+import { typeScale } from "@/constants/m3";
+import { palette } from "@/theme/material";
+import { notesLines } from "@/lib/update-steps";
+import { formatBytes } from "@/components/device-format";
+import { M3Button, M3Empty, M3Loading, M3Screen } from "@/components/m3";
+import {
+  BigValue,
+  Card,
+  CardCaption,
+  CardHeading,
+  CardRow,
+  CardTitle,
+  Grow,
+  IconBlob,
+  StatusPill,
+} from "@/components/m3/cards.android";
+import type { DeviceUpdateViewProps } from "@/components/device-update-view-types";
+
+/**
+ * The update sheet for Android, in the card language of the screen's page:
+ * the new version on the headline card, a callout while it installs or the
+ * screen is offline, then what's new and what happens, with Update now
+ * pinned at the bottom.
+ */
+export function DeviceUpdateView({
+  loading,
+  device,
+  update,
+  busy,
+  error,
+  onBack,
+  onRetry,
+  onDismissError,
+  onInstall,
+  onUpdateFromPhone,
+}: DeviceUpdateViewProps) {
+  if (loading) {
+    return (
+      <M3Screen title="Software Update" onBack={onBack}>
+        <M3Loading label="Loading the update…" />
+      </M3Screen>
+    );
+  }
+
+  const rel = update?.available;
+  if (!device || !update || !rel) {
+    return (
+      <M3Screen
+        title="Software Update"
+        onBack={onBack}
+        snackbar={{ message: error, actionLabel: "Retry", onAction: onRetry, onDismiss: onDismissError }}
+      >
+        {error ? (
+          <M3Empty
+            icon={require("@/assets/icons/wifi_off.xml")}
+            title="Can’t check for updates"
+            body="NEXIQ didn’t answer. Check your connection and try again."
+          />
+        ) : (
+          <M3Empty
+            icon={require("@/assets/icons/check_circle.xml")}
+            title="Up to date"
+            body={update?.version ? `This screen runs ${update.version}, the newest on its channel.` : "Nothing newer is available."}
+          />
+        )}
+      </M3Screen>
+    );
+  }
+
+  const notes = notesLines(rel.notes);
+  const released = rel.ready_at ? new Date(rel.ready_at).toLocaleDateString() : undefined;
+  const current = update.version || "its current version";
+  const name = device.name || "This screen";
+  const installing = update.in_progress;
+  const facts = [released ? `Released ${released}` : undefined, rel.size ? formatBytes(rel.size) : undefined]
+    .filter(Boolean)
+    .join(" · ");
+
+  return (
+    <M3Screen
+      title="Software Update"
+      subtitle={name}
+      onBack={onBack}
+      busy={busy}
+      snackbar={{ message: error, actionLabel: "Retry", onAction: onRetry, onDismiss: onDismissError }}
+      footer={
+        installing ? undefined : (
+          <>
+            {device.online ? <M3Button title="Update now" onPress={onInstall} /> : null}
+            {update.download_url ? (
+              <M3Button
+                title="Update from this phone"
+                variant={device.online ? "outlined" : "filled"}
+                onPress={onUpdateFromPhone}
+              />
+            ) : null}
+          </>
+        )
+      }
+    >
+      <Card tone="hero" spacing={16}>
+        <CardRow>
+          <Grow>
+            <CardCaption tone="hero">NEXIQ OS</CardCaption>
+            <BigValue value={rel.version} size={44} tone="hero" />
+          </Grow>
+          <IconBlob icon={require("@/assets/icons/system_update.xml")} shape="burst" emphasis size={60} tone="hero" />
+        </CardRow>
+        <CardRow>
+          <StatusPill tone="hero" color={palette.primary} label={`From ${current}`} />
+        </CardRow>
+        {facts ? <CardCaption tone="hero">{facts}</CardCaption> : null}
+      </Card>
+
+      {installing ? (
+        <Card tone="tonal">
+          <CardRow>
+            <IconBlob icon={require("@/assets/icons/system_update.xml")} shape="puffy" emphasis size={44} tone="tonal" />
+            <Grow>
+              <CardTitle tone="tonal">{`Installing ${installing.version}`}</CardTitle>
+              <CardCaption tone="tonal">The screen’s page shows how far along it is.</CardCaption>
+            </Grow>
+          </CardRow>
+        </Card>
+      ) : device.online ? null : (
+        <Card tone="tonal">
+          <CardRow>
+            <IconBlob icon={require("@/assets/icons/wifi_off.xml")} shape="cookie" size={44} tone="tonal" />
+            <Grow>
+              <CardTitle tone="tonal">{`${name} is offline`}</CardTitle>
+              <CardCaption tone="tonal">
+                Update now needs the cloud. Carry it from this phone, or wait until the screen is back.
+              </CardCaption>
+            </Grow>
+          </CardRow>
+        </Card>
+      )}
+
+      <CardHeading title="What’s new" />
+      <Card spacing={14}>
+        {(notes.length ? notes : ["Improvements and fixes"]).map((line, index) => (
+          <Row key={`${index}-${line}`} modifiers={[fillMaxWidth()]} verticalAlignment="top" horizontalArrangement={{ spacedBy: 12 }}>
+            <Icon source={require("@/assets/icons/check_circle.xml")} size={20} tint={palette.primary} />
+            <Grow>
+              <Text style={typeScale.bodyLarge} color={palette.onSurface}>
+                {line}
+              </Text>
+            </Grow>
+          </Row>
+        ))}
+      </Card>
+
+      <CardHeading title="What happens" />
+      <Card spacing={18}>
+        <Step
+          icon={require("@/assets/icons/system_update.xml")}
+          title="It downloads while the screen plays"
+          body={rel.size ? `${formatBytes(rel.size)}, checked before it installs.` : "Checked before it installs."}
+        />
+        <Step
+          icon={require("@/assets/icons/restart_alt.xml")}
+          title="The screen restarts once"
+          body="About two minutes of nothing on the TV, in its update window if it has one."
+        />
+        <Step
+          icon={require("@/assets/icons/history.xml")}
+          title="It goes back if anything’s wrong"
+          body={`If ${rel.version} doesn’t start properly, the screen returns to ${current} on its own.`}
+        />
+      </Card>
+    </M3Screen>
+  );
+}
+
+function Step({ icon, title, body }: { icon: number; title: string; body: string }) {
+  return (
+    <CardRow>
+      <IconBlob icon={icon} shape="cookie" size={40} />
+      <Grow>
+        <CardTitle>{title}</CardTitle>
+        <CardCaption>{body}</CardCaption>
+      </Grow>
+    </CardRow>
+  );
+}
