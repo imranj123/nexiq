@@ -1240,7 +1240,7 @@ export function M3Offline({ checking, onRetry }: M3OfflineProps) {
         <Text style={[typeScale.bodyLarge, { color: palette.onSurfaceVariant, textAlign: "center" }]}>
           Your phone is offline, or NEXIQ isn’t answering. Your screens keep playing what they have. This tries again on its own.
         </Text>
-        <M3Button title={checking ? "Checking…" : "Try again"} disabled={checking} layout="inline" onPress={onRetry} />
+        <M3Button title={checking ? "Checking…" : "Try again"} disabled={checking} onPress={onRetry} />
       </Animated.View>
     </View>
   );
