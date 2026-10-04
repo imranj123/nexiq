@@ -13,7 +13,6 @@ import {
 import { typeScale } from "@/constants/m3";
 import { palette } from "@/theme/material";
 import {
-  M3Banner,
   M3Button,
   M3Dialog,
   M3Empty,
@@ -107,15 +106,22 @@ export function DeviceDetailView({
   }
 
   if (!device) {
+    // Nothing to show: the placeholder says so, and what went wrong goes to
+    // the snackbar at the bottom with Retry, like every other screen.
     return (
-      <M3Screen title="Screen" onBack={onBack}>
-        <M3Banner message={error || "Screen not found"} onRetry={onRetry} />
+      <M3Screen
+        title="Screen"
+        onBack={onBack}
+        refreshing={refreshing}
+        onRefresh={onRefresh}
+        snackbar={{ message: error, actionLabel: "Retry", onAction: onRetry, onDismiss: onDismissError }}
+      >
         <M3Empty
-          icon={require("@/assets/icons/monitor.xml")}
+          icon={error ? require("@/assets/icons/wifi_off.xml") : require("@/assets/icons/monitor.xml")}
           title={error ? "Can’t reach this screen" : "Screen not found"}
           body={
             error
-              ? "The fleet service didn’t answer. Check the connection and try again."
+              ? "NEXIQ didn’t answer. Check your connection; it tries again on its own."
               : "It may have been removed from this organisation."
           }
         />
@@ -589,7 +595,7 @@ function RemoteSheet({
           Arrows move. OK selects. Home leaves settings.
         </Text>
         {note ? (
-          <Text style={typeScale.bodyMedium} color={palette.error}>
+          <Text style={typeScale.bodyMedium} color={palette.primary}>
             {note}
           </Text>
         ) : null}

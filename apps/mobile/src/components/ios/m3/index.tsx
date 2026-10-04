@@ -49,6 +49,11 @@ import {
   font,
   foregroundStyle,
   frame,
+  opacity,
+  scaleEffect,
+  offset,
+  animation,
+  Animation,
   glassEffect,
   listRowBackground,
   listRowInsets,
@@ -60,6 +65,7 @@ import {
   type PresentationDetent,
   progressViewStyle,
   scrollContentBackground,
+  symbolEffect,
   tint,
   useScrollGeometryChange,
 } from "@expo/ui/swift-ui/modifiers";
@@ -72,6 +78,8 @@ import type {
   M3DialogProps,
   M3PromptDialogProps,
   M3EmptyProps,
+  M3OfflineProps,
+  M3AppearProps,
   M3FabMenuProps,
   M3FabProps,
   M3GlowProps,
@@ -989,6 +997,82 @@ export function M3Glow(_props: M3GlowProps) {
   // The glow is a Material You flourish. iOS screens sit on the system
   // background and let the glass carry the depth.
   return null;
+}
+
+/** Hidden for the first frame when it should animate, then shown. */
+function useShownAfterMount(animate: boolean, delay = 0) {
+  const [shown, setShown] = useState(!animate);
+  useEffect(() => {
+    if (shown) return;
+    const timer = setTimeout(() => setShown(true), 16 + delay);
+    return () => clearTimeout(timer);
+  }, [shown, delay]);
+  return shown;
+}
+
+/**
+ * Something new arriving in a list: it springs into place, rising and
+ * fading in, the way SwiftUI inserts a row.
+ */
+export function M3Appear({ children, animate = true, delay = 0 }: M3AppearProps) {
+  const shown = useShownAfterMount(animate, delay);
+  return (
+    <VStack
+      modifiers={[
+        opacity(shown ? 1 : 0),
+        scaleEffect(shown ? 1 : 0.94),
+        offset({ y: shown ? 0 : 14 }),
+        animation(Animation.spring({ duration: 0.5, bounce: 0.25 }), shown),
+      ]}
+    >
+      {children}
+    </VStack>
+  );
+}
+
+/**
+ * The whole screen, when the app opened signed in but couldn't reach the
+ * cloud. The symbol breathes while it waits, and its bars sweep while a
+ * check runs, as Settings does when it looks for networks.
+ */
+export function M3Offline({ checking, onRetry }: M3OfflineProps) {
+  return (
+    <Host style={[styles.screen, { backgroundColor: palette.background }]} colorScheme={resolvedScheme()}>
+      <VStack spacing={16} modifiers={[padding({ horizontal: 32 })]}>
+        <Image
+          key={checking ? "checking" : "offline"}
+          systemName={checking ? "wifi" : "wifi.slash"}
+          modifiers={[
+            font({ size: 56, weight: "semibold" }),
+            foregroundStyle(palette.primary),
+            symbolEffect(
+              checking
+                ? { effect: "variableColor", fillStyle: "iterative", playbackStyle: "reversing" }
+                : { effect: "breathe", style: "pulse" },
+            ),
+          ]}
+        />
+        <Text modifiers={[font({ textStyle: "title2", weight: "bold" }), multilineTextAlignment("center")]}>
+          Can’t Reach NEXIQ
+        </Text>
+        <Text
+          modifiers={[
+            font({ textStyle: "body" }),
+            foregroundStyle({ type: "hierarchical", style: "secondary" }),
+            multilineTextAlignment("center"),
+          ]}
+        >
+          Your phone is offline, or NEXIQ isn’t answering. Your screens keep playing what they have. This tries again on its own.
+        </Text>
+        <Button
+          onPress={onRetry}
+          modifiers={[buttonStyle("glassProminent"), controlSize("large"), disabledModifier(checking)]}
+        >
+          {buttonLabel(checking ? "Checking…" : "Try Again", false, true)}
+        </Button>
+      </VStack>
+    </Host>
+  );
 }
 
 export function M3Launch() {

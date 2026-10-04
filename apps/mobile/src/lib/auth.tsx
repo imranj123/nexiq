@@ -12,6 +12,7 @@ import {
   confirmMFAEnrollment,
   getMe,
   getSession,
+  isNetworkError,
   loadSession,
   login as apiLogin,
   logout as apiLogout,
@@ -59,6 +60,10 @@ interface AuthContextValue {
   cancelSignIn: () => void;
   signOut: () => Promise<void>;
   refreshMe: () => Promise<void>;
+  /** Signed in, but the cloud couldn't be reached when the app opened. */
+  offline: boolean;
+  /** Tries the cloud again; resolves once it has answered or failed. */
+  reconnect: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -72,6 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Held here rather than read per-navigation, so completing onboarding cannot
   // race the redirect that follows it.
   const [onboarded, setOnboarded] = useState(true);
+  const [offline, setOffline] = useState(false);
 
   const loadMe = useCallback(async (next: AuthSession | null) => {
     if (next?.scope !== "org") {
@@ -80,11 +86,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     try {
       setMe(await getMe());
-    } catch {
-      // Offline, or the token is stale: a failing call will sign out.
+      setOffline(false);
+    } catch (err) {
+      // Unreachable: say so rather than open an empty fleet. A stale token
+      // signs out through onUnauthorized.
+      setOffline(isNetworkError(err));
       setMe(null);
     }
   }, []);
+
+  const reconnect = useCallback(() => loadMe(getSession()), [loadMe]);
 
   useEffect(() => {
     let cancelled = false;
@@ -230,6 +241,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       cancelSignIn: () => setPending(null),
       signOut,
       refreshMe,
+      offline: offline && stage === "signed-in",
+      reconnect,
     }),
     [
       ready,
@@ -246,6 +259,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       chooseOrg,
       signOut,
       refreshMe,
+      offline,
+      reconnect,
     ],
   );
 

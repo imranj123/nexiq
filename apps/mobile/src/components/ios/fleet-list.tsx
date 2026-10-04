@@ -59,6 +59,8 @@ export function FleetList({
   notice,
   updates,
 }: FleetListProps) {
+  // Nothing loaded yet and the last try failed: say that, not "0 of 0".
+  const unreachable = !!error && !updatedAt;
   const offline = total - onlineCount;
   const current = FLEET_FILTERS.find((item) => item.key === filter)?.label ?? "All";
   const rows: Device[][] = [];
@@ -112,58 +114,71 @@ export function FleetList({
           </CardRow>
         </Card>
       ) : null}
-      <Card tone="glass" glassTint={headlineTint()} spacing={14}>
-        <CardRow>
-          <VStack alignment="leading" spacing={2}>
-            <CardCaption>Screens online</CardCaption>
-            <BigValue value={String(onlineCount)} unit={`of ${total}`} size={52} />
-          </VStack>
-          <Spacer />
-          <IconBubble systemName="dot.radiowaves.left.and.right" emphasis size={48} />
-        </CardRow>
-        {total > 0 ? <FleetTicks total={total} online={onlineCount} /> : null}
-        <CardRow>
-          <StatusPill
-            color={offline > 0 ? palette.primary : ONLINE}
-            label={offline > 0 ? `${offline} offline` : "All reporting"}
-          />
-          <Spacer />
-          {filter !== "all" ? <CardCaption>{`Showing ${current.toLowerCase()}`}</CardCaption> : null}
-        </CardRow>
-      </Card>
-
-      <NeedsAttention
-        offline={devices.filter((device) => !device.online)}
-        count={offline}
-        lastSeen={lastSeen}
-        onOpen={onSelect}
-        onShowAll={() => onFilterChange("offline")}
-      />
-
-      <CardHeading title="Screens" count={devices.length} />
-
-      {rows.map((row) => (
-        <CardPair key={row.map((device) => device.id).join("+")}>
-          {row.map((device) => (
-            <ScreenCard
-              key={device.id}
-              device={device}
-              playlist={playlistName(device.playlist_id)}
-              delivery={deliveryLabel?.(device)}
-              seen={lastSeen(device.last_seen)}
-              onPress={() => onSelect(device.id)}
-            />
-          ))}
-          {/* Holds the half width, so a lone last card doesn't stretch across. */}
-          {row.length === 1 ? (
-            <VStack modifiers={[frame({ maxWidth: FILL })]}>
+      {unreachable ? null : (
+        <>
+          <Card tone="glass" glassTint={headlineTint()} spacing={14}>
+            <CardRow>
+              <VStack alignment="leading" spacing={2}>
+                <CardCaption>Screens online</CardCaption>
+                <BigValue value={String(onlineCount)} unit={`of ${total}`} size={52} />
+              </VStack>
               <Spacer />
-            </VStack>
-          ) : null}
-        </CardPair>
-      ))}
+              <IconBubble systemName="dot.radiowaves.left.and.right" emphasis size={48} />
+            </CardRow>
+            {total > 0 ? <FleetTicks total={total} online={onlineCount} /> : null}
+            <CardRow>
+              <StatusPill
+                color={offline > 0 ? palette.primary : ONLINE}
+                label={offline > 0 ? `${offline} offline` : "All reporting"}
+              />
+              <Spacer />
+              {filter !== "all" ? <CardCaption>{`Showing ${current.toLowerCase()}`}</CardCaption> : null}
+            </CardRow>
+          </Card>
 
-      {!loading && devices.length === 0 ? (
+          <NeedsAttention
+            offline={devices.filter((device) => !device.online)}
+            count={offline}
+            lastSeen={lastSeen}
+            onOpen={onSelect}
+            onShowAll={() => onFilterChange("offline")}
+          />
+
+          <CardHeading title="Screens" count={devices.length} />
+
+          {rows.map((row) => (
+            <CardPair key={row.map((device) => device.id).join("+")}>
+              {row.map((device) => (
+                <ScreenCard
+                  key={device.id}
+                  device={device}
+                  playlist={playlistName(device.playlist_id)}
+                  delivery={deliveryLabel?.(device)}
+                  seen={lastSeen(device.last_seen)}
+                  onPress={() => onSelect(device.id)}
+                />
+              ))}
+              {/* Holds the half width, so a lone last card doesn't stretch across. */}
+              {row.length === 1 ? (
+                <VStack modifiers={[frame({ maxWidth: FILL })]}>
+                  <Spacer />
+                </VStack>
+              ) : null}
+            </CardPair>
+          ))}
+
+        </>
+      )}
+
+      {unreachable ? (
+        <M3Empty
+          title="Can’t reach NEXIQ"
+          icon={require("@/assets/icons/wifi_off.xml")}
+          body="Your screens keep playing what they have. The fleet shows here once the connection is back."
+        />
+      ) : null}
+
+      {!loading && !unreachable && devices.length === 0 ? (
         <M3Empty
           title={total === 0 ? "No screens yet" : `No ${current.toLowerCase()} screens`}
           icon={require("@/assets/icons/monitor.xml")}

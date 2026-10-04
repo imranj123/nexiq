@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listMyOrgs, type AccountOrg } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { M3Banner, M3Button, M3Empty, M3Loading, M3Row, M3Screen } from "@/components/m3";
+import { M3Button, M3Empty, M3Loading, M3Row, M3Screen } from "@/components/m3";
 
 /**
  * Picks the organization the phone acts in: after signing in (where a single
@@ -64,9 +64,19 @@ export function OrgPicker({
       subtitle={session?.user.email}
       onBack={onBack}
       busy={!!opening}
-      snackbar={{ message: error, onDismiss: () => setError("") }}
+      snackbar={
+        loadError
+          ? { message: loadError, actionLabel: "Retry", onAction: () => void load(), onDismiss: () => setLoadError("") }
+          : { message: error, onDismiss: () => setError("") }
+      }
     >
-      {loadError ? <M3Banner message={loadError} onRetry={load} /> : null}
+      {loadError && !orgs ? (
+        <M3Empty
+          icon={require("@/assets/icons/wifi_off.xml")}
+          title="Can’t load your organizations"
+          body="NEXIQ didn’t answer. Check your connection and try again."
+        />
+      ) : null}
       {!orgs && !loadError ? <M3Loading /> : null}
       {orgs?.length === 0 ? (
         <M3Empty

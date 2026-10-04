@@ -39,7 +39,7 @@ export function RemoteSheet({
           Arrows move. OK selects. Home leaves settings.
         </Text>
         {note ? (
-          <Text style={[typeScale.bodyMedium, { color: palette.error, textAlign: "center" }]}>{note}</Text>
+          <Text style={[typeScale.bodyMedium, { color: palette.primary, textAlign: "center" }]}>{note}</Text>
         ) : null}
         <View style={{ alignItems: "center", gap: 12 }}>
           <View style={{ flexDirection: "row", gap: 12 }}>

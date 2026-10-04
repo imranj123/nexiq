@@ -36,6 +36,8 @@ import type {
   M3ZonePreviewProps,
   M3ButtonProps,
   M3EmptyProps,
+  M3OfflineProps,
+  M3AppearProps,
   M3LoadingProps,
   M3MeterProps,
   M3StatProps,
@@ -926,6 +928,8 @@ export function M3Glow(_props: M3GlowProps) {
 }
 
 const styles = StyleSheet.create({
+  offline: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32 },
+  offlineBody: { alignItems: "center", gap: 16, maxWidth: 420 },
   fab: { position: "absolute", right: 16 },
   launch: {
     flex: 1,
@@ -1199,6 +1203,48 @@ export function M3Picker({
 
 // Public types, so screens import everything from the kit entry.
 export type { M3HeroShape, M3HeroSlide } from "./types";
+
+/** Something new arriving in a list: a short rise and fade. */
+export function M3Appear({ children, animate = true, delay = 0 }: M3AppearProps) {
+  const [rise] = useState(() => new Animated.Value(animate ? 0 : 1));
+  useEffect(() => {
+    Animated.spring(rise, { toValue: 1, delay, useNativeDriver: true }).start();
+  }, [rise, delay]);
+  return (
+    <Animated.View
+      style={{ opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+/** The whole screen, when the app opened signed in but couldn't reach the cloud. */
+export function M3Offline({ checking, onRetry }: M3OfflineProps) {
+  const [rise] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    Animated.spring(rise, { toValue: 1, useNativeDriver: true }).start();
+  }, [rise]);
+  return (
+    <View style={[styles.offline, { backgroundColor: palette.background }]}>
+      <Animated.View
+        style={[
+          styles.offlineBody,
+          { opacity: rise, transform: [{ scale: rise.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] },
+        ]}
+      >
+        <View style={[styles.emptyIcon, { backgroundColor: palette.secondaryContainer }]}>
+          {checking ? <ActivityIndicator color={palette.onSecondaryContainer} /> : <Image source={require("@/assets/icons/wifi_off.xml")} style={styles.emptyIconImage} />}
+        </View>
+        <Text style={[typeScale.headlineMedium, { color: palette.onSurface, textAlign: "center" }]}>Can’t reach NEXIQ</Text>
+        <Text style={[typeScale.bodyLarge, { color: palette.onSurfaceVariant, textAlign: "center" }]}>
+          Your phone is offline, or NEXIQ isn’t answering. Your screens keep playing what they have. This tries again on its own.
+        </Text>
+        <M3Button title={checking ? "Checking…" : "Try again"} disabled={checking} onPress={onRetry} />
+      </Animated.View>
+    </View>
+  );
+}
 
 export function M3Launch() {
   // No Compose glow off Android; the mark on the brand ground still matches

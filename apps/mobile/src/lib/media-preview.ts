@@ -14,6 +14,44 @@ const DATA_URI = /^data:([^;,]+);base64,(.*)$/s;
  * Returns `undefined` when there is nothing displayable, so callers can fall
  * back to a placeholder rather than showing a broken image.
  */
+/**
+ * The preview to show, given the one on screen and the one a reload brought.
+ *
+ * The cloud signs every media URL afresh on each read, so a library that polls
+ * would hand the image loader a new URL for the same file every few seconds,
+ * and each image would blank and load again. The URL on screen is kept while
+ * it names the same file and has a while to run; a new file, or one about to
+ * expire, takes the new URL.
+ */
+export function steadyPreview(shown: string | undefined, next: string | undefined, now = Date.now()): string | undefined {
+  if (!shown || !next || shown === next) return next;
+  const a = parsed(shown);
+  const b = parsed(next);
+  if (!a || !b || a.origin + a.pathname !== b.origin + b.pathname) return next;
+  const until = expiresAt(a);
+  return until !== undefined && until - now > KEEP_MARGIN_MS ? shown : next;
+}
+
+/** A kept URL is replaced this long before it expires. */
+const KEEP_MARGIN_MS = 5 * 60_000;
+
+function parsed(url: string): URL | undefined {
+  try {
+    return new URL(url);
+  } catch {
+    return undefined;
+  }
+}
+
+/** When an S3 presigned URL stops working, from X-Amz-Date and X-Amz-Expires. */
+function expiresAt(url: URL): number | undefined {
+  const date = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(url.searchParams.get("X-Amz-Date") ?? "");
+  const seconds = Number(url.searchParams.get("X-Amz-Expires"));
+  if (!date || !Number.isFinite(seconds) || seconds <= 0) return undefined;
+  const [, y, mo, d, h, mi, s] = date.map(Number);
+  return Date.UTC(y, mo - 1, d, h, mi, s) + seconds * 1000;
+}
+
 export function toPreviewUri(id: string, url?: string): string | undefined {
   if (!url) return undefined;
   if (!url.startsWith("data:")) return url;

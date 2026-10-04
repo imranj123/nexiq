@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { MediaAsset } from "@/lib/api";
-import { mediaCaption } from "@/lib/use-media-library";
+import { canRetryMedia, mediaCaption } from "@/lib/use-media-library";
 import {
   M3Button,
   M3Dialog,
@@ -159,6 +159,9 @@ export function ContentView({ library, folderId, onOpenFolder, onBack }: Content
             visible={sheet?.kind === "actions"}
             title={sheet?.kind === "actions" ? sheet.asset.name : ""}
             options={[
+              ...(sheet?.kind === "actions" && canRetryMedia(sheet.asset)
+                ? [{ id: "retry", label: "Try again", icon: require("@/assets/icons/refresh.xml") }]
+                : []),
               ...(moveTargets.length
                 ? [{ id: "move", label: "Move to folder", icon: require("@/assets/icons/drive_file_move.xml") }]
                 : []),
@@ -171,7 +174,8 @@ export function ContentView({ library, folderId, onOpenFolder, onBack }: Content
               // The picker dismisses itself after a choice; open the next
               // step once it has.
               setTimeout(() => {
-                if (choice === "move") setSheet({ kind: "move", ids: [asset.id] });
+                if (choice === "retry") void library.retryItem(asset);
+                else if (choice === "move") setSheet({ kind: "move", ids: [asset.id] });
                 else setConfirm({ kind: "asset", asset });
               }, 250);
             }}

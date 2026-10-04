@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { View, StyleSheet } from "react-native";
 import { useRouter } from "expo-router";
 import {
@@ -42,13 +42,18 @@ export default function FleetScreen() {
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<FleetFilter>("all");
 
+  // An error dismissed while the cloud is still down stays dismissed: the
+  // live refresh fails every few seconds and would bring it straight back.
+  const dismissed = useRef("");
+
   const load = useCallback(async () => {
-    setError("");
     try {
       const [devs, pls] = await Promise.all([listDevices(), listPlaylists()]);
       setDevices(devs);
       setPlaylists(pls);
       setUpdatedAt(Date.now());
+      setError("");
+      dismissed.current = "";
       // The home-screen widget (Android's Glance widget, or iOS's WidgetKit one)
       // cannot call the API itself, so hand it what this screen just loaded.
       publishFleetSnapshot(
@@ -62,7 +67,8 @@ export default function FleetScreen() {
         })),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load fleet");
+      const message = err instanceof Error ? err.message : "Failed to load fleet";
+      if (message !== dismissed.current) setError(message);
     } finally {
       setLoading(false);
     }
@@ -71,7 +77,7 @@ export default function FleetScreen() {
   const { refreshing, onRefresh } = useRefresh(load);
 
   // Live: on coming back into view (the setup sheet closing, back from a
-  // screen) and every 15 s while it shows, so screens going on or offline
+  // screen) and every 5 s while it shows, so screens going on or offline
   // appear without pulling to refresh.
   useLiveRefresh(load, 5_000);
 
@@ -118,7 +124,10 @@ export default function FleetScreen() {
         }
         error={error}
         onRetry={load}
-        onDismissError={() => setError("")}
+        onDismissError={() => {
+          dismissed.current = error;
+          setError("");
+        }}
         venue={venue}
         updatedAt={updatedAt}
         notice={billingNotice(me?.org?.billing)}
