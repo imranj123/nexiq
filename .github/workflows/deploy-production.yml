@@ -20,6 +20,7 @@ jobs:
     name: Deploy main to Hostinger VPS
     runs-on: ubuntu-latest
     environment: production
+    timeout-minutes: 30
 
     steps:
       - name: Validate confirmation
@@ -51,8 +52,8 @@ jobs:
           ssh "$USER@$HOST" 'bash -se' <<'REMOTE'
           set -euo pipefail
 
-          SOURCE_DIR="/opt/nexiq/src"
-          COMPOSE_FILE="/opt/nexiq/compose/production.yaml"
+          SOURCE_DIR="/opt/nexiq"
+          COMPOSE_FILE="/opt/nexiq/deploy/compose/production.yaml"
           ENV_FILE="/opt/nexiq/env/production.env"
 
           cd "$SOURCE_DIR"
@@ -68,6 +69,7 @@ jobs:
           git rev-parse HEAD
           git log -1 --oneline
 
+          echo "==> Checking production files..."
           test -f "$COMPOSE_FILE"
           test -f "$ENV_FILE"
 
@@ -75,32 +77,32 @@ jobs:
           export NEXIQ_ENV_FILE="$ENV_FILE"
 
           echo "==> Building..."
-          docker compose \
+          sudo -n docker compose \
             -f "$COMPOSE_FILE" \
             --env-file "$NEXIQ_ENV_FILE" \
             build
 
           echo "==> Running migrations..."
-          docker compose \
+          sudo -n docker compose \
             -f "$COMPOSE_FILE" \
             --env-file "$NEXIQ_ENV_FILE" \
             --profile tools \
             run --rm migrate
 
           echo "==> Initializing S3..."
-          docker compose \
+          sudo -n docker compose \
             -f "$COMPOSE_FILE" \
             --env-file "$NEXIQ_ENV_FILE" \
             up s3-init
 
           echo "==> Starting services..."
-          docker compose \
+          sudo -n docker compose \
             -f "$COMPOSE_FILE" \
             --env-file "$NEXIQ_ENV_FILE" \
             up -d
 
           echo "==> Service status:"
-          docker compose \
+          sudo -n docker compose \
             -f "$COMPOSE_FILE" \
             --env-file "$NEXIQ_ENV_FILE" \
             ps
