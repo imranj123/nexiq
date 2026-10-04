@@ -41,11 +41,10 @@ media.nexiqcloud.com {
 }
 
 # Tenant org consoles (<slug>.nexiqcloud.com). HTTP-01 cannot issue wildcard
-# certificates. After DNS-01 (certbot certonly --dns-…) place fullchain.pem and
-# privkey.pem in /opt/nexiq/proxy/certs/ and uncomment this entire block.
-#
-# *.nexiqcloud.com {
-# 	encode gzip zstd
-# 	tls /etc/caddy/wildcard/fullchain.pem /etc/caddy/wildcard/privkey.pem
-# 	reverse_proxy api:8787
-# }
+# certificates, so this uses a DNS-01 one (certbot certonly --dns-…): its
+# fullchain.pem and privkey.pem live in /opt/nexiq/proxy/certs/ on the host.
+*.nexiqcloud.com {
+	encode gzip zstd
+	tls /etc/caddy/wildcard/fullchain.pem /etc/caddy/wildcard/privkey.pem
+	reverse_proxy api:8787
+}
