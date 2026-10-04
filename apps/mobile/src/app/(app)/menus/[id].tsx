@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { M3Button, M3PromptDialog, M3Row, M3Screen, M3Section, M3Skeleton } from "@/components/m3";
+import { M3Button, M3Fab, M3PromptDialog, M3Row, M3Screen, M3Section, M3Skeleton } from "@/components/m3";
 import { useRefresh } from "@/components/m3/use-refresh";
 import { useAuth } from "@/lib/auth";
 import {
@@ -137,6 +137,12 @@ export default function MenuScreen() {
       refreshing={refreshing}
       onRefresh={onRefresh}
       snackbar={{ message: error, actionLabel: "Retry", onAction: load, onDismiss: () => setError("") }}
+      // Publishing is what this screen is for, when there's something to publish.
+      fab={
+        publisher && canPublish && !loading ? (
+          <M3Fab label="Publish menu" icon={require("@/assets/icons/send.xml")} onPress={() => void publish()} />
+        ) : undefined
+      }
       dialog={
         <M3PromptDialog
           visible={!!offerFor}
@@ -153,20 +159,24 @@ export default function MenuScreen() {
         <M3Skeleton variant="detail" />
       ) : (
         <>
-          {publisher && canPublish ? (
-            <M3Button title="Publish menu" onPress={() => void publish()} />
-          ) : null}
+          {/* Where the menu goes next: rows, the way More lists its places. */}
           {editor ? (
-            <M3Button
+            <M3Row
+              index={0}
+              count={publisher ? 2 : 1}
               title="Sections"
-              variant="outlined"
+              meta="Group and order the items"
+              leadingIcon={require("@/assets/icons/dashboard.xml")}
               onPress={() => router.push({ pathname: "/(app)/menus/sections", params: { id } })}
             />
           ) : null}
           {publisher ? (
-            <M3Button
+            <M3Row
+              index={editor ? 1 : 0}
+              count={editor ? 2 : 1}
               title="Show on screens"
-              variant="outlined"
+              meta="Choose the screens that show this menu"
+              leadingIcon={require("@/assets/icons/cast.xml")}
               onPress={() => router.push({ pathname: "/(app)/menus/go-live", params: { id } })}
             />
           ) : null}

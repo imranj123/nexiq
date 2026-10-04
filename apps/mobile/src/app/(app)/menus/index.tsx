@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { useRouter } from "expo-router";
-import { M3Button, M3Empty, M3PromptDialog, M3Row, M3Screen, M3Skeleton } from "@/components/m3";
+import { M3Empty, M3Fab, M3PromptDialog, M3Row, M3Screen, M3Skeleton } from "@/components/m3";
 import { useRefresh } from "@/components/m3/use-refresh";
 import { useAuth } from "@/lib/auth";
 import { createMenu, listMenus, type Menu, ApiError, isConflict } from "@/lib/api";
@@ -64,6 +64,12 @@ export default function MenusScreen() {
       refreshing={refreshing}
       onRefresh={onRefresh}
       snackbar={{ message: error, actionLabel: "Retry", onAction: load, onDismiss: () => setError("") }}
+      // Making a menu is this screen's main action, so it's the FAB.
+      fab={
+        editor ? (
+          <M3Fab label="New menu" icon={require("@/assets/icons/add.xml")} onPress={() => setCreating(true)} />
+        ) : undefined
+      }
       dialog={
         <M3PromptDialog
           visible={creating}
@@ -75,9 +81,6 @@ export default function MenusScreen() {
         />
       }
     >
-      {editor ? (
-        <M3Button title="New menu" variant="outlined" onPress={() => setCreating(true)} />
-      ) : null}
       {loading ? (
         <M3Skeleton variant="rows" />
       ) : menus.length === 0 ? (
