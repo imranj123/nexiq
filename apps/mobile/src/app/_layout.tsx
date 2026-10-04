@@ -6,6 +6,7 @@ import { M3Launch, M3Offline } from "@/components/m3";
 import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { AuthProvider, useAuth } from "@/lib/auth";
+import { isCached } from "@/lib/screen-cache";
 import { startCrashReporting } from "@/lib/crash-reporting";
 import { useVersionGate } from "@/lib/version-gate";
 import { loadAppearanceChoice, resolvedScheme } from "@/theme/appearance";
@@ -122,7 +123,9 @@ function AuthGate({ children }: { children: ReactNode }) {
     return <M3Launch />;
   }
 
-  if (offline) {
+  // Only with nothing to show: a fleet seen before opens, offline or not, and
+  // its screens say they couldn't refresh.
+  if (offline && !isCached("fleet:devices")) {
     return <M3Offline checking={checking} onRetry={() => void check()} />;
   }
 
