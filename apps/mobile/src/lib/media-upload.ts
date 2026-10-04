@@ -22,7 +22,7 @@ export interface UploadIO {
   readPart(uri: string, start: number, length: number): Promise<ArrayBuffer>;
   /** PUTs one part and returns its ETag. */
   putPart(url: string, body: ArrayBuffer, signal: AbortSignal): Promise<string>;
-  /** The file's size, when the picker didn't say. */
+  /** The file's size on disk, or 0 when it can't be read. */
   size(uri: string): number;
 }
 
@@ -32,7 +32,10 @@ export const deviceIO: UploadIO = {
     try {
       handle.offset = start;
       const bytes = await handle.readBytes(length);
-      return bytes.buffer;
+      // Just these bytes: the view's buffer can be larger than the part.
+      return bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+        ? bytes.buffer
+        : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
     } finally {
       handle.close();
     }
@@ -104,7 +107,10 @@ export class MediaUpload {
     readonly file: PickedFile,
     private readonly opts: UploadOptions = {},
   ) {
-    this.size = file.size ?? (opts.io ?? deviceIO).size(file.uri);
+    // The file on disk, not the picker's fileSize: with `quality` set the
+    // picker sends a re-encoded copy, and fileSize can be the original's.
+    const onDisk = (opts.io ?? deviceIO).size(file.uri);
+    this.size = onDisk > 0 ? onDisk : (file.size ?? 0);
   }
 
   /** The media asset, once the cloud has it. */

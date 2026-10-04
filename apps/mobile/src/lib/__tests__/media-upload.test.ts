@@ -177,6 +177,43 @@ describe("MediaUpload", () => {
     expect(up.sent).toBe(4 * MB);
   });
 
+  // With `quality` set the picker sends a re-encoded copy, and its fileSize
+  // can be the original's: the cloud then refused "part 1 has 10672086 bytes;
+  // it should have 1911564".
+  it("announces the size of the file on disk, not the picker's", async () => {
+    cloud(10 * MB + 3, 8 * MB, 2);
+    const { MediaUpload } = load();
+    const disk = fakeIO();
+    const up = new MediaUpload(file(2 * MB), { io: { ...disk.io, size: () => 10 * MB + 3 } });
+    await up.run();
+    expect((calls[0].body as { size: number }).size).toBe(10 * MB + 3);
+    expect(disk.reads).toEqual([
+      [0, 8 * MB],
+      [8 * MB, 2 * MB + 3],
+    ]);
+  });
+
+  it("sends only a part's bytes when the read's buffer is larger", async () => {
+    let mod: typeof import("../media-upload") | undefined;
+    jest.isolateModules(() => {
+      jest.doMock("expo-file-system", () => ({
+        File: class {
+          open() {
+            return {
+              offset: 0,
+              readBytes: async (n: number) => new Uint8Array(new ArrayBuffer(n + 100), 10, n),
+              close: () => undefined,
+            };
+          }
+        },
+      }));
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- loads with the mock above
+      mod = require("../media-upload");
+    });
+    const body = await mod!.deviceIO.readPart("file:///a.jpg", 0, 64);
+    expect(body.byteLength).toBe(64);
+  });
+
   it("cancels, which drops the upload in the cloud", async () => {
     cloud(2 * MB, MB, 2);
     const { MediaUpload, UploadCancelled } = load();
