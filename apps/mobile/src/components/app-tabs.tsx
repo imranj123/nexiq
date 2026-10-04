@@ -16,6 +16,8 @@ export function AppTabs() {
       screenOptions={{
         headerShown: false,
         sceneStyle: { backgroundColor: palette.background },
+        // Material's tab change: the new tab fades in with a short shift.
+        animation: "shift",
       }}
       // A tick as the tab changes, as Android's own navigation bar gives.
       screenListeners={{ tabPress: () => haptics.select() }}

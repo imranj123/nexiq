@@ -21,7 +21,14 @@ type StackOptions = NonNullable<ComponentProps<typeof Stack>["screenOptions"]>;
  */
 export function stackScreenOptions(): StackOptions {
   if (Platform.OS === "android") {
-    return { headerShown: false, contentStyle: { backgroundColor: palette.background } };
+    return {
+      headerShown: false,
+      contentStyle: { backgroundColor: palette.background },
+      // Material's own: the new screen rises and fades in. Compose draws a
+      // screen a frame or two after it's attached, so a slide showed a blank
+      // page (and, going back, a blank strip) at the edge; a fade starts clear.
+      animation: "fade_from_bottom",
+    };
   }
   return {
     headerShown: true,
