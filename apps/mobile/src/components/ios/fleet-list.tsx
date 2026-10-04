@@ -19,6 +19,8 @@ import {
   headlineTint,
 } from "./surfaces";
 import { useCountTo } from "@/lib/count-to";
+import { StarField } from "@/components/star-field";
+import { StyleSheet, View } from "react-native";
 import { FILL } from "./shared";
 
 /**
@@ -120,7 +122,17 @@ export function FleetList({
       ) : null}
       {unreachable ? null : (
         <>
-          <Card tone="glass" glassTint={headlineTint()} spacing={14}>
+          <Card
+                tone="glass"
+                glassTint={headlineTint()}
+                spacing={14}
+                backdrop={
+                  // Clipped to the card's corners; seen softened through its glass.
+                  <View style={styles.starlight}>
+                    <StarField total={total} online={onlineCount} />
+                  </View>
+                }
+              >
             <CardRow>
               <VStack alignment="leading" spacing={2}>
                 <CardCaption>Screens online</CardCaption>
@@ -313,3 +325,8 @@ function FleetTicks({ total, online }: { total: number; online: number }) {
     </HStack>
   );
 }
+
+const styles = StyleSheet.create({
+  // The card's continuous corners, so no star sits outside them.
+  starlight: { flex: 1, borderRadius: 28, borderCurve: "continuous", overflow: "hidden" },
+});

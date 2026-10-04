@@ -23,6 +23,7 @@ import {
 } from "@/components/m3/cards.android";
 import { haptics } from "@/lib/haptics";
 import { useCountTo } from "@/lib/count-to";
+import { StarField } from "@/components/star-field";
 import { FLEET_FILTERS, type FleetListProps } from "./fleet-list-types";
 
 /** A tick per screen on the headline card — enough to read at a glance. */
@@ -100,7 +101,7 @@ export function FleetList({
       ) : null}
       {unreachable ? null : (
         <>
-          <Card tone="hero" spacing={16}>
+          <Card tone="hero" spacing={16} backdrop={<StarField total={total} online={onlineCount} />}>
             <CardRow>
               <Grow>
                 <CardCaption tone="hero">Screens online</CardCaption>

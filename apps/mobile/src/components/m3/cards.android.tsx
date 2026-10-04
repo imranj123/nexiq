@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { Box, Column, Icon, Row, Text } from "@expo/ui/jetpack-compose";
+import type { ReactElement, ReactNode } from "react";
+import { Box, Column, Icon, RNHostView, Row, Text } from "@expo/ui/jetpack-compose";
 import {
   background,
   clickable,
@@ -7,6 +7,7 @@ import {
   combinedClickable,
   fillMaxWidth,
   height,
+  matchParentSize,
   padding,
   paddingAll,
   Shapes,
@@ -72,6 +73,7 @@ export function Card({
   onLongPress,
   spacing = 12,
   half,
+  backdrop,
 }: {
   children: ReactNode;
   tone?: CardTone;
@@ -80,8 +82,37 @@ export function Card({
   onLongPress?: () => void;
   spacing?: number;
   half?: boolean;
+  /** A React Native layer filling the card behind its content (the fleet's starlight). */
+  backdrop?: ReactElement;
 }) {
   const colors = toneColors(tone);
+  if (backdrop) {
+    return (
+      <Box
+        modifiers={[
+          ...(half ? [weight(1)] : [fillMaxWidth()]),
+          clip(Shapes.RoundedCorner(CARD_CORNER)),
+          background(colors.fill),
+        ]}
+      >
+        <RNHostView modifiers={[matchParentSize()]}>{backdrop}</RNHostView>
+        <Column
+          modifiers={[
+            fillMaxWidth(),
+            ...(onLongPress
+              ? [combinedClickable({ onClick: withHaptic(onPress), onLongClick: withHaptic(onLongPress, "longPress") })]
+              : onPress
+                ? [clickable(withHaptic(onPress)!)]
+                : []),
+            paddingAll(20),
+          ]}
+          verticalArrangement={{ spacedBy: spacing }}
+        >
+          {children}
+        </Column>
+      </Box>
+    );
+  }
   return (
     <Column
       modifiers={[

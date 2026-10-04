@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Stack } from "expo-router";
@@ -8,6 +8,7 @@ import {
   HStack,
   Host,
   Image,
+  RNHostView,
   ScrollView,
   Spacer,
   Text,
@@ -182,9 +183,11 @@ export interface CardProps {
   glassTint?: string;
   onPress?: () => void;
   spacing?: number;
+  /** A React Native layer behind the card, seen through its glass (the fleet's starlight). */
+  backdrop?: ReactElement;
 }
 
-export function Card({ children, tone = "surface", glassTint, onPress, spacing = 10 }: CardProps) {
+export function Card({ children, tone = "surface", glassTint, onPress, spacing = 10, backdrop }: CardProps) {
   const colors = ink(tone === "glass" ? "surface" : tone);
   const body = (
     <VStack
@@ -206,6 +209,14 @@ export function Card({ children, tone = "surface", glassTint, onPress, spacing =
       {children}
     </VStack>
   );
+  if (backdrop) {
+    return (
+      <ZStack modifiers={[frame({ maxWidth: FILL })]}>
+        <RNHostView>{backdrop}</RNHostView>
+        {body}
+      </ZStack>
+    );
+  }
   if (!onPress) return body;
   // Plain, so the card keeps its own look and the system press dimming shows.
   return (
