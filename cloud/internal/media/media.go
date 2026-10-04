@@ -90,8 +90,14 @@ type Tool struct {
 	WorkDir string
 }
 
-// New finds ffprobe and ffmpeg on the PATH.
+// New finds ffprobe and ffmpeg on the PATH and makes workDir if it is set and
+// missing, so a bad path fails at start rather than on every job.
 func New(workDir string) (*Tool, error) {
+	if workDir != "" {
+		if err := os.MkdirAll(workDir, 0o700); err != nil {
+			return nil, fmt.Errorf("media: work dir: %w", err)
+		}
+	}
 	probe, err := exec.LookPath("ffprobe")
 	if err != nil {
 		return nil, fmt.Errorf("media: ffprobe not found: %w", err)

@@ -288,3 +288,13 @@ func TestScanningWithClamd(t *testing.T) {
 		t.Fatal("clamd being down refused the file instead of retrying")
 	}
 }
+
+// A work directory that does not exist yet is made, so a worker pointed at a
+// fresh path (a container's /tmp/media-work) can convert its first file.
+func TestNewMakesWorkDir(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "media-work")
+	_, _ = media.New(dir) // the dir is made before ffmpeg is looked for
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		t.Fatalf("work dir %s not made: %v", dir, err)
+	}
+}
