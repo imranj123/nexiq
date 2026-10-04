@@ -21,6 +21,7 @@ import {
   stateColors,
   Ticks,
 } from "@/components/m3/cards.android";
+import { haptics } from "@/lib/haptics";
 import { FLEET_FILTERS, type FleetListProps } from "./fleet-list-types";
 
 /** A tick per screen on the headline card — enough to read at a glance. */
@@ -125,7 +126,10 @@ export function FleetList({
               <FilterChip
                 key={item.key}
                 selected={filter === item.key}
-                onClick={() => onFilterChange(item.key)}
+                onClick={() => {
+                  haptics.select();
+                  onFilterChange(item.key);
+                }}
                 border={{ width: 1, color: filter === item.key ? "#00000000" : palette.outlineVariant }}
                 colors={{
                   containerColor: palette.surfaceContainerLow,

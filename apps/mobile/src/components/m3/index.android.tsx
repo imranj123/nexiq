@@ -64,6 +64,7 @@ import { resolvedScheme } from "@/theme/appearance";
 import { palette } from "@/theme/material";
 import { M3Field } from "./fields";
 import { arriving, useSettled } from "./stagger";
+import { haptics, withHaptic } from "@/lib/haptics";
 import type {
   M3BannerProps,
   M3PickerProps,
@@ -309,7 +310,7 @@ export function M3Screen({
         onGloballyPositioned(trackViewport),
       ]}
       isRefreshing={!!refreshing}
-      onRefresh={onRefresh}
+      onRefresh={withHaptic(onRefresh, "refresh")}
       contentAlignment="topCenter"
       indicator={{
         color: palette.primary,
@@ -384,7 +385,7 @@ export function M3Screen({
               >
                 {onBack ? (
                   <IconButton
-                    onClick={onBack}
+                    onClick={withHaptic(onBack)}
                     colors={{ contentColor: palette.onSurface }}
                   >
                     <Icon source={ARROW_BACK} size={24} />
@@ -665,7 +666,7 @@ export function M3Row({
         fillMaxWidth(),
         clip(Shapes.RoundedCorner(groupedCorners(index, count))),
         background(palette.surfaceContainer),
-        ...(onPress ? [clickable(onPress)] : []),
+        ...(onPress ? [clickable(withHaptic(onPress)!)] : []),
         paddingAll(18),
       ]}
       verticalArrangement={{ spacedBy: 3 }}
@@ -872,7 +873,7 @@ export function M3Button({
       <OutlinedButton
         modifiers={shared}
         enabled={enabled}
-        onClick={onPress}
+        onClick={withHaptic(onPress)}
         shape={Shape.Pill({})}
         colors={{
           contentColor: palette.primary,
@@ -888,7 +889,7 @@ export function M3Button({
     <Button
       modifiers={shared}
       enabled={enabled}
-      onClick={onPress}
+      onClick={withHaptic(onPress)}
       shape={Shape.Pill({})}
       colors={
         variant === "error"
@@ -1007,7 +1008,7 @@ export function M3Banner({ message, onRetry }: M3BannerProps) {
       </Text>
       {onRetry ? (
         <TextButton
-          onClick={onRetry}
+          onClick={withHaptic(onRetry)}
           colors={{ contentColor: palette.onErrorContainer }}
         >
           <Text style={typeScale.labelLarge}>Retry</Text>
@@ -1114,7 +1115,7 @@ export function M3ZonePreview({
                   ),
                   clip(Shapes.RoundedCorner(corner.extraSmall)),
                   background(isSelected ? palette.primary : tone.container),
-                  ...(onSelect ? [clickable(() => onSelect(zone.id))] : []),
+                  ...(onSelect ? [clickable(() => { haptics.select(); onSelect(zone.id); })] : []),
                   ...(zone.name ? [paddingAll(8)] : []),
                 ]}
                 verticalArrangement={{ spacedBy: 2 }}
@@ -1151,7 +1152,7 @@ export function M3Chip({ label, selected, onPress, disabled }: M3ChipProps) {
     <FilterChip
       selected={selected}
       enabled={!disabled}
-      onClick={onPress}
+      onClick={withHaptic(onPress, "select")}
       border={{
         width: 1,
         color: selected ? "#00000000" : palette.outlineVariant,
@@ -1346,7 +1347,7 @@ export function M3Dialog({
       ) : null}
       <AlertDialog.ConfirmButton>
         <TextButton
-          onClick={onConfirm}
+          onClick={withHaptic(onConfirm)}
           colors={{
             contentColor: destructive ? palette.error : palette.primary,
           }}
@@ -1357,7 +1358,7 @@ export function M3Dialog({
       {hideDismiss ? null : (
         <AlertDialog.DismissButton>
           <TextButton
-            onClick={onDismiss}
+            onClick={withHaptic(onDismiss)}
             colors={{ contentColor: palette.onSurfaceVariant }}
           >
             <Text style={typeScale.labelLarge}>{dismissLabel}</Text>
@@ -1422,7 +1423,7 @@ export function M3PromptDialog({
       </AlertDialog.Text>
       <AlertDialog.ConfirmButton>
         <TextButton
-          onClick={() => canConfirm && onConfirm(trimmed)}
+          onClick={() => { if (!canConfirm) return; haptics.tap(); onConfirm(trimmed); }}
           enabled={canConfirm}
           colors={{ contentColor: palette.primary }}
         >
@@ -1431,7 +1432,7 @@ export function M3PromptDialog({
       </AlertDialog.ConfirmButton>
       <AlertDialog.DismissButton>
         <TextButton
-          onClick={onDismiss}
+          onClick={withHaptic(onDismiss)}
           colors={{ contentColor: palette.onSurfaceVariant }}
         >
           <Text style={typeScale.labelLarge}>Cancel</Text>
@@ -1867,6 +1868,10 @@ export function M3SubmitButton({
     const startedAt = Date.now();
     try {
       await onPress();
+      haptics.success();
+    } catch (err) {
+      haptics.failure();
+      throw err;
     } finally {
       const elapsed = Date.now() - startedAt;
       if (elapsed < SUBMIT_HOLD_MS) {
@@ -1893,7 +1898,7 @@ export function M3SubmitButton({
           height(SUBMIT_HEIGHT),
           clip(Shapes.RoundedCorner(corner.full)),
           background(disabled ? palette.surfaceContainerHigh : palette.primary),
-          ...(busy || disabled ? [] : [clickable(() => void run())]),
+          ...(busy || disabled ? [] : [clickable(() => { haptics.tap(); void run(); })]),
         ]}
         contentAlignment="center"
       >
@@ -1931,7 +1936,7 @@ export function M3Fab({
   return (
     <ExtendedFloatingActionButton
       expanded={expanded}
-      onClick={onPress}
+      onClick={withHaptic(onPress)}
       containerColor={container}
     >
       <ExtendedFloatingActionButton.Icon>
@@ -1978,6 +1983,7 @@ export function M3FabMenu({ label, icon, actions }: M3FabMenuProps) {
                 clip(Shapes.RoundedCorner(corner.full)),
                 background(palette.surfaceContainerHigh),
                 clickable(() => {
+                  haptics.tap();
                   setOpen(false);
                   action.onPress();
                 }),
@@ -1997,7 +2003,7 @@ export function M3FabMenu({ label, icon, actions }: M3FabMenuProps) {
 
       <ExtendedFloatingActionButton
         expanded={!open}
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => { haptics.tap(); setOpen((current) => !current); }}
         containerColor={palette.primaryContainer}
       >
         <ExtendedFloatingActionButton.Icon>

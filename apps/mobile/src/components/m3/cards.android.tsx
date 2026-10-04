@@ -15,6 +15,7 @@ import {
 } from "@expo/ui/jetpack-compose/modifiers";
 import { typeScale } from "@/constants/m3";
 import { resolvedScheme } from "@/theme/appearance";
+import { withHaptic } from "@/lib/haptics";
 import { palette } from "@/theme/material";
 
 /**
@@ -87,9 +88,9 @@ export function Card({
         clip(Shapes.RoundedCorner(CARD_CORNER)),
         background(colors.fill),
         ...(onLongPress
-          ? [combinedClickable({ onClick: onPress, onLongClick: onLongPress })]
+          ? [combinedClickable({ onClick: withHaptic(onPress), onLongClick: withHaptic(onLongPress, "longPress") })]
           : onPress
-            ? [clickable(onPress)]
+            ? [clickable(withHaptic(onPress)!)]
             : []),
         paddingAll(20),
       ]}
