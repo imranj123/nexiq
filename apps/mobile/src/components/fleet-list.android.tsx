@@ -13,7 +13,6 @@ import {
   CardPair,
   CardRow,
   CardTitle,
-  Gap,
   Grow,
   HalfFiller,
   IconBlob,
@@ -103,7 +102,13 @@ export function FleetList({
       {loading && !devices.length && !unreachable ? <M3Skeleton variant="cards" /> : null}
       {unreachable || (loading && !devices.length) ? null : (
         <>
-          <Card tone="hero" spacing={16} backdrop={<StarField total={total} online={onlineCount} />}>
+          <Card
+            tone="hero"
+            spacing={16}
+            backdrop={<StarField total={total} online={onlineCount} />}
+            // Connected to what needs attention, when something does.
+            group={offline > 0 ? "top" : undefined}
+          >
             <CardRow>
               <Grow>
                 <CardCaption tone="hero">Screens online</CardCaption>
@@ -236,8 +241,7 @@ function NeedsAttention({
         .join(", ");
   return (
     <>
-      <Gap />
-      <Card tone="tonal" onPress={only ? () => onOpen(only.id) : onShowAll}>
+      <Card tone="tonal" group="bottom" onPress={only ? () => onOpen(only.id) : onShowAll}>
         <CardRow>
           <IconBlob icon={require("@/assets/icons/warning.xml")} shape="burst" emphasis size={44} />
           <Grow>

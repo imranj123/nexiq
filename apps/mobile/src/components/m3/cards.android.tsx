@@ -61,6 +61,15 @@ function toneColors(tone: CardTone) {
   return { fill: palette.surfaceContainer, text: palette.onSurface };
 }
 
+/** The inner corners of cards drawn connected. */
+const INNER_CORNER = 8;
+
+function cardCorners(group: "top" | "middle" | "bottom" | undefined) {
+  const top = group === "middle" || group === "bottom" ? INNER_CORNER : CARD_CORNER;
+  const bottom = group === "middle" || group === "top" ? INNER_CORNER : CARD_CORNER;
+  return { topStart: top, topEnd: top, bottomStart: bottom, bottomEnd: bottom };
+}
+
 /**
  * A card: `hero` for the page's headline (primary container), `tonal` for a
  * callout (secondary container), `surface` for the rest. `half` takes an
@@ -74,6 +83,7 @@ export function Card({
   spacing = 12,
   half,
   backdrop,
+  group,
 }: {
   children: ReactNode;
   tone?: CardTone;
@@ -84,14 +94,21 @@ export function Card({
   half?: boolean;
   /** A React Native layer filling the card behind its content (the fleet's starlight). */
   backdrop?: ReactElement;
+  /**
+   * Its place in a run of cards that belong together, which Material 3
+   * Expressive draws connected: large outer corners, tight inner ones, a
+   * hairline apart (the fleet's headline and what needs attention).
+   */
+  group?: "top" | "middle" | "bottom";
 }) {
   const colors = toneColors(tone);
+  const shape = Shapes.RoundedCorner(cardCorners(group));
   if (backdrop) {
     return (
       <Box
         modifiers={[
           ...(half ? [weight(1)] : [fillMaxWidth()]),
-          clip(Shapes.RoundedCorner(CARD_CORNER)),
+          clip(shape),
           background(colors.fill),
         ]}
       >
@@ -117,7 +134,7 @@ export function Card({
     <Column
       modifiers={[
         ...(half ? [weight(1)] : [fillMaxWidth()]),
-        clip(Shapes.RoundedCorner(CARD_CORNER)),
+        clip(shape),
         background(colors.fill),
         ...(onLongPress
           ? [combinedClickable({ onClick: withHaptic(onPress), onLongClick: withHaptic(onLongPress, "longPress") })]
