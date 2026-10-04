@@ -49,6 +49,11 @@ import {
   font,
   foregroundStyle,
   frame,
+  opacity,
+  scaleEffect,
+  offset,
+  animation,
+  Animation,
   glassEffect,
   listRowBackground,
   listRowInsets,
@@ -74,6 +79,7 @@ import type {
   M3PromptDialogProps,
   M3EmptyProps,
   M3OfflineProps,
+  M3AppearProps,
   M3FabMenuProps,
   M3FabProps,
   M3GlowProps,
@@ -991,6 +997,37 @@ export function M3Glow(_props: M3GlowProps) {
   // The glow is a Material You flourish. iOS screens sit on the system
   // background and let the glass carry the depth.
   return null;
+}
+
+/** Hidden for the first frame when it should animate, then shown. */
+function useShownAfterMount(animate: boolean) {
+  const [shown, setShown] = useState(!animate);
+  useEffect(() => {
+    if (shown) return;
+    const timer = setTimeout(() => setShown(true), 16);
+    return () => clearTimeout(timer);
+  }, [shown]);
+  return shown;
+}
+
+/**
+ * Something new arriving in a list: it springs into place, rising and
+ * fading in, the way SwiftUI inserts a row.
+ */
+export function M3Appear({ children, animate = true }: M3AppearProps) {
+  const shown = useShownAfterMount(animate);
+  return (
+    <VStack
+      modifiers={[
+        opacity(shown ? 1 : 0),
+        scaleEffect(shown ? 1 : 0.94),
+        offset({ y: shown ? 0 : 14 }),
+        animation(Animation.spring({ duration: 0.5, bounce: 0.25 }), shown),
+      ]}
+    >
+      {children}
+    </VStack>
+  );
 }
 
 /**

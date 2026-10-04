@@ -37,6 +37,7 @@ import type {
   M3ButtonProps,
   M3EmptyProps,
   M3OfflineProps,
+  M3AppearProps,
   M3LoadingProps,
   M3MeterProps,
   M3StatProps,
@@ -1203,9 +1204,24 @@ export function M3Picker({
 // Public types, so screens import everything from the kit entry.
 export type { M3HeroShape, M3HeroSlide } from "./types";
 
+/** Something new arriving in a list: a short rise and fade. */
+export function M3Appear({ children, animate = true }: M3AppearProps) {
+  const [rise] = useState(() => new Animated.Value(animate ? 0 : 1));
+  useEffect(() => {
+    Animated.spring(rise, { toValue: 1, useNativeDriver: true }).start();
+  }, [rise]);
+  return (
+    <Animated.View
+      style={{ opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
 /** The whole screen, when the app opened signed in but couldn't reach the cloud. */
 export function M3Offline({ checking, onRetry }: M3OfflineProps) {
-  const rise = useRef(new Animated.Value(0)).current;
+  const [rise] = useState(() => new Animated.Value(0));
   useEffect(() => {
     Animated.spring(rise, { toValue: 1, useNativeDriver: true }).start();
   }, [rise]);

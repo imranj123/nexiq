@@ -83,6 +83,7 @@ import type {
   M3ButtonProps,
   M3EmptyProps,
   M3OfflineProps,
+  M3AppearProps,
   M3LoadingProps,
   M3MeterProps,
   M3StatProps,
@@ -764,6 +765,36 @@ export function M3Empty({ title, body, icon }: M3EmptyProps) {
         {body}
       </Text>
     </Column>
+  );
+}
+
+/** Hidden for the first frame when it should animate, then shown. */
+function useShownAfterMount(animate: boolean) {
+  const [shown, setShown] = useState(!animate);
+  useEffect(() => {
+    if (shown) return;
+    const timer = setTimeout(() => setShown(true), 16);
+    return () => clearTimeout(timer);
+  }, [shown]);
+  return shown;
+}
+
+/**
+ * Something new arriving in a list (a screen just linked, a page's cards on
+ * first load): Compose's own enter transition, fading in as it grows into
+ * its place. Compose only animates a view that mounts hidden, hence the hook.
+ */
+export function M3Appear({ children, animate = true }: M3AppearProps) {
+  const shown = useShownAfterMount(animate);
+  return (
+    <AnimatedVisibility
+      visible={shown}
+      enterTransition={EnterTransition.fadeIn()
+        .plus(EnterTransition.expandVertically())
+        .plus(EnterTransition.scaleIn({ initialScale: 0.9 }))}
+    >
+      {children}
+    </AnimatedVisibility>
   );
 }
 

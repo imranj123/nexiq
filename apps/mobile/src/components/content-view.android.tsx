@@ -6,6 +6,7 @@ import { canRetryMedia, mediaCaption, type FolderSummary } from "@/lib/use-media
 import { typeScale } from "@/constants/m3";
 import { palette } from "@/theme/material";
 import {
+  M3Appear,
   M3Button,
   M3Dialog,
   M3Empty,
@@ -295,19 +296,25 @@ export function ContentView({ library, folderId, onOpenFolder, onBack }: Content
         <CardHeading title={folderId ? "In this folder" : summaries.length ? "Not in a folder" : "Media"} count={media.length} />
       ) : null}
       {rows.map((row) => (
-        <CardPair key={row.map((item) => item.id).join("+")}>
-          {row.map((item) => (
-            <MediaCard
-              key={item.id}
-              asset={item}
-              preview={previews[item.id]}
-              order={picked ? picked.indexOf(item.id) + 1 : undefined}
-              onPress={picked ? () => toggle(item.id) : () => setSheet({ kind: "asset", asset: item })}
-              onLongPress={picked ? undefined : () => setSheet({ kind: "asset", asset: item })}
-            />
-          ))}
-          {row.length === 1 ? <HalfFiller /> : null}
-        </CardPair>
+        <M3Appear
+          key={row.map((item) => item.id).join("+")}
+          // A new upload rises into its place; on the first load, the whole grid does.
+          animate={row.some((item) => library.freshIds.includes(item.id))}
+        >
+          <CardPair>
+            {row.map((item) => (
+              <MediaCard
+                key={item.id}
+                asset={item}
+                preview={previews[item.id]}
+                order={picked ? picked.indexOf(item.id) + 1 : undefined}
+                onPress={picked ? () => toggle(item.id) : () => setSheet({ kind: "asset", asset: item })}
+                onLongPress={picked ? undefined : () => setSheet({ kind: "asset", asset: item })}
+              />
+            ))}
+            {row.length === 1 ? <HalfFiller /> : null}
+          </CardPair>
+        </M3Appear>
       ))}
 
       {empty ? (

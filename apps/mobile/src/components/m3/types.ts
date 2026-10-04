@@ -151,6 +151,12 @@ export interface M3EmptyProps {
   icon?: number;
 }
 
+export interface M3AppearProps {
+  children: ReactNode;
+  /** Animate it in when it mounts; false draws it at once. */
+  animate?: boolean;
+}
+
 export interface M3OfflineProps {
   /** A check is running: the screen shows it, and Try again waits. */
   checking: boolean;

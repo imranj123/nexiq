@@ -3,7 +3,7 @@ import { Capsule, HStack, Image, Spacer, VStack } from "@expo/ui/swift-ui";
 import { font, foregroundStyle, frame, padding } from "@expo/ui/swift-ui/modifiers";
 import type { Device } from "@/lib/api";
 import { palette } from "@/theme/material";
-import { M3Banner, M3Empty } from "@/components/m3";
+import { M3Appear, M3Banner, M3Empty } from "@/components/m3";
 import { FLEET_FILTERS, type FleetListProps } from "../fleet-list-types";
 import {
   BigValue,
@@ -58,6 +58,7 @@ export function FleetList({
   updatedAt,
   notice,
   updates,
+  freshIds,
 }: FleetListProps) {
   // Nothing loaded yet and the last try failed: say that, not "0 of 0".
   const unreachable = !!error && !updatedAt;
@@ -147,24 +148,30 @@ export function FleetList({
           <CardHeading title="Screens" count={devices.length} />
 
           {rows.map((row) => (
-            <CardPair key={row.map((device) => device.id).join("+")}>
-              {row.map((device) => (
-                <ScreenCard
-                  key={device.id}
-                  device={device}
-                  playlist={playlistName(device.playlist_id)}
-                  delivery={deliveryLabel?.(device)}
-                  seen={lastSeen(device.last_seen)}
-                  onPress={() => onSelect(device.id)}
-                />
-              ))}
-              {/* Holds the half width, so a lone last card doesn't stretch across. */}
-              {row.length === 1 ? (
-                <VStack modifiers={[frame({ maxWidth: FILL })]}>
-                  <Spacer />
-                </VStack>
-              ) : null}
-            </CardPair>
+            <M3Appear
+              key={row.map((device) => device.id).join("+")}
+              // A screen just linked rises into its place; on the first load, the whole fleet does.
+              animate={row.some((device) => freshIds?.includes(device.id))}
+            >
+              <CardPair>
+                {row.map((device) => (
+                  <ScreenCard
+                    key={device.id}
+                    device={device}
+                    playlist={playlistName(device.playlist_id)}
+                    delivery={deliveryLabel?.(device)}
+                    seen={lastSeen(device.last_seen)}
+                    onPress={() => onSelect(device.id)}
+                  />
+                ))}
+                {/* Holds the half width, so a lone last card doesn't stretch across. */}
+                {row.length === 1 ? (
+                  <VStack modifiers={[frame({ maxWidth: FILL })]}>
+                    <Spacer />
+                  </VStack>
+                ) : null}
+              </CardPair>
+            </M3Appear>
           ))}
 
         </>
