@@ -191,7 +191,8 @@ class _ZoneView extends StatelessWidget {
 /// Plays a zone's playlist in place. The layout around it stays put, so a
 /// menu on the other side does not restart each time the picture changes.
 class _ZonePlaylist extends StatefulWidget {
-  const _ZonePlaylist({required this.items, required this.fit, required this.fallback});
+  const _ZonePlaylist(
+      {required this.items, required this.fit, required this.fallback});
 
   final List<Map<String, dynamic>> items;
   final BoxFit fit;
@@ -264,8 +265,9 @@ class _ZonePlaylistState extends State<_ZonePlaylist> {
   }
 }
 
-String _signature(List<Map<String, dynamic>> items) =>
-    items.map((item) => '${item['path']}|${item['url']}|${item['duration_ms']}').join('\n');
+String _signature(List<Map<String, dynamic>> items) => items
+    .map((item) => '${item['path']}|${item['url']}|${item['duration_ms']}')
+    .join('\n');
 
 class _Label extends StatelessWidget {
   const _Label(this.text, {this.faint = false});

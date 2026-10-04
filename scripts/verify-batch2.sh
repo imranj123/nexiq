@@ -4,10 +4,11 @@
 # Does not fix failures; logs under scripts/verify-batch2-logs/
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT"
+cd "$ROOT" || exit 1
 LOGDIR="$ROOT/scripts/verify-batch2-logs"
 mkdir -p "$LOGDIR"
-export PATH="$HOME/.local/bin:$PATH:$(mise exec -- go env GOPATH 2>/dev/null)/bin"
+GOBIN_DIR="$(mise exec -- go env GOPATH 2>/dev/null)/bin"
+export PATH="$HOME/.local/bin:$PATH:$GOBIN_DIR"
 
 log() { echo "[$(date -Iseconds)] $*" | tee -a "$LOGDIR/run.log"; }
 
@@ -27,7 +28,8 @@ if ! command -v sqlc >/dev/null 2>&1; then
   log "Installing sqlc v1.31.1..."
   mise exec -- go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
 fi
-export PATH="$(mise exec -- go env GOPATH)/bin:$PATH"
+GOBIN_DIR="$(mise exec -- go env GOPATH)/bin"
+export PATH="$GOBIN_DIR:$PATH"
 
 PHASE="${1:-all}"
 GO_TEST_FLAGS="-race -count=1"

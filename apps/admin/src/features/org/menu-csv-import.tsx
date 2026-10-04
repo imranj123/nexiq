@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError, client, unwrap } from "@/api/client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -32,18 +32,13 @@ export function MenuCsvImportCard({
 } = {}) {
   const navigate = useNavigate();
   const menus = useMenus();
-  const [menuId, setMenuId] = useState(fixedMenuId ?? "");
-  useEffect(() => {
-    if (fixedMenuId) setMenuId(fixedMenuId);
-  }, [fixedMenuId]);
+  const [chosenMenuId, setMenuId] = useState("");
+  const menuId = fixedMenuId || chosenMenuId;
   const [currency, setCurrency] = useState("GBP");
   const [csv, setCsv] = useState("");
   const [preview, setPreview] = useState<ImportResult | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const selected = useMemo(
-    () => menus.data?.find((m) => m.id === menuId),
-    [menus.data, menuId],
-  );
+  const selected = useMemo(() => menus.data?.find((m) => m.id === menuId), [menus.data, menuId]);
 
   const run = (dryRun: boolean) => {
     if (!menuId || !csv.trim()) throw new Error("Choose a menu and CSV first.");
@@ -58,7 +53,11 @@ export function MenuCsvImportCard({
   };
 
   const check = useWrite(() => run(true), [], "");
-  const apply = useWrite(() => run(false), [ok.menus, ok.menu(menuId), ok.products], "Imported into draft menu");
+  const apply = useWrite(
+    () => run(false),
+    [ok.menus, ok.menu(menuId), ok.products],
+    "Imported into draft menu",
+  );
 
   const onFile = (file: File | undefined) => {
     if (!file) return;
@@ -73,7 +72,8 @@ export function MenuCsvImportCard({
       <CardHeader>
         <CardTitle>CSV menu import</CardTitle>
         <CardDescription>
-          Loads categories and products into a draft menu. Nothing is published until you publish the menu.
+          Loads categories and products into a draft menu. Nothing is published until you publish
+          the menu.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
@@ -114,7 +114,12 @@ export function MenuCsvImportCard({
             accept=".csv,text/csv"
             onChange={(e) => onFile(e.target.files?.[0])}
           />
-          <Button type="button" variant="link" className="justify-start px-0" onClick={() => setCsv(MENU_CSV_TEMPLATE)}>
+          <Button
+            type="button"
+            variant="link"
+            className="justify-start px-0"
+            onClick={() => setCsv(MENU_CSV_TEMPLATE)}
+          >
             Download template
           </Button>
         </div>

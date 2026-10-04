@@ -18,7 +18,11 @@ void main() {
                     'price_cents': 899,
                     'currency': 'GBP',
                     'sold_out': true,
-                    'offer': {'label': 'Lunch', 'kind': 'percent', 'amount': 10},
+                    'offer': {
+                      'label': 'Lunch',
+                      'kind': 'percent',
+                      'amount': 10
+                    },
                   },
                 ],
               },

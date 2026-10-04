@@ -31,7 +31,9 @@ export type MenuDaypartPlan = {
   dayparts: MenuDaypartDraft[];
 };
 
-export function validateMenuSchedule(draft: MenuScheduleDraft): { ok: true } | { ok: false; reason: string } {
+export function validateMenuSchedule(
+  draft: MenuScheduleDraft,
+): { ok: true } | { ok: false; reason: string } {
   if (draft.days.length === 0) {
     return { ok: false, reason: "Choose at least one day." };
   }
@@ -124,10 +126,7 @@ function findOverlappingDaypartsInBatch(
       const a = dayparts[i]!;
       const b = dayparts[j]!;
       if (
-        spansOverlap(
-          { days, start: a.start, end: a.end },
-          { days, start: b.start, end: b.end },
-        )
+        spansOverlap({ days, start: a.start, end: a.end }, { days, start: b.start, end: b.end })
       ) {
         return `Dayparts “${a.label.trim()}” and “${b.label.trim()}” overlap on the same days. Adjust times so only one plays at once.`;
       }
@@ -170,9 +169,7 @@ export function findDaypartPlanOverlapWarnings(
   deviceIds: string[],
   menuName: string,
 ): string[] {
-  const managed = new Set(
-    listNexiqMenuManagedLayoutSchedules(existing, menuName).map((s) => s.id),
-  );
+  const managed = new Set(listNexiqMenuManagedLayoutSchedules(existing, menuName).map((s) => s.id));
   const warnings: string[] = [];
   for (const dp of plan.dayparts) {
     warnings.push(

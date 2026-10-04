@@ -16,7 +16,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical, Pencil, Plus, Trash2, UtensilsCrossed } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -87,10 +87,19 @@ function SortableMenuCard({
                 {sectionLabel}
               </p>
             ) : null}
-            <span className="block font-medium leading-tight">{product?.name ?? "Missing item"}</span>
+            <span className="block font-medium leading-tight">
+              {product?.name ?? "Missing item"}
+            </span>
           </div>
           {edit && (
-            <Button variant="ghost" size="icon" className="shrink-0" aria-label="Drag item" {...attributes} {...listeners}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="shrink-0"
+              aria-label="Drag item"
+              {...attributes}
+              {...listeners}
+            >
               <GripVertical className="size-4" />
             </Button>
           )}
@@ -101,7 +110,9 @@ function SortableMenuCard({
           </p>
         ) : null}
       </CardHeader>
-      <CardContent className={cn("flex flex-wrap items-center gap-2 pt-2", compact ? "p-3" : "p-4")}>
+      <CardContent
+        className={cn("flex flex-wrap items-center gap-2 pt-2", compact ? "p-3" : "p-4")}
+      >
         {product?.sold_out ? <Badge variant="secondary">Sold out</Badge> : null}
         {product?.offer ? <Badge>{product.offer.label || "Offer"}</Badge> : null}
         {edit && product ? (
@@ -133,13 +144,28 @@ function SectionOrderRow({
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id });
   const style = { transform: CSS.Transform.toString(transform), transition };
   return (
-    <div ref={setNodeRef} style={style} className="flex items-center gap-2 rounded-lg border bg-card p-2">
+    <div
+      ref={setNodeRef}
+      style={style}
+      className="flex items-center gap-2 rounded-lg border bg-card p-2"
+    >
       {edit ? (
-        <Button variant="ghost" size="icon" aria-label="Drag category" {...attributes} {...listeners}>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Drag category"
+          {...attributes}
+          {...listeners}
+        >
           <GripVertical className="size-4" />
         </Button>
       ) : null}
-      <Input value={name} disabled={!edit} aria-label="Category name" onChange={(e) => onName(e.target.value)} />
+      <Input
+        value={name}
+        disabled={!edit}
+        aria-label="Category name"
+        onChange={(e) => onName(e.target.value)}
+      />
     </div>
   );
 }
@@ -159,19 +185,16 @@ export function MenuCardEditor({
   onEditProduct: (product: Product) => void;
   onAddNewItem: (sectionIndex: number) => void;
 }) {
-  const [active, setActive] = useState<CategoryFilter>("all");
+  const [chosen, setActive] = useState<CategoryFilter>("all");
+  // A section that's gone (deleted, or the menu reloaded) shows them all.
+  const active: CategoryFilter =
+    typeof chosen === "number" && (chosen < 0 || chosen >= sections.length) ? "all" : chosen;
   const [cardMinPx, setCardMinPx] = useMenuCardMinPx();
   const compact = cardMinPx <= 215;
   const sensors = useSensors(
     useSensor(PointerSensor),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
-
-  useEffect(() => {
-    if (typeof active === "number" && (active < 0 || active >= sections.length)) {
-      setActive("all");
-    }
-  }, [active, sections.length]);
 
   const sectionIds = sections.map((_, i) => `menu-section-${i}`);
 
@@ -251,7 +274,11 @@ export function MenuCardEditor({
                 <DialogHeader>
                   <DialogTitle>Category order</DialogTitle>
                 </DialogHeader>
-                <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onSectionDragEnd}>
+                <DndContext
+                  sensors={sensors}
+                  collisionDetection={closestCenter}
+                  onDragEnd={onSectionDragEnd}
+                >
                   <SortableContext items={sectionIds} strategy={rectSortingStrategy}>
                     <div className="grid gap-2">
                       {sections.map((section, index) => (
@@ -295,7 +322,11 @@ export function MenuCardEditor({
       ) : (
         <>
           <div className="overflow-x-auto">
-            <div role="tablist" aria-label="Menu categories" className="flex w-max max-w-full gap-1 pb-1">
+            <div
+              role="tablist"
+              aria-label="Menu categories"
+              className="flex w-max max-w-full gap-1 pb-1"
+            >
               <button
                 type="button"
                 role="tab"
@@ -359,7 +390,9 @@ export function MenuCardEditor({
                 disabled={!edit}
                 className="max-w-md font-semibold"
                 onChange={(e) =>
-                  onChange((cur) => cur.map((s, i) => (i === active ? { ...s, name: e.target.value } : s)))
+                  onChange((cur) =>
+                    cur.map((s, i) => (i === active ? { ...s, name: e.target.value } : s)),
+                  )
                 }
               />
               {edit ? (
@@ -378,13 +411,23 @@ export function MenuCardEditor({
             </div>
           ) : null}
 
-          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onProductDragEnd}>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={onProductDragEnd}
+          >
             <SortableContext items={visibleSortIds} strategy={rectSortingStrategy}>
-              <div className="grid gap-3" style={menuCardGridStyle(cardMinPx)} data-testid="menu-card-grid">
+              <div
+                className="grid gap-3"
+                style={menuCardGridStyle(cardMinPx)}
+                data-testid="menu-card-grid"
+              >
                 {visibleFlat.map((row) => {
                   const product = products.find((p) => p.id === row.productId);
                   const sectionLabel =
-                    active === "all" ? sections[row.sectionIndex]?.name.trim() || "Section" : undefined;
+                    active === "all"
+                      ? sections[row.sectionIndex]?.name.trim() || "Section"
+                      : undefined;
                   return (
                     <SortableMenuCard
                       key={row.sortId}
@@ -420,7 +463,9 @@ export function MenuCardEditor({
                 onValueChange={(productId) =>
                   onChange((cur) =>
                     cur.map((s, i) =>
-                      i === addSectionIndex ? { ...s, items: [...s.items, { product_id: productId }] } : s,
+                      i === addSectionIndex
+                        ? { ...s, items: [...s.items, { product_id: productId }] }
+                        : s,
                     ),
                   )
                 }

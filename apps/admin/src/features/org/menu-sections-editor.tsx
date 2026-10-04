@@ -59,7 +59,13 @@ function SortableSection({
     <Card ref={setNodeRef} style={style}>
       <CardHeader className="flex-row items-center justify-between gap-3 space-y-0">
         {edit && (
-          <Button variant="ghost" size="icon" aria-label="Drag section" {...attributes} {...listeners}>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Drag section"
+            {...attributes}
+            {...listeners}
+          >
             <GripVertical />
           </Button>
         )}
@@ -133,7 +139,13 @@ function SortableRow({
   return (
     <div ref={setNodeRef} style={style} className="flex items-center justify-between gap-3 text-sm">
       {edit && (
-        <Button variant="ghost" size="icon" aria-label="Drag product" {...attributes} {...listeners}>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Drag product"
+          {...attributes}
+          {...listeners}
+        >
           <GripVertical className="size-4" />
         </Button>
       )}

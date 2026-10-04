@@ -24,7 +24,12 @@ function renderDialog(product?: Product) {
   return render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
-        <ProductDialog product={product} products={[product ?? base]} open onOpenChange={() => {}} />
+        <ProductDialog
+          product={product}
+          products={[product ?? base]}
+          open
+          onOpenChange={() => {}}
+        />
       </TooltipProvider>
     </QueryClientProvider>,
   );

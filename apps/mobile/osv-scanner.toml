@@ -14,3 +14,19 @@ ignoreUntil = 2026-12-31
 reason = """uuid 7 via expo-splash-screen > @expo/config-plugins > xcode, a \
 prebuild-time dependency that is not shipped in the app and never passes a \
 buffer to uuid (the vulnerable path). Revisit with SDK 58 GA."""
+
+[[IgnoredVulns]]
+id = "GHSA-vfj7-8cjw-p6xm"
+ignoreUntil = 2026-12-31
+reason = """braces 3.0.3 (no fixed release yet) via @expo/metro-file-map and \
+jest > micromatch: build and test tooling only, expanding glob patterns from our \
+own config, never input from a user. Not in the app bundle. Bump when braces \
+ships a fix."""
+
+[[IgnoredVulns]]
+id = "GHSA-86w9-cpqp-85rv"
+ignoreUntil = 2026-12-31
+reason = """node-forge 1.4.0 (no fixed release yet) via @expo/cli and \
+@expo/code-signing-certificates: generates and signs update certificates on a \
+developer machine. Not in the app bundle; the phone checks update signatures \
+natively. Bump when node-forge ships a fix."""

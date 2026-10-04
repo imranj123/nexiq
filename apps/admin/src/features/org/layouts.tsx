@@ -398,7 +398,11 @@ function Editor({ layout }: { layout: Layout }) {
     version.current = saved.version;
     return saved;
   };
-  const save = useWrite(persist, invalidate, "Saved layout draft (screens unchanged until Publish)");
+  const save = useWrite(
+    persist,
+    invalidate,
+    "Saved layout draft (screens unchanged until Publish)",
+  );
   const publish = useWrite(
     async () => {
       if (dirty) await persist();
@@ -669,7 +673,10 @@ function Editor({ layout }: { layout: Layout }) {
                     disabled={!editable}
                     onValueChange={(v) => {
                       if (!v || !selected) return;
-                      update(selected.id, patchForContentKind(v as ZoneContentKind, widgets.data ?? []));
+                      update(
+                        selected.id,
+                        patchForContentKind(v as ZoneContentKind, widgets.data ?? []),
+                      );
                     }}
                     aria-label="Zone content type"
                     className="flex flex-wrap justify-start"
@@ -704,8 +711,8 @@ function Editor({ layout }: { layout: Layout }) {
                     />
                   ) : (
                     <p className="text-sm text-muted-foreground">
-                      No menu widgets yet. Publish a menu and use Go Live, or add a menu widget
-                      from the menu editor.
+                      No menu widgets yet. Publish a menu and use Go Live, or add a menu widget from
+                      the menu editor.
                     </p>
                   )
                 ) : selectedKind === "promo" ? (

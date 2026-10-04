@@ -14,10 +14,7 @@ export function screenDeliveryStatus(device: Device): {
   if (device.manifest_version === 0) {
     return { status: "pending", label: "Pending" };
   }
-  if (
-    device.applied_manifest_version === device.manifest_version &&
-    device.manifest_status
-  ) {
+  if (device.applied_manifest_version === device.manifest_version && device.manifest_status) {
     if (device.manifest_status === "applied") {
       return { status: "applied", label: "Applied" };
     }

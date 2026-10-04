@@ -312,7 +312,8 @@ func validOffer(o Offer) error {
 func (s *server) setOffer(ctx context.Context, in *struct {
 	ID   string `path:"id" maxLength:"128"`
 	Body Offer
-}) (*bodyOut[Product], error) {
+},
+) (*bodyOut[Product], error) {
 	if err := validOffer(in.Body); err != nil {
 		return nil, err
 	}
@@ -379,7 +380,8 @@ func (s *server) setUpsell(ctx context.Context, in *struct {
 		Name       string   `json:"name,omitempty" maxLength:"120"`
 		ProductIDs []string `json:"product_ids" maxItems:"12"`
 	}
-}) (*bodyOut[Product], error) {
+},
+) (*bodyOut[Product], error) {
 	var out Product
 	err := s.contentTx(ctx, func(tx *store.Store, q *contentdb.Queries) error {
 		cur, err := q.LockProduct(ctx, contentdb.LockProductParams{OrgID: orgID(ctx), ID: in.ID})

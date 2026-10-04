@@ -1,4 +1,4 @@
-﻿package csv
+package csv
 
 import (
 	"fmt"
@@ -322,11 +322,4 @@ func parseAvailable(raw string) (soldOut bool, ok bool) {
 	default:
 		return false, false
 	}
-}
-
-func max(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
 }

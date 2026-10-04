@@ -28,7 +28,8 @@ test("app. signs in and hands over to the chosen organization", async ({ page })
 test("members can't sign in to the platform console", async ({ page }) => {
   await page.goto(at("admin"));
   await signIn(page, "owner@acme.test", password.demo);
-  await expect(page.getByText("The email or password is wrong.")).toBeVisible();
+  // Exact: the toast's screen-reader announcement repeats the text.
+  await expect(page.getByText("The email or password is wrong.", { exact: true })).toBeVisible();
 });
 
 test("an address nobody owns is a 404 without a sign-in form", async ({ page }) => {
