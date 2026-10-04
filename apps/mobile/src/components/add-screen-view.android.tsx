@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Linking } from "react-native";
 import {
+  Box,
   Column,
   Host,
   Icon,
@@ -12,9 +13,15 @@ import {
   TextButton,
 } from "@expo/ui/jetpack-compose";
 import {
+  alpha,
+  animateContentSize,
+  background,
+  clip,
   fillMaxWidth,
   imePadding,
   padding,
+  Shapes,
+  size,
   verticalScroll,
 } from "@expo/ui/jetpack-compose/modifiers";
 import { PAIRING_CODE_LENGTH, type WifiNetwork } from "@/lib/api";
@@ -29,6 +36,12 @@ import {
   type AddScreenViewProps,
   type SetupFlow,
 } from "./add-screen-view-types";
+import {
+  allowScanning,
+  canScan,
+  scanSetupNetworks,
+  type SetupNetwork,
+} from "../../modules/nexiq-wifi";
 
 /** Networks listed before "Show all". */
 const SHOWN = 4;
@@ -71,9 +84,24 @@ export function AddScreenView(props: AddScreenViewProps) {
         skipPartiallyExpanded
         containerColor={palette.surfaceContainerLow}
         contentColor={palette.onSurface}
+        // Material's handle is clickable, and its ripple came out square. This
+        // one only shows where to drag; the sheet's own gesture does the rest.
+        showDragHandle={false}
       >
+        <Box modifiers={[fillMaxWidth(), padding(0, 22, 0, 18)]} contentAlignment="center">
+          <Box
+            modifiers={[
+              size(32, 4),
+              clip(Shapes.RoundedCorner(2)),
+              background(palette.onSurfaceVariant),
+              alpha(0.4),
+            ]}
+          />
+        </Box>
         <Column
           modifiers={[
+            // Grows and shrinks as the steps change, instead of jumping.
+            animateContentSize(),
             fillMaxWidth(),
             padding(24, 0, 24, 28),
             imePadding(),
@@ -272,7 +300,9 @@ function ConfirmStep({
 
 /**
  * The screen's setup network and PIN: filled in when the app was opened from
- * the TV's QR code, typed from the TV otherwise.
+ * the TV's QR code. Otherwise one thing at a time: pick the screen's network
+ * from those in range, then its password, then the PIN, all three shown on
+ * the TV. Typing the network stays a choice, for when the list can't help.
  */
 function ConnectStep({
   pairing,
@@ -282,6 +312,11 @@ function ConnectStep({
   onBluetooth?: () => void;
 }) {
   const { link } = pairing;
+  const picking = pairing.canJoin && canScan;
+  const [typing, setTyping] = useState(!picking);
+  const [phase, setPhase] = useState<"network" | "password" | "pin">(
+    link.ssid ? (link.psk ? "pin" : "password") : "network",
+  );
   if (pairing.busy) {
     return (
       <>
@@ -297,46 +332,9 @@ function ConnectStep({
       </>
     );
   }
-  return (
+
+  const footer = (
     <>
-      <Heading
-        icon={require("@/assets/icons/wifi.xml")}
-        shape="cookie"
-        title="Connect to the screen"
-        body={
-          pairing.canJoin
-            ? "Scan the code on the TV with your camera, or type what it shows."
-            : "In Settings › Wi-Fi, join the network the TV shows with its password. Then enter the PIN."
-        }
-      />
-      {pairing.canJoin ? (
-        <>
-          <M3Field
-            label="Network (NEXIQ-XXXX)"
-            initialValue={link.ssid}
-            onChangeText={(ssid) => pairing.setLink({ ssid: ssid.trim() })}
-          />
-          <M3Field
-            label="Password"
-            initialValue={link.psk}
-            onChangeText={(psk) =>
-              pairing.setLink({ psk: psk.trim().toUpperCase() })
-            }
-          />
-        </>
-      ) : null}
-      <M3Field
-        label="PIN"
-        keyboard="number"
-        initialValue={link.pin}
-        onChangeText={(pin) => pairing.setLink({ pin: pin.trim() })}
-        onSubmit={() => void pairing.connect()}
-      />
-      <M3Button
-        title="Connect"
-        disabled={link.pin.length !== 6}
-        onPress={() => void pairing.connect()}
-      />
       {pairing.unreachable ? (
         <M3Button
           title="Open settings"
@@ -353,6 +351,201 @@ function ConnectStep({
         <Link label="Set up with Bluetooth" onPress={onBluetooth} />
       ) : null}
     </>
+  );
+  const pin = (
+    <>
+      <M3Field
+        label="PIN"
+        keyboard="number"
+        initialValue={link.pin}
+        onChangeText={(value) => pairing.setLink({ pin: value.trim() })}
+        onSubmit={() => void pairing.connect()}
+      />
+      <M3Button
+        title="Connect"
+        disabled={link.pin.length !== 6}
+        onPress={() => void pairing.connect()}
+      />
+    </>
+  );
+
+  // Can't join from the app, or the person chose to type: every field at once.
+  if (!pairing.canJoin || typing) {
+    return (
+      <>
+        <Heading
+          icon={require("@/assets/icons/wifi.xml")}
+          shape="cookie"
+          title="Connect to the screen"
+          body={
+            pairing.canJoin
+              ? "Scan the code on the TV with your camera, or type what it shows."
+              : "In Settings › Wi-Fi, join the network the TV shows with its password. Then enter the PIN."
+          }
+        />
+        {pairing.canJoin ? (
+          <>
+            <M3Field
+              label="Network (NEXIQ-XXXX)"
+              initialValue={link.ssid}
+              onChangeText={(ssid) => pairing.setLink({ ssid: ssid.trim() })}
+            />
+            <M3Field
+              label="Password"
+              initialValue={link.psk}
+              onChangeText={(psk) => pairing.setLink({ psk: psk.trim().toUpperCase() })}
+            />
+          </>
+        ) : null}
+        {pin}
+        {picking ? <Link label="Pick the screen from a list" onPress={() => setTyping(false)} /> : null}
+        {footer}
+      </>
+    );
+  }
+
+  if (phase === "network") {
+    return (
+      <>
+        <Heading
+          icon={require("@/assets/icons/wifi.xml")}
+          shape="cookie"
+          title="Choose the screen"
+          body="Screens waiting to be set up show their network on the TV. Pick the one in front of you."
+        />
+        <SetupNetworkList
+          onPick={(ssid) => {
+            pairing.setLink({ ssid, psk: "" });
+            setPhase("password");
+          }}
+        />
+        <Link label="Type the network instead" onPress={() => setTyping(true)} />
+        {footer}
+      </>
+    );
+  }
+
+  const chosen = (
+    <M3Row
+      index={0}
+      count={1}
+      title={link.ssid}
+      meta="Tap to choose another screen"
+      leadingIcon={require("@/assets/icons/monitor.xml")}
+      onPress={() => setPhase("network")}
+    />
+  );
+  if (phase === "password") {
+    return (
+      <>
+        <Heading
+          icon={require("@/assets/icons/lock.xml")}
+          shape="clover"
+          title="Enter its password"
+          body={`The TV shows the password for ${link.ssid} under the network name.`}
+        />
+        {chosen}
+        <M3Field
+          key="password"
+          label="Password"
+          initialValue={link.psk}
+          onChangeText={(psk) => pairing.setLink({ psk: psk.trim().toUpperCase() })}
+          onSubmit={() => link.psk.length >= 8 && setPhase("pin")}
+        />
+        <M3Button title="Continue" disabled={link.psk.length < 8} onPress={() => setPhase("pin")} />
+        {footer}
+      </>
+    );
+  }
+  return (
+    <>
+      <Heading
+        icon={require("@/assets/icons/pin.xml")}
+        shape="sunny"
+        title="Enter the PIN"
+        body="The six digits on the TV, under the password."
+      />
+      {chosen}
+      {pin}
+      {footer}
+    </>
+  );
+}
+
+/** Bars for a signal level, 0 to 4. */
+const BARS = [
+  require("@/assets/icons/signal_wifi_0_bar.xml"),
+  require("@/assets/icons/network_wifi_1_bar.xml"),
+  require("@/assets/icons/network_wifi_2_bar.xml"),
+  require("@/assets/icons/network_wifi_3_bar.xml"),
+  require("@/assets/icons/signal_wifi_4_bar.xml"),
+];
+
+/**
+ * The screens' setup networks in range, strongest first, looked for again
+ * every few seconds while the list shows (a TV that has just started appears
+ * on its own).
+ */
+function SetupNetworkList({ onPick }: { onPick: (ssid: string) => void }) {
+  const [networks, setNetworks] = useState<SetupNetwork[]>([]);
+  const [allowed, setAllowed] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const look = async () => {
+      try {
+        const found = await scanSetupNetworks();
+        if (live) setNetworks(found);
+      } catch {
+        // A scan that fails keeps the last list; the next one may work.
+      }
+      if (live) timer = setTimeout(() => void look(), 4000);
+    };
+    void allowScanning().then((ok) => {
+      if (!live) return;
+      setAllowed(ok);
+      if (ok) void look();
+    });
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, []);
+
+  if (allowed === false) {
+    return (
+      <>
+        <Text style={typeScale.bodyMedium} color={palette.onSurfaceVariant}>
+          To list the screens near you, allow NEXIQ to find nearby devices.
+        </Text>
+        <M3Button title="Open settings" variant="outlined" onPress={() => void Linking.openSettings()} />
+      </>
+    );
+  }
+  if (!networks.length) {
+    return (
+      <Column modifiers={[fillMaxWidth()]} horizontalAlignment="center" verticalArrangement={{ spacedBy: 8 }}>
+        <LoadingIndicator color={palette.primary} />
+        <Text style={typeScale.bodyMedium} color={palette.onSurfaceVariant}>
+          Looking for screens…
+        </Text>
+      </Column>
+    );
+  }
+  return (
+    <Column modifiers={[fillMaxWidth()]} verticalArrangement={{ spacedBy: 2 }}>
+      {networks.map((network, index) => (
+        <M3Row
+          key={network.ssid}
+          index={index}
+          count={networks.length}
+          title={network.ssid}
+          meta="Waiting to be set up"
+          leadingIcon={BARS[Math.max(0, Math.min(4, network.level))]}
+          onPress={() => onPick(network.ssid)}
+        />
+      ))}
+    </Column>
   );
 }
 
