@@ -627,14 +627,17 @@ func (m *Manager) finish(j *job) {
 		return
 	}
 	m.cur = nil
+	// Under the lock, with save's write, so job.json is gone by the time
+	// the update is seen as over and no save in flight brings it back.
+	err := os.Remove(filepath.Join(m.o.Dir, jobFile))
 	m.mu.Unlock()
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		m.o.Log.Warn("forget the update", "err", err)
+	}
 	if j.Status.Phase != Succeeded {
 		_ = os.Remove(j.Bundle)
 	}
 	_ = os.Remove(j.Bundle + ".part")
-	if err := os.Remove(filepath.Join(m.o.Dir, jobFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		m.o.Log.Warn("forget the update", "err", err)
-	}
 	m.o.Publish(nil)
 }
 
@@ -652,11 +655,11 @@ func (m *Manager) abandonLocked(phase, why string) {
 	j.Status.Phase, j.Status.Error = phase, why
 	st := stateOf(j)
 	m.cur = nil
+	_ = os.Remove(filepath.Join(m.o.Dir, jobFile))
 	m.mu.Unlock()
 	m.send(st)
 	_ = os.Remove(j.Bundle)
 	_ = os.Remove(j.Bundle + ".part")
-	_ = os.Remove(filepath.Join(m.o.Dir, jobFile))
 	m.o.Publish(nil)
 	m.mu.Lock()
 }
@@ -754,14 +757,15 @@ func (m *Manager) resend() {
 	}
 }
 
+// save writes the current job to job.json. It writes with m.mu held, so it
+// can't land after finish or abandonLocked has removed the file.
 func (m *Manager) save() error {
 	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.cur == nil {
-		m.mu.Unlock()
 		return nil
 	}
 	b, err := json.Marshal(m.cur)
-	m.mu.Unlock()
 	if err != nil {
 		return err
 	}
