@@ -54,9 +54,7 @@ export function findMenuLayout(
 ): Layout | undefined {
   const named = layouts.find((l) => !l.is_template && l.name === nexiqLayoutName(menuName));
   if (named?.zones.some((z) => z.widget_id === widgetId)) return named;
-  return layouts.find(
-    (l) => !l.is_template && l.zones.some((z) => z.widget_id === widgetId),
-  );
+  return layouts.find((l) => !l.is_template && l.zones.some((z) => z.widget_id === widgetId));
 }
 
 function newZoneId(): string {
@@ -123,13 +121,10 @@ export async function ensurePublishedMenuLayout(menu: Menu): Promise<Layout> {
     );
     layoutVersion = layout.version;
   } else if (!layout.zones.some((z) => z.widget_id === widget.id)) {
-    const primary =
-      layout.zones.find((z) => z.w >= 99 && z.h >= 99) ?? layout.zones[0];
+    const primary = layout.zones.find((z) => z.w >= 99 && z.h >= 99) ?? layout.zones[0];
     if (!primary) throw new Error("Layout has no zones.");
     const zones = layout.zones.map((z) =>
-      z.id === primary.id
-        ? { ...z, widget_id: widget!.id, playlist_id: null, media_id: null }
-        : z,
+      z.id === primary.id ? { ...z, widget_id: widget!.id, playlist_id: null, media_id: null } : z,
     );
     layout = await unwrap(
       client.PATCH("/v1/layouts/{id}", {

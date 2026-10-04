@@ -154,8 +154,9 @@ class Program {
       switch (content is Map ? content['kind'] : null) {
         case 'widget':
           final w = widgets['$ref'];
-          if (w is Map)
+          if (w is Map) {
             zone['widget'] = _withMenuImages(Map<String, dynamic>.from(w));
+          }
         case 'media':
           final a = _asset(ref);
           if (a != null) zone['media'] = {'url': a['url'], 'kind': a['kind']};

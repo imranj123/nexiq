@@ -135,9 +135,9 @@ describe("screenDeliveryStatus", () => {
   });
 
   it("shows pending when manifest versions differ", () => {
-    expect(
-      screenDeliveryStatus({ ...baseDevice, applied_manifest_version: 1 }).label,
-    ).toBe("Pending");
+    expect(screenDeliveryStatus({ ...baseDevice, applied_manifest_version: 1 }).label).toBe(
+      "Pending",
+    );
   });
 
   it("shows applied when manifest is applied and versions match", () => {
@@ -145,9 +145,9 @@ describe("screenDeliveryStatus", () => {
   });
 
   it("does not show applied when manifest_status is failed", () => {
-    expect(
-      screenDeliveryStatus({ ...baseDevice, manifest_status: "failed" } as Device).label,
-    ).toBe("Failed");
+    expect(screenDeliveryStatus({ ...baseDevice, manifest_status: "failed" } as Device).label).toBe(
+      "Failed",
+    );
   });
 
   it("shows pending when applied version lags manifest version", () => {
@@ -174,10 +174,9 @@ const liveMenu = {
 describe("assignMenuToScreens", () => {
   it("refuses unpublished menus before calling the API", async () => {
     await expect(
-      assignMenuToScreens(
-        { ...liveMenu, has_unpublished_changes: true },
-        [{ ...baseDevice, id: "dev_a" } as Device],
-      ),
+      assignMenuToScreens({ ...liveMenu, has_unpublished_changes: true }, [
+        { ...baseDevice, id: "dev_a" } as Device,
+      ]),
     ).rejects.toThrow(MenuNotLiveError);
   });
 

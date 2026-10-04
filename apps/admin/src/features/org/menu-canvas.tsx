@@ -169,12 +169,7 @@ export function MenuCanvas({
           onFocus={() => onSelect(el.id)}
           onKeyDown={(e) => key(e, el)}
         >
-          <PieceView
-            element={el}
-            accent={accentColor}
-            ink={inkColor}
-            sampleItems={sampleItems}
-          />
+          <PieceView element={el} accent={accentColor} ink={inkColor} sampleItems={sampleItems} />
           {!disabled && (
             <span
               aria-hidden="true"

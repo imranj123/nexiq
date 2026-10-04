@@ -48,11 +48,13 @@ describe("menu editor workflow", () => {
   it("keeps save disabled until the draft changes and publish requires a publishable state", async () => {
     server.use(api("get", "/v1/menus/{id}", emptyMenu), api("get", "/v1/products", { items: [] }));
     renderPage([{ path: "/menu/:id", element: <MenuEditorPage /> }], "/menu/menu_empty");
-    await waitFor(() => expect(screen.getByRole("button", { name: /Save changes/i })).toBeDisabled());
-    expect(publishable(emptyMenu, false)).toBe(true);
-    expect(publishable({ ...emptyMenu, status: "published", has_unpublished_changes: false }, false)).toBe(
-      false,
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Save changes/i })).toBeDisabled(),
     );
+    expect(publishable(emptyMenu, false)).toBe(true);
+    expect(
+      publishable({ ...emptyMenu, status: "published", has_unpublished_changes: false }, false),
+    ).toBe(false);
   });
 
   it("PATCHes the menu on save without calling publish", async () => {
@@ -63,7 +65,11 @@ describe("menu editor workflow", () => {
       api("get", "/v1/products", { items: [] }),
       http.patch(`${API}/v1/menus/:id`, async ({ request }) => {
         patchCalls.push(request);
-        return HttpResponse.json({ ...emptyMenu, version: 2, sections: [{ name: "Mains", items: [] }] });
+        return HttpResponse.json({
+          ...emptyMenu,
+          version: 2,
+          sections: [{ name: "Mains", items: [] }],
+        });
       }),
     );
     renderPage([{ path: "/menu/:id", element: <MenuEditorPage /> }], "/menu/menu_empty");

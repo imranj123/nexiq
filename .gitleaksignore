@@ -1,7 +1,19 @@
 # Findings reviewed and accepted: test fixtures that only look like keys
 # (an environment variable name, and made-up tokens). Fingerprints are
 # commit:path:rule:line, as gitleaks prints them.
-4a888b8f164efc5131f568ce585a1009f4434cf8:cloud/internal/config/config_test.go:generic-api-key:53
-4a888b8f164efc5131f568ce585a1009f4434cf8:cloud/internal/config/config_test.go:generic-api-key:70
-8ba9c1ac51e55aa2c02b02816d2b5b03ab9e52fd:apps/admin/src/features/org/claim-and-screen.test.tsx:generic-api-key:60
-95099b2d7decbe26dbd3e4eb37b4768ab7bae095:cloud/internal/devicegw/devicegw_test.go:generic-api-key:367
+# Also the BLE protocol's published test vectors and a fixture beacon key:
+# both sides check against them, so they're public by design.
+00b7de8846079d5e123b4e3935d9aa0123ac17e8:apps/admin/src/features/auth/login.test.tsx:generic-api-key:108
+00b7de8846079d5e123b4e3935d9aa0123ac17e8:apps/admin/src/features/auth/login.test.tsx:generic-api-key:109
+00b7de8846079d5e123b4e3935d9aa0123ac17e8:apps/admin/src/features/org/claim-and-screen.test.tsx:generic-api-key:53
+00b7de8846079d5e123b4e3935d9aa0123ac17e8:cloud/internal/config/config_test.go:generic-api-key:53
+00b7de8846079d5e123b4e3935d9aa0123ac17e8:cloud/internal/config/config_test.go:generic-api-key:71
+00b7de8846079d5e123b4e3935d9aa0123ac17e8:cloud/internal/devicegw/devicegw_test.go:generic-api-key:375
+00b7de8846079d5e123b4e3935d9aa0123ac17e8:protocol/ble-setup.md:generic-api-key:48
+00b7de8846079d5e123b4e3935d9aa0123ac17e8:protocol/ble-setup/vectors.json:generic-api-key:4
+00b7de8846079d5e123b4e3935d9aa0123ac17e8:protocol/ble-setup/vectors.json:generic-api-key:19
+00b7de8846079d5e123b4e3935d9aa0123ac17e8:protocol/ble-setup/vectors.json:generic-api-key:20
+00b7de8846079d5e123b4e3935d9aa0123ac17e8:protocol/ble-setup/vectors.json:generic-api-key:72
+00b7de8846079d5e123b4e3935d9aa0123ac17e8:protocol/devicewire/fixtures/welcome/valid-claimed.json:generic-api-key:24
+# The WebSocket spec's sample Sec-WebSocket-Key (RFC 6455, "the sample nonce") in a curl probe.
+2f053bcc831acb6002a14bdabccac6bb67323c46:deploy/SINGLE-VPS-PRODUCTION.md:generic-api-key:190

@@ -33,7 +33,10 @@ describe("isNexiqMenuManagedLayoutSchedule", () => {
       ),
     ).toBe(true);
     expect(
-      isNexiqMenuManagedLayoutSchedule(sch({ name: "NEXIQ · Main Menu", layout_id: "lay_1" }), "Main Menu"),
+      isNexiqMenuManagedLayoutSchedule(
+        sch({ name: "NEXIQ · Main Menu", layout_id: "lay_1" }),
+        "Main Menu",
+      ),
     ).toBe(true);
   });
 
