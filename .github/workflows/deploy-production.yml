@@ -24,8 +24,10 @@ jobs:
 
     steps:
       - name: Validate confirmation
+        env:
+          CONFIRM: ${{ inputs.confirm }}
         run: |
-          if [ "${{ inputs.confirm }}" != "DEPLOY" ]; then
+          if [ "$CONFIRM" != "DEPLOY" ]; then
             echo "Deployment cancelled: confirmation must be DEPLOY"
             exit 1
           fi
