@@ -17,7 +17,7 @@ import {
 } from "@/lib/api";
 import { useRefresh } from "@/components/m3/use-refresh";
 import { startLiveRefresh } from "@/lib/live-refresh";
-import { toPreviewUri } from "@/lib/media-preview";
+import { steadyPreview, toPreviewUri } from "@/lib/media-preview";
 import { MediaUpload, UploadCancelled, pickedType } from "@/lib/media-upload";
 
 /** How long an image holds the screen in a playlist made from the library. */
@@ -93,10 +93,11 @@ export function useMediaLibrary(folderId?: string) {
       ]);
       setMedia(assets);
       setFolders(folderList);
-      setPreviews(
+      setPreviews((shown) =>
         Object.fromEntries(
           assets.flatMap((asset) => {
-            const uri = previewOf(asset);
+            // The same file keeps its URL, so a poll doesn't reload every image.
+            const uri = steadyPreview(shown[asset.id], previewOf(asset));
             return uri ? [[asset.id, uri] as const] : [];
           }),
         ),
