@@ -20,6 +20,7 @@ import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
   Dialog,
@@ -65,6 +66,8 @@ function SortableMenuCard({
   compact,
   onEdit,
   onRemove,
+  onToggleSoldOut,
+  soldOutPending,
 }: {
   id: string;
   edit: boolean;
@@ -73,6 +76,8 @@ function SortableMenuCard({
   compact: boolean;
   onEdit: () => void;
   onRemove: () => void;
+  onToggleSoldOut?: (product: Product, soldOut: boolean) => void;
+  soldOutPending?: boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id });
   const style = { transform: CSS.Transform.toString(transform), transition };
@@ -110,11 +115,25 @@ function SortableMenuCard({
           </p>
         ) : null}
       </CardHeader>
-      <CardContent
-        className={cn("flex flex-wrap items-center gap-2 pt-2", compact ? "p-3" : "p-4")}
-      >
-        {product?.sold_out ? <Badge variant="secondary">Sold out</Badge> : null}
-        {product?.offer ? <Badge>{product.offer.label || "Offer"}</Badge> : null}
+      <CardContent className={cn("flex flex-col gap-2 pt-2", compact ? "p-3" : "p-4")}>
+        <div className="flex flex-wrap items-center gap-2">
+          {product?.sold_out ? <Badge variant="secondary">Sold out</Badge> : null}
+          {product?.offer ? <Badge>{product.offer.label || "Offer"}</Badge> : null}
+        </div>
+        {edit && product && onToggleSoldOut ? (
+          <div className="flex items-center justify-between gap-2 rounded-lg border bg-muted/30 px-2 py-1.5">
+            <Label htmlFor={`sold-${product.id}`} className="text-xs font-normal">
+              {product.sold_out ? "Sold out" : "Available"}
+            </Label>
+            <Switch
+              id={`sold-${product.id}`}
+              checked={product.sold_out === true}
+              disabled={soldOutPending}
+              aria-label={product.sold_out ? "Mark available" : "Mark sold out"}
+              onCheckedChange={(checked) => onToggleSoldOut(product, checked)}
+            />
+          </div>
+        ) : null}
         {edit && product ? (
           <>
             <Button variant="outline" size="sm" onClick={onEdit}>
@@ -177,6 +196,8 @@ export function MenuCardEditor({
   onChange,
   onEditProduct,
   onAddNewItem,
+  onToggleSoldOut,
+  soldOutPending,
 }: {
   sections: DraftSection[];
   edit: boolean;
@@ -184,17 +205,19 @@ export function MenuCardEditor({
   onChange: (next: DraftSection[] | ((cur: DraftSection[]) => DraftSection[])) => void;
   onEditProduct: (product: Product) => void;
   onAddNewItem: (sectionIndex: number) => void;
+  onToggleSoldOut?: (product: Product, soldOut: boolean) => void;
+  soldOutPending?: boolean;
 }) {
-  const [chosen, setActive] = useState<CategoryFilter>("all");
-  // A section that's gone (deleted, or the menu reloaded) shows them all.
-  const active: CategoryFilter =
-    typeof chosen === "number" && (chosen < 0 || chosen >= sections.length) ? "all" : chosen;
+  const [active, setActive] = useState<CategoryFilter>("all");
   const [cardMinPx, setCardMinPx] = useMenuCardMinPx();
   const compact = cardMinPx <= 215;
   const sensors = useSensors(
     useSensor(PointerSensor),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
+
+  const resolvedActive: CategoryFilter =
+    typeof active === "number" && (active < 0 || active >= sections.length) ? "all" : active;
 
   const sectionIds = sections.map((_, i) => `menu-section-${i}`);
 
@@ -214,13 +237,14 @@ export function MenuCardEditor({
   }, [sections]);
 
   const visibleFlat = useMemo(() => {
-    if (active === "all") return flatItems;
-    return flatItems.filter((row) => row.sectionIndex === active);
-  }, [active, flatItems]);
+    if (resolvedActive === "all") return flatItems;
+    return flatItems.filter((row) => row.sectionIndex === resolvedActive);
+  }, [resolvedActive, flatItems]);
 
   const visibleSortIds = visibleFlat.map((row) => row.sortId);
-  const activeSection = typeof active === "number" ? sections[active] : null;
-  const addSectionIndex = typeof active === "number" ? active : sections.length > 0 ? 0 : 0;
+  const activeSection = typeof resolvedActive === "number" ? sections[resolvedActive] : null;
+  const addSectionIndex =
+    typeof resolvedActive === "number" ? resolvedActive : sections.length > 0 ? 0 : 0;
 
   const onProductDragEnd = (event: DragEndEvent) => {
     const { active: dragActive, over } = event;
@@ -228,8 +252,8 @@ export function MenuCardEditor({
     const fromRow = visibleFlat.find((r) => r.sortId === String(dragActive.id));
     const toRow = visibleFlat.find((r) => r.sortId === String(over.id));
     if (!fromRow || !toRow) return;
-    if (active !== "all" && fromRow.sectionIndex !== toRow.sectionIndex) return;
-    if (active === "all" && fromRow.sectionIndex !== toRow.sectionIndex) return;
+    if (resolvedActive !== "all" && fromRow.sectionIndex !== toRow.sectionIndex) return;
+    if (resolvedActive === "all" && fromRow.sectionIndex !== toRow.sectionIndex) return;
     const sectionIndex = fromRow.sectionIndex;
     onChange((cur) =>
       cur.map((s, i) => {
@@ -330,10 +354,10 @@ export function MenuCardEditor({
               <button
                 type="button"
                 role="tab"
-                aria-selected={active === "all"}
+                aria-selected={resolvedActive === "all"}
                 className={cn(
                   "shrink-0 rounded-lg border px-3 py-1.5 text-xs font-semibold tracking-wide uppercase transition-colors",
-                  active === "all"
+                  resolvedActive === "all"
                     ? "border-primary bg-primary text-primary-foreground"
                     : "border-border bg-background hover:bg-muted/60",
                 )}
@@ -346,10 +370,10 @@ export function MenuCardEditor({
                   key={sectionIds[index]}
                   type="button"
                   role="tab"
-                  aria-selected={active === index}
+                  aria-selected={resolvedActive === index}
                   className={cn(
                     "max-w-[12rem] shrink-0 truncate rounded-lg border px-3 py-1.5 text-xs font-semibold tracking-wide uppercase transition-colors",
-                    active === index
+                    resolvedActive === index
                       ? "border-primary bg-primary text-primary-foreground"
                       : "border-border bg-background hover:bg-muted/60",
                   )}
@@ -382,7 +406,7 @@ export function MenuCardEditor({
             <span className="text-xs text-muted-foreground">Large</span>
           </div>
 
-          {typeof active === "number" && activeSection ? (
+          {typeof resolvedActive === "number" && activeSection ? (
             <div className="flex flex-wrap items-center gap-2 border-b pb-2">
               <Input
                 value={activeSection.name}
@@ -391,7 +415,7 @@ export function MenuCardEditor({
                 className="max-w-md font-semibold"
                 onChange={(e) =>
                   onChange((cur) =>
-                    cur.map((s, i) => (i === active ? { ...s, name: e.target.value } : s)),
+                    cur.map((s, i) => (i === resolvedActive ? { ...s, name: e.target.value } : s)),
                   )
                 }
               />
@@ -401,7 +425,7 @@ export function MenuCardEditor({
                   size="icon"
                   aria-label="Remove section"
                   onClick={() => {
-                    onChange((cur) => cur.filter((_, i) => i !== active));
+                    onChange((cur) => cur.filter((_, i) => i !== resolvedActive));
                     setActive("all");
                   }}
                 >
@@ -425,7 +449,7 @@ export function MenuCardEditor({
                 {visibleFlat.map((row) => {
                   const product = products.find((p) => p.id === row.productId);
                   const sectionLabel =
-                    active === "all"
+                    resolvedActive === "all"
                       ? sections[row.sectionIndex]?.name.trim() || "Section"
                       : undefined;
                   return (
@@ -446,6 +470,8 @@ export function MenuCardEditor({
                           ),
                         )
                       }
+                      onToggleSoldOut={onToggleSoldOut}
+                      soldOutPending={soldOutPending}
                     />
                   );
                 })}

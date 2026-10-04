@@ -200,7 +200,9 @@ class PlayerState {
       power: (json['power'] as String? ?? '').trim().toLowerCase(),
       powerLow: json['power_low'] as bool? ?? false,
       displayOn: json['display_on'] as bool? ?? true,
-      identifyUntil: DateTime.tryParse('${json['identify_until']}'),
+      identifyUntil: json['identify_until'] is String
+          ? DateTime.tryParse(json['identify_until'] as String)
+          : null,
       ble: BleSetup.tryParse(json['ble']),
       about: AboutInfo.tryParse(json['about']),
     );

@@ -1127,6 +1127,16 @@ function MenuEditor({ menu: board }: { menu: Menu }) {
     [ok.menus],
     "Deleted",
   );
+  const toggleSoldOut = useWrite(
+    ({ product, soldOut }: { product: Product; soldOut: boolean }) =>
+      unwrap(
+        client.PATCH("/v1/products/{id}", {
+          ...byVersion(product),
+          body: { sold_out: soldOut },
+        }),
+      ),
+    [ok.products, ok.menu(board.id)],
+  );
   const saved = { onSuccess: () => setDirty(false) };
 
   const editSections = (next: DraftSection[] | ((cur: DraftSection[]) => DraftSection[])) => {
@@ -1222,6 +1232,10 @@ function MenuEditor({ menu: board }: { menu: Menu }) {
             onChange={editSections}
             onEditProduct={(product) => setProductEdit({ product })}
             onAddNewItem={(sectionIndex) => setProductEdit({ addToSection: sectionIndex })}
+            onToggleSoldOut={(product, soldOut) =>
+              toggleSoldOut.mutate({ product, soldOut }, { onSuccess: () => setDirty(true) })
+            }
+            soldOutPending={toggleSoldOut.isPending}
           />
         </CardContent>
       </Card>

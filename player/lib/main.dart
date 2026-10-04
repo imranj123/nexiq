@@ -184,8 +184,8 @@ class _AppBootstrapState extends State<AppBootstrap> {
   /// Rebuilds for the power screen, the display switch and identify.
   void _onState() {
     if (!mounted) return;
-    final next = _daemon.state.value?.power ?? '';
     setState(() {
+      final next = _daemon.state.value?.power ?? '';
       if (next.isEmpty || next == 'reboot' || next == 'shutdown') _power = next;
     });
   }

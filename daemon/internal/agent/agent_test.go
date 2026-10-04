@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -318,6 +319,40 @@ func TestCommands(t *testing.T) {
 	if ota.OfferID != "ota_1" || ota.Phase != "failed" {
 		t.Fatalf("ota = %+v", ota)
 	}
+}
+
+// Identify ends on time and the TV hears it, without waiting for housekeeping.
+func TestIdentifyEndsOnItsOwn(t *testing.T) {
+	r := newRig(t, "Venue-WiFi", func(o *Options) { o.Tick = time.Hour })
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, r.player.URL+"/v1/player/events", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	eventually(t, "the TV's stream", func() bool { return r.agent.player.Streams() == 1 })
+
+	r.agent.identify(1)
+	shown := false
+	sc := bufio.NewScanner(resp.Body)
+	for sc.Scan() {
+		data, ok := strings.CutPrefix(sc.Text(), "data: ")
+		if !ok {
+			continue
+		}
+		var st playerapi.State
+		if json.Unmarshal([]byte(data), &st) != nil || st.DeviceID == "" {
+			continue // not a state event
+		}
+		if st.IdentifyUntil != nil {
+			shown = true
+		} else if shown {
+			return
+		}
+	}
+	t.Fatalf("no state event ended identify (shown %v): %v", shown, sc.Err())
 }
 
 func TestSetupNetworkAndProvisioning(t *testing.T) {

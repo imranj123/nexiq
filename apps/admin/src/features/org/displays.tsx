@@ -61,6 +61,7 @@ import {
   useWrite,
   type Device,
 } from "./queries";
+import { DeviceScreenPreview } from "./device-screen-preview";
 import { useWorkspace } from "./workspace";
 
 const DISMISSED = "nexiq_onboarding_dismissed";
@@ -273,10 +274,11 @@ function ScreenCard({ device, playlist }: { device: Device; playlist?: string })
   return (
     <Link
       to={`/screens/${device.id}`}
-      className="group flex flex-col gap-4 rounded-2xl border bg-card p-5 transition-all hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="group flex flex-col gap-3 rounded-2xl border bg-card p-4 transition-all hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:p-5"
     >
+      <DeviceScreenPreview device={device} />
       <div className="flex items-start justify-between gap-2">
-        <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
           <Monitor className="size-5" aria-hidden="true" />
         </div>
         <OnlineBadge online={device.online} />

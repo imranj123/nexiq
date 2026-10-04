@@ -127,6 +127,7 @@ class DaemonService {
       case 'program':
         program.value = Program.fromJson(json);
       case 'command':
+        // Identify's end time comes in the state event that follows.
         _commands.add(PlayerCommand.fromJson(json));
     }
   }
