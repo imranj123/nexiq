@@ -223,6 +223,8 @@ type BillingView struct {
 	CanManage bool       `json:"can_manage" doc:"There is a customer at the provider, so the billing portal opens."`
 	Available bool       `json:"available" doc:"Online payment is set up on this installation."`
 	Provider  string     `json:"provider,omitempty" enum:"stripe,paymentslk" doc:"Who takes the payments here."`
+	// ConsoleURL is the org console's billing page, where plans are changed.
+	ConsoleURL string `json:"console_url,omitempty" format:"uri" doc:"The org console's billing page: where owners change the plan, the card or cancel."`
 	// MobileCheckout says where the mobile app may start a purchase.
 	MobileCheckout MobileCheckout `json:"mobile_checkout" doc:"Where the mobile app may buy a plan; elsewhere it shows the plan and points to the web."`
 	Note           string         `json:"note,omitempty" doc:"Staff's note (platform console)."`
@@ -283,6 +285,7 @@ func (s *server) billingView(ctx context.Context, o *store.Organization, forStaf
 		v.Note = b.Note
 		return v, nil
 	}
+	v.ConsoleURL = s.hosts.URL(o.Slug, "/billing")
 	plans, err := s.store.Plans(ctx, false)
 	if err != nil {
 		return nil, err
