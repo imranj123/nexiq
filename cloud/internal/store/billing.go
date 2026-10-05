@@ -89,24 +89,35 @@ func (s *Store) BillingStats(ctx context.Context) (BillingStats, error) {
 	return b, err
 }
 
-// ── Stripe ───────────────────────────────────────────────────────────
+// ── Providers ────────────────────────────────────────────────────────
 
-// SetStripeCustomer records an organization's Stripe customer, unless it
-// already has one (a concurrent checkout made it first): the organization
-// as it is now is returned either way.
-func (s *Store) SetStripeCustomer(ctx context.Context, orgID, customerID string) (*Organization, error) {
+// SetBillingCustomer records an organization's customer at a provider,
+// unless it already has one (a concurrent checkout made it first): the
+// organization as it is now is returned either way.
+func (s *Store) SetBillingCustomer(ctx context.Context, orgID, provider, customerID string) (*Organization, error) {
 	o, err := scanOrg(s.db.QueryRow(ctx,
-		`UPDATE organizations SET stripe_customer_id = $2, updated_at = now()
-		 WHERE id = $1 AND stripe_customer_id IS NULL RETURNING `+orgColumns, orgID, customerID))
+		`UPDATE organizations SET billing_provider = $2, billing_customer_id = $3, updated_at = now()
+		 WHERE id = $1 AND billing_customer_id IS NULL RETURNING `+orgColumns, orgID, provider, customerID))
 	if errors.Is(err, ErrNotFound) {
 		return s.OrgByID(ctx, orgID)
 	}
 	return o, err
 }
 
-// OrgByStripeCustomer returns the organization a Stripe customer is.
-func (s *Store) OrgByStripeCustomer(ctx context.Context, customerID string) (*Organization, error) {
-	return scanOrg(s.db.QueryRow(ctx, `SELECT `+orgColumns+` FROM organizations WHERE stripe_customer_id = $1`, customerID))
+// OrgByBillingCustomer returns the organization a provider's customer is.
+func (s *Store) OrgByBillingCustomer(ctx context.Context, provider, customerID string) (*Organization, error) {
+	return scanOrg(s.db.QueryRow(ctx,
+		`SELECT `+orgColumns+` FROM organizations WHERE billing_provider = $1 AND billing_customer_id = $2`,
+		provider, customerID))
+}
+
+// SetCheckoutSubscription records the subscription a checkout created
+// before it is paid (providers whose checkout is the subscription), so its
+// events are recognised as the organization's.
+func (s *Store) SetCheckoutSubscription(ctx context.Context, orgID, subscriptionID string) error {
+	_, err := s.db.Exec(ctx,
+		`UPDATE organizations SET billing_subscription_id = $2, updated_at = now() WHERE id = $1`, orgID, subscriptionID)
+	return err
 }
 
 // SubscriptionApplied says what ApplySubscription did.
@@ -116,14 +127,14 @@ type SubscriptionApplied struct {
 	// (an old, canceled one) or says nothing yet (incomplete).
 	Applied bool
 	// PlanChanged: the subscription's price is another plan's (a change
-	// made in the Customer Portal).
+	// made in the provider's portal).
 	PlanChanged bool
 }
 
-// ApplySubscription makes an organization's billing state what its Stripe
-// subscription says, as fetched just now. A subscription paying for
-// another plan's price moves the organization to that plan.
-func (s *Store) ApplySubscription(ctx context.Context, orgID string, sub *billing.Subscription, now time.Time) (SubscriptionApplied, error) {
+// ApplySubscription makes an organization's billing state what its
+// subscription at provider says, as fetched just now. A subscription
+// paying for another plan's price moves the organization to that plan.
+func (s *Store) ApplySubscription(ctx context.Context, orgID, provider string, sub *billing.Subscription, now time.Time) (SubscriptionApplied, error) {
 	var out SubscriptionApplied
 	err := s.InTx(ctx, func(tx *Store) error {
 		o, err := tx.lockOrg(ctx, orgID)
@@ -131,11 +142,11 @@ func (s *Store) ApplySubscription(ctx context.Context, orgID string, sub *billin
 			return err
 		}
 		out.Org = o
-		status, ok := billing.StatusFromStripe(sub.Status)
+		status, ok := billing.StatusFrom(sub.Status)
 		if !ok {
 			return nil
 		}
-		cur := o.Billing.StripeSubscriptionID
+		cur := o.Billing.SubscriptionID
 		if cur != "" && cur != sub.ID && status == billing.StatusCanceled {
 			// A subscription it replaced ended: not news.
 			return nil
@@ -157,7 +168,7 @@ func (s *Store) ApplySubscription(ctx context.Context, orgID string, sub *billin
 			mrr = 0
 		}
 		if sub.PriceID != "" {
-			p, err := tx.PlanByStripePrice(ctx, sub.PriceID)
+			p, err := tx.PlanByProviderPrice(ctx, provider, sub.PriceID)
 			switch {
 			case err == nil && p.ID != o.Plan:
 				if _, err := tx.SetOrgPlan(ctx, orgID, p.ID); err != nil {
@@ -169,11 +180,11 @@ func (s *Store) ApplySubscription(ctx context.Context, orgID string, sub *billin
 			}
 		}
 		out.Org, err = scanOrg(tx.db.QueryRow(ctx,
-			`UPDATE organizations SET billing_status = $2, stripe_subscription_id = $3, stripe_item_id = $4,
-			   trial_ends_at = $5, current_period_end = $6, cancel_at_period_end = $7, past_due_since = $8,
-			   billed_quantity = $9, mrr_cents = $10, billing_synced_at = $11, updated_at = now()
+			`UPDATE organizations SET billing_status = $2, billing_provider = $3, billing_subscription_id = $4,
+			   billing_item_id = $5, trial_ends_at = $6, current_period_end = $7, cancel_at_period_end = $8,
+			   past_due_since = $9, billed_quantity = $10, mrr_cents = $11, billing_synced_at = $12, updated_at = now()
 			 WHERE id = $1 RETURNING `+orgColumns,
-			orgID, status, sub.ID, nullable(sub.ItemID), trialEnd, sub.CurrentPeriodEnd, sub.CancelAtPeriodEnd,
+			orgID, status, provider, sub.ID, nullable(sub.ItemID), trialEnd, sub.CurrentPeriodEnd, sub.CancelAtPeriodEnd,
 			pastDue, sub.Quantity, mrr, now))
 		return err
 	})
@@ -185,7 +196,7 @@ func (s *Store) ApplySubscription(ctx context.Context, orgID string, sub *billin
 func (s *Store) ExpireTrials(ctx context.Context, now time.Time) ([]string, error) {
 	rows, err := s.db.Query(ctx,
 		`UPDATE organizations SET billing_status = 'past_due', past_due_since = trial_ends_at, updated_at = now()
-		 WHERE billing_status = 'trialing' AND stripe_subscription_id IS NULL AND trial_ends_at <= $1
+		 WHERE billing_status = 'trialing' AND billing_subscription_id IS NULL AND trial_ends_at <= $1
 		 RETURNING id`, now)
 	if err != nil {
 		return nil, err
@@ -193,13 +204,13 @@ func (s *Store) ExpireTrials(ctx context.Context, now time.Time) ([]string, erro
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
-// QuantityDrift lists organizations whose subscription bills a different
-// number of screens than they have claimed.
+// QuantityDrift lists organizations on per-screen plans whose subscription
+// bills a different number of screens than they have claimed.
 func (s *Store) QuantityDrift(ctx context.Context) ([]string, error) {
 	rows, err := s.db.Query(ctx,
-		`SELECT o.id FROM organizations o
-		  WHERE o.stripe_item_id IS NOT NULL AND o.billing_status IN ('trialing', 'active', 'past_due')
-		    AND o.deleted_at IS NULL
+		`SELECT o.id FROM organizations o JOIN plans p ON p.id = o.plan
+		  WHERE o.billing_item_id IS NOT NULL AND o.billing_status IN ('trialing', 'active', 'past_due')
+		    AND o.deleted_at IS NULL AND p.pricing = 'per_screen'
 		    AND o.billed_quantity IS DISTINCT FROM GREATEST(1, (SELECT count(*) FROM devices d
 		          WHERE d.org_id = o.id AND d.status NOT IN ('shipped', 'retired')))`)
 	if err != nil {
@@ -208,8 +219,9 @@ func (s *Store) QuantityDrift(ctx context.Context) ([]string, error) {
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
-// StripeEvent is a stored webhook event.
-type StripeEvent struct {
+// BillingEvent is a stored webhook event from a provider.
+type BillingEvent struct {
+	Provider    string
 	ID          string
 	Type        string
 	Created     time.Time
@@ -218,37 +230,58 @@ type StripeEvent struct {
 	ProcessedAt *time.Time
 }
 
-// RecordStripeEvent stores a webhook event once: false when it was already
-// stored (Stripe delivers at least once).
-func (s *Store) RecordStripeEvent(ctx context.Context, e StripeEvent) (bool, error) {
+// RecordBillingEvent stores a webhook event once: false when it was
+// already stored (providers deliver at least once).
+func (s *Store) RecordBillingEvent(ctx context.Context, e BillingEvent) (bool, error) {
 	tag, err := s.db.Exec(ctx,
-		`INSERT INTO stripe_events (id, type, created, livemode, payload) VALUES ($1, $2, $3, $4, $5)
-		 ON CONFLICT (id) DO NOTHING`, e.ID, e.Type, e.Created, e.Livemode, e.Payload)
+		`INSERT INTO billing_events (provider, id, type, created, livemode, payload) VALUES ($1, $2, $3, $4, $5, $6)
+		 ON CONFLICT (provider, id) DO NOTHING`, e.Provider, e.ID, e.Type, e.Created, e.Livemode, e.Payload)
 	return tag.RowsAffected() == 1, err
 }
 
-// StripeEventByID returns a stored event.
-func (s *Store) StripeEventByID(ctx context.Context, id string) (*StripeEvent, error) {
-	e := &StripeEvent{}
+// BillingEventByID returns a stored event.
+func (s *Store) BillingEventByID(ctx context.Context, provider, id string) (*BillingEvent, error) {
+	e := &BillingEvent{}
 	err := s.db.QueryRow(ctx,
-		`SELECT id, type, created, livemode, payload, processed_at FROM stripe_events WHERE id = $1`, id,
-	).Scan(&e.ID, &e.Type, &e.Created, &e.Livemode, &e.Payload, &e.ProcessedAt)
+		`SELECT provider, id, type, created, livemode, payload, processed_at FROM billing_events
+		  WHERE provider = $1 AND id = $2`, provider, id,
+	).Scan(&e.Provider, &e.ID, &e.Type, &e.Created, &e.Livemode, &e.Payload, &e.ProcessedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	return e, err
 }
 
-// FinishStripeEvent marks an event processed, with what went wrong if
+// FinishBillingEvent marks an event processed, with what went wrong if
 // anything did.
-func (s *Store) FinishStripeEvent(ctx context.Context, id, problem string) error {
+func (s *Store) FinishBillingEvent(ctx context.Context, provider, id, problem string) error {
 	_, err := s.db.Exec(ctx,
-		`UPDATE stripe_events SET processed_at = now(), error = NULLIF($2, '') WHERE id = $1`, id, problem)
+		`UPDATE billing_events SET processed_at = now(), error = NULLIF($3, '') WHERE provider = $1 AND id = $2`,
+		provider, id, problem)
 	return err
 }
 
-// PurgeStripeEvents drops processed events received before cutoff.
-func (s *Store) PurgeStripeEvents(ctx context.Context, cutoff time.Time) (int64, error) {
-	tag, err := s.db.Exec(ctx, `DELETE FROM stripe_events WHERE processed_at IS NOT NULL AND received_at < $1`, cutoff)
+// PurgeBillingEvents drops processed events received before cutoff.
+func (s *Store) PurgeBillingEvents(ctx context.Context, cutoff time.Time) (int64, error) {
+	tag, err := s.db.Exec(ctx, `DELETE FROM billing_events WHERE processed_at IS NOT NULL AND received_at < $1`, cutoff)
 	return tag.RowsAffected(), err
+}
+
+// BillingEventCursor is how far reconcile has read a provider's event log;
+// zero when it never has.
+func (s *Store) BillingEventCursor(ctx context.Context, provider string) (time.Time, error) {
+	var t time.Time
+	err := s.db.QueryRow(ctx, `SELECT seen_until FROM billing_event_cursors WHERE provider = $1`, provider).Scan(&t)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, nil
+	}
+	return t, err
+}
+
+// SetBillingEventCursor records how far reconcile has read.
+func (s *Store) SetBillingEventCursor(ctx context.Context, provider string, seenUntil time.Time) error {
+	_, err := s.db.Exec(ctx,
+		`INSERT INTO billing_event_cursors (provider, seen_until) VALUES ($1, $2)
+		 ON CONFLICT (provider) DO UPDATE SET seen_until = excluded.seen_until, updated_at = now()`, provider, seenUntil)
+	return err
 }

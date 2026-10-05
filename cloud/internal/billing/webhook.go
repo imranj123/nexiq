@@ -77,14 +77,19 @@ func SignatureHeader(payload []byte, secret string, at time.Time) string {
 	return fmt.Sprintf("t=%d,v1=%s", ts, hex.EncodeToString(Sign(payload, secret, ts)))
 }
 
-// Event is a Stripe webhook event.
+// Event is a provider's webhook event.
 type Event struct {
 	ID       string    `json:"id"`
 	Type     string    `json:"type"`
 	Created  time.Time `json:"-"`
 	Livemode bool      `json:"livemode"`
-	// Object is data.object, the object the event is about.
+	// Object is data.object, the object a Stripe event is about.
 	Object json.RawMessage `json:"-"`
+	// Subscription and Checkout are what a provider's parser found the
+	// event to be about, when it knows (payments.lk); otherwise
+	// SubscriptionOf reads Object as Stripe's.
+	Subscription string `json:"-"`
+	Checkout     bool   `json:"-"`
 }
 
 // ParseEvent reads a webhook payload.
@@ -116,6 +121,9 @@ func ParseEvent(payload []byte) (*Event, error) {
 // it is the session's id instead, with checkout true: the subscription is
 // looked up from the session.
 func (e *Event) SubscriptionOf() (id string, checkout bool) {
+	if e.Subscription != "" {
+		return e.Subscription, e.Checkout
+	}
 	var o struct {
 		ID           string          `json:"id"`
 		Object       string          `json:"object"`

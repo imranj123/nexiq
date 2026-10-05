@@ -47,6 +47,24 @@ type AuditLog struct {
 	Details          json.RawMessage
 }
 
+type BillingEvent struct {
+	Provider    string
+	ID          string
+	Type        string
+	Created     time.Time
+	Livemode    bool
+	Payload     json.RawMessage
+	ReceivedAt  time.Time
+	ProcessedAt *time.Time
+	Error       *string
+}
+
+type BillingEventCursor struct {
+	Provider  string
+	SeenUntil time.Time
+	UpdatedAt time.Time
+}
+
 type CatalogSource struct {
 	OrgID      string
 	ID         string
@@ -395,39 +413,43 @@ type Offer struct {
 }
 
 type Organization struct {
-	ID                   string
-	Name                 string
-	Slug                 string
-	Status               string
-	CreatedAt            time.Time
-	Plan                 string
-	MfaRequired          bool
-	SuspensionReason     *string
-	DeletedAt            *time.Time
-	UpdatedAt            time.Time
-	Features             []string
-	StorageQuotaBytes    *int64
-	DeviceLimit          *int32
-	SeatLimit            *int32
-	PlanFeatures         []string
-	BillingStatus        string
-	StripeCustomerID     *string
-	StripeSubscriptionID *string
-	StripeItemID         *string
-	TrialEndsAt          *time.Time
-	CurrentPeriodEnd     *time.Time
-	CancelAtPeriodEnd    bool
-	PastDueSince         *time.Time
-	BilledQuantity       *int32
-	MrrCents             int64
-	BillingNote          string
-	BillingSyncedAt      *time.Time
-	UpdateChannel        string
-	AutoUpdate           bool
-	UpdateWindowStart    *string
-	UpdateWindowEnd      *string
-	BleBeaconKey         *string
-	BleOwnerService      bool
+	ID                    string
+	Name                  string
+	Slug                  string
+	Status                string
+	CreatedAt             time.Time
+	Plan                  string
+	MfaRequired           bool
+	SuspensionReason      *string
+	DeletedAt             *time.Time
+	UpdatedAt             time.Time
+	Features              []string
+	StorageQuotaBytes     *int64
+	DeviceLimit           *int32
+	SeatLimit             *int32
+	PlanFeatures          []string
+	BillingStatus         string
+	StripeCustomerID      *string
+	StripeSubscriptionID  *string
+	StripeItemID          *string
+	TrialEndsAt           *time.Time
+	CurrentPeriodEnd      *time.Time
+	CancelAtPeriodEnd     bool
+	PastDueSince          *time.Time
+	BilledQuantity        *int32
+	MrrCents              int64
+	BillingNote           string
+	BillingSyncedAt       *time.Time
+	UpdateChannel         string
+	AutoUpdate            bool
+	UpdateWindowStart     *string
+	UpdateWindowEnd       *string
+	BleBeaconKey          *string
+	BleOwnerService       bool
+	BillingProvider       *string
+	BillingCustomerID     *string
+	BillingSubscriptionID *string
+	BillingItemID         *string
 }
 
 type OsRelease struct {
@@ -509,6 +531,15 @@ type Plan struct {
 	ArchivedAt      *time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	ProviderPriceID *string
+	Pricing         string
+}
+
+type PlatformSetting struct {
+	Key       string
+	Value     json.RawMessage
+	UpdatedAt time.Time
+	UpdatedBy *string
 }
 
 type PlayEvent struct {

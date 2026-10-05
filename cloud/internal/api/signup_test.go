@@ -72,7 +72,7 @@ func TestSignupVerifiesThenCreatesTheOrganization(t *testing.T) {
 	}
 	plans := app.do(http.MethodGet, "/v1/signup/plans", "")
 	if list := decodeArray(t, plans.raw); plans.code != http.StatusOK || len(list) != 2 ||
-		list[0].(map[string]any)["id"] != "standard" || strings.Contains(plans.raw, "stripe_price_id") {
+		list[0].(map[string]any)["id"] != "standard" || strings.Contains(plans.raw, "provider_price_id") {
 		t.Fatalf("plans: %d %s", plans.code, plans.raw)
 	}
 	res := app.do(http.MethodPost, "/v1/signup", signupBody("ada@cafe.test", "adas-cafe"))
@@ -118,13 +118,15 @@ func TestSignupVerifiesThenCreatesTheOrganization(t *testing.T) {
 	}
 	b := tenant.do(http.MethodGet, "/v1/billing", "")
 	ent, _ := b.body["entitlements"].(map[string]any)
-	if b.code != http.StatusOK || b.body["status"] != "trialing" || b.body["plan"] != "standard" ||
-		ent["device_limit"] != float64(billing.TrialScreens) || b.body["trial_ends_at"] == nil {
+	// A card comes first: no screen until checkout has one, and the trial
+	// starts with the subscription.
+	if b.code != http.StatusOK || b.body["status"] != "pending" || b.body["plan"] != "standard" ||
+		ent["device_limit"] != float64(0) || b.body["trial_ends_at"] != nil {
 		t.Fatalf("billing: %d %s", b.code, b.raw)
 	}
 	org, _ := s.OrgBySlug(ctx, "adas-cafe")
-	if end := org.Billing.TrialEndsAt; end == nil || time.Until(*end) < 13*24*time.Hour {
-		t.Fatalf("trial end %v", end)
+	if org.Billing.Status != billing.StatusPending {
+		t.Fatalf("status %q", org.Billing.Status)
 	}
 	u, err := s.UserByEmail(ctx, "ada@cafe.test")
 	if err != nil || u.EmailVerifiedAt == nil || u.Name != "Ada" {

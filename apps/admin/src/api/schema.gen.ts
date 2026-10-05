@@ -555,8 +555,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Subscribe: start a Stripe Checkout
-         * @description Open the returned URL. Stripe asks for payment details; the subscription bills one unit per claimed screen. A trial still running carries over.
+         * Subscribe: start the provider's checkout
+         * @description Open the returned URL. The provider asks for payment details. A per-screen plan bills one unit per claimed screen, a flat one the plan. An organization waiting for a card starts its trial there.
          */
         post: operations["create-checkout-session"];
         delete?: never;
@@ -575,7 +575,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Manage the subscription in Stripe's portal
+         * Manage the subscription in the provider's portal
          * @description Payment methods, invoices, plan changes and cancellation.
          */
         post: operations["create-portal-session"];
@@ -2970,15 +2970,18 @@ export interface components {
             /** Format: date-time */
             past_due_since?: string;
             plan: string;
-            /** @enum {string} */
-            status: "none" | "trialing" | "active" | "past_due" | "canceled";
+            /**
+             * @description pending: a card is needed before the trial starts and any screen can be claimed.
+             * @enum {string}
+             */
+            status: "none" | "pending" | "trialing" | "active" | "past_due" | "canceled";
             /** Format: date-time */
             trial_ends_at?: string;
         };
         BillingView: {
-            /** @description Stripe is configured on this installation. */
+            /** @description Online payment is set up on this installation. */
             available: boolean;
-            /** @description There is a Stripe customer, so the billing portal opens. */
+            /** @description There is a customer at the provider, so the billing portal opens. */
             can_manage: boolean;
             /**
              * @description overdue: a banner; locked: editing refused; frozen: every change refused. Screens keep playing.
@@ -3000,8 +3003,16 @@ export interface components {
             plan_detail: components["schemas"]["PlanView"];
             /** @description Self-serve plans it can move to. */
             plans: components["schemas"]["PlanView"][];
-            /** @enum {string} */
-            status: "none" | "trialing" | "active" | "past_due" | "canceled";
+            /**
+             * @description Who takes the payments here.
+             * @enum {string}
+             */
+            provider?: "stripe" | "paymentslk";
+            /**
+             * @description pending: a card is needed before the trial starts and any screen can be claimed.
+             * @enum {string}
+             */
+            status: "none" | "pending" | "trialing" | "active" | "past_due" | "canceled";
             subscription: components["schemas"]["Subscription"];
             /** Format: date-time */
             trial_ends_at?: string;
@@ -4189,7 +4200,7 @@ export interface components {
         };
         PlanCreate: {
             /** @enum {string} */
-            billing: "stripe" | "manual";
+            billing: "stripe" | "paymentslk" | "manual";
             /** @description Defaults to the billing currency. */
             currency?: string;
             description?: string;
@@ -4201,6 +4212,13 @@ export interface components {
             /** @enum {string} */
             interval?: "month" | "year";
             name: string;
+            /**
+             * @description Defaults to flat for payments.lk plans, per_screen for Stripe ones.
+             * @enum {string}
+             */
+            pricing?: "per_screen" | "flat";
+            /** @description Stripe: the price to sell it with. payments.lk prices are made by the cloud. */
+            provider_price_id?: string;
             /** Format: int64 */
             seat_limit?: number;
             self_serve?: boolean;
@@ -4208,7 +4226,6 @@ export interface components {
             sort?: number;
             /** Format: int64 */
             storage_bytes?: number;
-            stripe_price_id?: string;
             /** Format: int64 */
             trial_days?: number;
             /** Format: int64 */
@@ -4228,6 +4245,9 @@ export interface components {
             /** @enum {string} */
             interval?: "month" | "year";
             name?: string;
+            /** @enum {string} */
+            pricing?: "per_screen" | "flat";
+            provider_price_id?: string | null;
             /**
              * Format: int64
              * @description null: unlimited.
@@ -4241,7 +4261,6 @@ export interface components {
              * @description null: unlimited.
              */
             storage_bytes?: number | null;
-            stripe_price_id?: string | null;
             /** Format: int64 */
             trial_days?: number;
             /** Format: int64 */
@@ -4249,8 +4268,11 @@ export interface components {
         };
         PlanView: {
             archived: boolean;
-            /** @enum {string} */
-            billing: "stripe" | "manual";
+            /**
+             * @description The provider it is sold through, or manual (sales-led).
+             * @enum {string}
+             */
+            billing: "stripe" | "paymentslk" | "manual";
             currency: string;
             description: string;
             /**
@@ -4269,6 +4291,13 @@ export interface components {
              */
             organizations?: number;
             /**
+             * @description per_screen bills each claimed screen; flat bills the plan, and device_limit caps the screens.
+             * @enum {string}
+             */
+            pricing: "per_screen" | "flat";
+            /** @description The provider's price (platform console only). */
+            provider_price_id?: string;
+            /**
              * Format: int64
              * @description Members and open invitations; null is unlimited.
              */
@@ -4282,13 +4311,11 @@ export interface components {
              * @description Media storage; null is unlimited.
              */
             storage_bytes: number | null;
-            /** @description Platform console only. */
-            stripe_price_id?: string;
             /** Format: int64 */
             trial_days: number;
             /**
              * Format: int64
-             * @description Per screen per interval, in the currency's minor unit.
+             * @description Per interval (per screen for per_screen plans), in the currency's minor unit.
              */
             unit_amount_cents: number;
         };

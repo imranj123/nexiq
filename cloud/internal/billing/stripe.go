@@ -36,6 +36,17 @@ func NewClient(key, base string) *Client {
 
 var _ Provider = (*Client)(nil)
 
+// Name implements Provider.
+func (c *Client) Name() string { return Stripe }
+
+// VerifyWebhook implements Provider: the Stripe-Signature header.
+func (c *Client) VerifyWebhook(payload []byte, header, secret string, now time.Time) error {
+	return VerifySignature(payload, header, secret, now)
+}
+
+// ParseEvent implements Provider.
+func (c *Client) ParseEvent(payload []byte) (*Event, error) { return ParseEvent(payload) }
+
 // Error is an error Stripe answered with.
 type Error struct {
 	Status  int
@@ -105,7 +116,7 @@ func (c *Client) CreateCustomer(ctx context.Context, cu Customer) (string, error
 }
 
 // CreateCheckout implements Provider.
-func (c *Client) CreateCheckout(ctx context.Context, ch Checkout) (string, error) {
+func (c *Client) CreateCheckout(ctx context.Context, ch Checkout) (*CheckoutStarted, error) {
 	form := url.Values{
 		"mode":                                {"subscription"},
 		"customer":                            {ch.CustomerID},
@@ -132,9 +143,9 @@ func (c *Client) CreateCheckout(ctx context.Context, ch Checkout) (string, error
 		URL string `json:"url"`
 	}
 	if err := c.do(ctx, http.MethodPost, "/v1/checkout/sessions", form, "", &out); err != nil {
-		return "", err
+		return nil, err
 	}
-	return out.URL, nil
+	return &CheckoutStarted{URL: out.URL}, nil
 }
 
 // CreatePortal implements Provider.

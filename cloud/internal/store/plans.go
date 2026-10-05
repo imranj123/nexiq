@@ -7,17 +7,22 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/nexiq/signage/cloud/internal/billing"
 )
 
-// Plan is something an organization can be on: a self-serve Stripe plan or
-// a sales-led manual one.
+// Plan is something an organization can be on: a self-serve plan sold
+// through a provider (Billing names it), or a sales-led manual one.
 type Plan struct {
-	ID              string     `json:"id"`
-	Name            string     `json:"name"`
-	Description     string     `json:"description"`
-	Billing         string     `json:"billing"`
-	SelfServe       bool       `json:"self_serve"`
-	StripePriceID   string     `json:"stripe_price_id,omitempty"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Billing     string `json:"billing"`
+	SelfServe   bool   `json:"self_serve"`
+	// ProviderPriceID is the price it is sold with at its provider.
+	ProviderPriceID string `json:"provider_price_id,omitempty"`
+	// Pricing is billing.PerScreen or billing.Flat.
+	Pricing         string     `json:"pricing"`
 	UnitAmountCents int64      `json:"unit_amount_cents"`
 	Currency        string     `json:"currency"`
 	Interval        string     `json:"interval"`
@@ -32,14 +37,14 @@ type Plan struct {
 	UpdatedAt       time.Time  `json:"updated_at"`
 }
 
-const planColumns = `id, name, description, billing, self_serve, stripe_price_id, unit_amount_cents, currency,
-	billing_interval, device_limit, seat_limit, storage_bytes, features, trial_days, sort, archived_at,
+const planColumns = `id, name, description, billing, self_serve, provider_price_id, pricing, unit_amount_cents,
+	currency, billing_interval, device_limit, seat_limit, storage_bytes, features, trial_days, sort, archived_at,
 	created_at, updated_at`
 
 func scanPlan(row rowScanner) (*Plan, error) {
 	p := &Plan{}
 	var price *string
-	err := row.Scan(&p.ID, &p.Name, &p.Description, &p.Billing, &p.SelfServe, &price, &p.UnitAmountCents,
+	err := row.Scan(&p.ID, &p.Name, &p.Description, &p.Billing, &p.SelfServe, &price, &p.Pricing, &p.UnitAmountCents,
 		&p.Currency, &p.Interval, &p.DeviceLimit, &p.SeatLimit, &p.StorageBytes, &p.Features, &p.TrialDays,
 		&p.Sort, &p.ArchivedAt, &p.CreatedAt, &p.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -48,12 +53,12 @@ func scanPlan(row rowScanner) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	p.StripePriceID = deref(price)
+	p.ProviderPriceID = deref(price)
 	return p, nil
 }
 
-// ErrPlanPriceTaken: another plan already uses that Stripe price.
-var ErrPlanPriceTaken = errors.New("store: another plan uses that Stripe price")
+// ErrPlanPriceTaken: another plan already uses that provider price.
+var ErrPlanPriceTaken = errors.New("store: another plan uses that price")
 
 func planError(err error) error {
 	switch {
@@ -83,9 +88,10 @@ func (s *Store) PlanByID(ctx context.Context, id string) (*Plan, error) {
 	return scanPlan(s.db.QueryRow(ctx, `SELECT `+planColumns+` FROM plans WHERE id = $1`, id))
 }
 
-// PlanByStripePrice returns the plan sold with a Stripe price.
-func (s *Store) PlanByStripePrice(ctx context.Context, priceID string) (*Plan, error) {
-	return scanPlan(s.db.QueryRow(ctx, `SELECT `+planColumns+` FROM plans WHERE stripe_price_id = $1`, priceID))
+// PlanByProviderPrice returns the plan sold with a provider's price.
+func (s *Store) PlanByProviderPrice(ctx context.Context, provider, priceID string) (*Plan, error) {
+	return scanPlan(s.db.QueryRow(ctx,
+		`SELECT `+planColumns+` FROM plans WHERE billing = $1 AND provider_price_id = $2`, provider, priceID))
 }
 
 // CreatePlan inserts a plan.
@@ -93,13 +99,16 @@ func (s *Store) CreatePlan(ctx context.Context, p Plan) (*Plan, error) {
 	if p.Features == nil {
 		p.Features = []string{}
 	}
+	if p.Pricing == "" {
+		p.Pricing = billing.PerScreen
+	}
 	out, err := scanPlan(s.db.QueryRow(ctx,
-		`INSERT INTO plans (id, name, description, billing, self_serve, stripe_price_id, unit_amount_cents, currency,
-		                    billing_interval, device_limit, seat_limit, storage_bytes, features, trial_days, sort)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+		`INSERT INTO plans (id, name, description, billing, self_serve, provider_price_id, pricing, unit_amount_cents,
+		                    currency, billing_interval, device_limit, seat_limit, storage_bytes, features, trial_days, sort)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 		 RETURNING `+planColumns,
-		p.ID, p.Name, p.Description, p.Billing, p.SelfServe, nullable(p.StripePriceID), p.UnitAmountCents, p.Currency,
-		p.Interval, p.DeviceLimit, p.SeatLimit, p.StorageBytes, p.Features, p.TrialDays, p.Sort))
+		p.ID, p.Name, p.Description, p.Billing, p.SelfServe, nullable(p.ProviderPriceID), p.Pricing, p.UnitAmountCents,
+		p.Currency, p.Interval, p.DeviceLimit, p.SeatLimit, p.StorageBytes, p.Features, p.TrialDays, p.Sort))
 	return out, planError(err)
 }
 
@@ -111,12 +120,13 @@ func (s *Store) UpdatePlan(ctx context.Context, p Plan) (*Plan, error) {
 		p.Features = []string{}
 	}
 	out, err := scanPlan(s.db.QueryRow(ctx,
-		`UPDATE plans SET name = $2, description = $3, self_serve = $4, stripe_price_id = $5, unit_amount_cents = $6,
+		`UPDATE plans SET name = $2, description = $3, self_serve = $4, provider_price_id = $5, unit_amount_cents = $6,
 		   currency = $7, billing_interval = $8, device_limit = $9, seat_limit = $10, storage_bytes = $11,
-		   features = $12, trial_days = $13, sort = $14, archived_at = $15, updated_at = now()
+		   features = $12, trial_days = $13, sort = $14, archived_at = $15, pricing = $16, updated_at = now()
 		 WHERE id = $1 RETURNING `+planColumns,
-		p.ID, p.Name, p.Description, p.SelfServe, nullable(p.StripePriceID), p.UnitAmountCents, p.Currency,
-		p.Interval, p.DeviceLimit, p.SeatLimit, p.StorageBytes, p.Features, p.TrialDays, p.Sort, p.ArchivedAt))
+		p.ID, p.Name, p.Description, p.SelfServe, nullable(p.ProviderPriceID), p.UnitAmountCents, p.Currency,
+		p.Interval, p.DeviceLimit, p.SeatLimit, p.StorageBytes, p.Features, p.TrialDays, p.Sort, p.ArchivedAt,
+		p.Pricing))
 	return out, planError(err)
 }
 
@@ -135,8 +145,11 @@ type LimitError struct {
 	// What: "screens" or "seats".
 	What  string
 	Limit int
-	// Trial: the limit is the trial's, lifted by subscribing.
+	// Trial: the limit is the trial's, lifted when the trial becomes a
+	// paid subscription.
 	Trial bool
+	// CardRequired: nothing may be claimed until a card is on file.
+	CardRequired bool
 }
 
 func isLimit(err error) bool {
@@ -172,9 +185,16 @@ func (s *Store) checkDeviceRoom(ctx context.Context, orgID string) error {
 	if err != nil {
 		return err
 	}
-	limit := o.EffectiveDeviceLimit()
+	trialScreens, err := s.TrialScreens(ctx)
+	if err != nil {
+		return err
+	}
+	limit := o.EffectiveDeviceLimit(trialScreens)
 	if limit == nil {
 		return nil
+	}
+	if o.Billing.Status == billing.StatusPending {
+		return &LimitError{What: "screens", Limit: 0, CardRequired: true}
 	}
 	n, err := s.ClaimedDevices(ctx, orgID)
 	if err != nil {

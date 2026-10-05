@@ -23,13 +23,28 @@ const (
 	billingReconcileEvery = 15 * time.Minute
 	// syncDelay lets a burst of claims settle into one quantity change.
 	syncDelay = 10 * time.Second
-	// StripeEventRetention is how long processed webhook events are kept.
-	StripeEventRetention = 90 * 24 * time.Hour
+	// BillingEventRetention is how long processed webhook events are kept.
+	BillingEventRetention = 90 * 24 * time.Hour
 	// SignupRetention is how long an expired, unverified signup is kept.
 	SignupRetention = 7 * 24 * time.Hour
 )
 
-// StripeEventArgs processes one stored webhook event.
+// BillingEventArgs processes one stored webhook event from a provider.
+type BillingEventArgs struct {
+	Provider string `json:"provider"`
+	EventID  string `json:"event_id"`
+}
+
+// Kind implements river.JobArgs.
+func (BillingEventArgs) Kind() string { return "billing_event" }
+
+// InsertOpts implements river.JobArgsWithInsertOpts.
+func (BillingEventArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{Queue: queueBilling, MaxAttempts: 20}
+}
+
+// StripeEventArgs is the previous release's job for a Stripe event, still
+// worked so none queued during an upgrade is lost.
 type StripeEventArgs struct {
 	EventID string `json:"event_id"`
 }
@@ -79,17 +94,19 @@ func (q *Queue) SyncBilling(ctx context.Context, orgID string) error {
 	return err
 }
 
-// StripeEvent schedules processing a stored webhook event, in tx's
+// BillingEvent schedules processing a stored webhook event, in tx's
 // transaction: the event and its job commit together.
-func (q *Queue) StripeEvent(ctx context.Context, tx *store.Store, eventID string) error {
-	return q.insert(ctx, tx, StripeEventArgs{EventID: eventID})
+func (q *Queue) BillingEvent(ctx context.Context, tx *store.Store, provider, eventID string) error {
+	return q.insert(ctx, tx, BillingEventArgs{Provider: provider, EventID: eventID})
 }
 
-// Billing does billing's background work against Stripe.
+// Billing does billing's background work against the installation's
+// provider.
 type Billing struct {
-	Store  *store.Store
-	Stripe billing.Provider
-	Log    *slog.Logger
+	Store *store.Store
+	// Provider is nil when online payment is not set up.
+	Provider billing.Provider
+	Log      *slog.Logger
 	// Now is the clock, for tests; nil is time.Now.
 	Now func() time.Time
 }
@@ -101,14 +118,15 @@ func (b *Billing) now() time.Time {
 	return time.Now()
 }
 
-// errNoStripe: Stripe is not configured, so nothing can be fetched.
-var errNoStripe = errors.New("jobs: Stripe is not configured")
+// errNoProvider: the event's provider is not configured, so nothing can be
+// fetched (yet: the job retries after a configuration fix).
+var errNoProvider = errors.New("jobs: that billing provider is not configured")
 
 // ProcessEvent applies one webhook event. The payload is only a hint: the
-// subscription it names is fetched from Stripe and applied as it is now, so
-// duplicates and events arriving out of order change nothing.
-func (b *Billing) ProcessEvent(ctx context.Context, eventID string) error {
-	stored, err := b.Store.StripeEventByID(ctx, eventID)
+// subscription it names is fetched from the provider and applied as it is
+// now, so duplicates and events arriving out of order change nothing.
+func (b *Billing) ProcessEvent(ctx context.Context, provider, eventID string) error {
+	stored, err := b.Store.BillingEventByID(ctx, provider, eventID)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil
 	}
@@ -118,25 +136,26 @@ func (b *Billing) ProcessEvent(ctx context.Context, eventID string) error {
 	if stored.ProcessedAt != nil {
 		return nil
 	}
-	e, err := billing.ParseEvent(stored.Payload)
+	if b.Provider == nil || b.Provider.Name() != provider {
+		return errNoProvider
+	}
+	finish := func(problem string) error { return b.Store.FinishBillingEvent(ctx, provider, eventID, problem) }
+	e, err := b.Provider.ParseEvent(stored.Payload)
 	if err != nil {
-		return b.Store.FinishStripeEvent(ctx, eventID, err.Error())
+		return finish(err.Error())
 	}
 	id, checkout := e.SubscriptionOf()
 	if id == "" {
-		return b.Store.FinishStripeEvent(ctx, eventID, "")
-	}
-	if b.Stripe == nil {
-		return errNoStripe
+		return finish("")
 	}
 	var linkOrg string
 	if checkout {
-		if id, linkOrg, err = b.Stripe.CheckoutSubscription(ctx, id); err != nil {
+		if id, linkOrg, err = b.Provider.CheckoutSubscription(ctx, id); err != nil {
 			return fmt.Errorf("checkout session: %w", err)
 		}
 		if id == "" {
 			// A checkout without a subscription (none should exist).
-			return b.Store.FinishStripeEvent(ctx, eventID, "")
+			return finish("")
 		}
 	}
 	problem, err := b.syncSubscription(ctx, id, linkOrg)
@@ -144,9 +163,10 @@ func (b *Billing) ProcessEvent(ctx context.Context, eventID string) error {
 		return err
 	}
 	if problem != "" {
-		b.Log.WarnContext(ctx, "stripe event not applied", "event_id", eventID, "type", e.Type, "problem", problem)
+		b.Log.WarnContext(ctx, "billing event not applied", "provider", provider, "event_id", eventID, "type", e.Type,
+			"problem", problem)
 	}
-	return b.Store.FinishStripeEvent(ctx, eventID, problem)
+	return finish(problem)
 }
 
 // syncSubscription fetches a subscription and applies it to the
@@ -154,16 +174,17 @@ func (b *Billing) ProcessEvent(ctx context.Context, eventID string) error {
 // names the organization it is expected to be. A non-empty problem is a
 // reason it was not applied that retrying cannot fix.
 func (b *Billing) syncSubscription(ctx context.Context, subID, linkOrg string) (string, error) {
-	sub, err := b.Stripe.Subscription(ctx, subID)
+	provider := b.Provider.Name()
+	sub, err := b.Provider.Subscription(ctx, subID)
 	if errors.Is(err, billing.ErrNotFound) {
 		return "subscription " + subID + " does not exist", nil
 	}
 	if err != nil {
 		return "", fmt.Errorf("fetch subscription: %w", err)
 	}
-	org, err := b.Store.OrgByStripeCustomer(ctx, sub.CustomerID)
+	org, err := b.Store.OrgByBillingCustomer(ctx, provider, sub.CustomerID)
 	if errors.Is(err, store.ErrNotFound) {
-		return "no organization is Stripe customer " + sub.CustomerID, nil
+		return "no organization is " + provider + " customer " + sub.CustomerID, nil
 	}
 	if err != nil {
 		return "", err
@@ -175,7 +196,7 @@ func (b *Billing) syncSubscription(ctx context.Context, subID, linkOrg string) (
 			return fmt.Sprintf("subscription %s names organization %s but belongs to %s", subID, claimed, org.ID), nil
 		}
 	}
-	res, err := b.Store.ApplySubscription(ctx, org.ID, sub, b.now())
+	res, err := b.Store.ApplySubscription(ctx, org.ID, provider, sub, b.now())
 	if err != nil {
 		return "", err
 	}
@@ -194,10 +215,11 @@ func (b *Billing) syncSubscription(ctx context.Context, subID, linkOrg string) (
 	return "", nil
 }
 
-// SyncQuantity bills an organization for the screens it has: at least one,
-// since a subscription's quantity cannot be zero.
+// SyncQuantity bills an organization on a per-screen plan for the screens
+// it has (at least one, since a subscription's quantity cannot be zero),
+// and cancels the subscription of one that was closed.
 func (b *Billing) SyncQuantity(ctx context.Context, orgID string) error {
-	if b.Stripe == nil {
+	if b.Provider == nil {
 		return nil
 	}
 	// Screens claimed while this runs are counted on the next pass.
@@ -209,16 +231,25 @@ func (b *Billing) SyncQuantity(ctx context.Context, orgID string) error {
 		if err != nil {
 			return err
 		}
-		item := org.Billing.StripeItemID
-		if item == "" || org.Billing.Status == billing.StatusCanceled || org.Billing.Status == billing.StatusNone {
+		ob := org.Billing
+		if ob.SubscriptionID == "" || ob.Provider != b.Provider.Name() ||
+			ob.Status == billing.StatusCanceled || ob.Status == billing.StatusNone || ob.Status == billing.StatusPending {
 			return nil
 		}
 		if org.DeletedAt != nil {
 			// Closed (its last member deleted their account): nothing more is
-			// charged. Stripe's webhook records the cancellation.
-			if err := b.Stripe.CancelSubscription(ctx, org.Billing.StripeSubscriptionID); err != nil && !errors.Is(err, billing.ErrNotFound) {
+			// charged. The provider's webhook records the cancellation.
+			if err := b.Provider.CancelSubscription(ctx, ob.SubscriptionID); err != nil && !errors.Is(err, billing.ErrNotFound) {
 				return fmt.Errorf("cancel subscription: %w", err)
 			}
+			return nil
+		}
+		plan, err := b.Store.PlanByID(ctx, org.Plan)
+		if err != nil {
+			return err
+		}
+		item := ob.ItemID
+		if plan.Pricing != billing.PerScreen || item == "" {
 			return nil
 		}
 		n, err := b.Store.ClaimedDevices(ctx, orgID)
@@ -229,10 +260,10 @@ func (b *Billing) SyncQuantity(ctx context.Context, orgID string) error {
 		if org.Billing.BilledQuantity != nil && *org.Billing.BilledQuantity == want {
 			return nil
 		}
-		if err := b.Stripe.SetQuantity(ctx, item, want); err != nil {
+		if err := b.Provider.SetQuantity(ctx, item, want); err != nil {
 			return fmt.Errorf("set quantity: %w", err)
 		}
-		if _, err := b.syncSubscription(ctx, org.Billing.StripeSubscriptionID, ""); err != nil {
+		if _, err := b.syncSubscription(ctx, ob.SubscriptionID, ""); err != nil {
 			return err
 		}
 	}
@@ -267,20 +298,32 @@ func (b *Billing) Reconcile(ctx context.Context, q interface {
 			return err
 		}
 	}
-	events, err := b.Store.PurgeStripeEvents(ctx, now.Add(-StripeEventRetention))
+	events, err := b.Store.PurgeBillingEvents(ctx, now.Add(-BillingEventRetention))
 	if err != nil {
-		return fmt.Errorf("purge stripe events: %w", err)
+		return fmt.Errorf("purge billing events: %w", err)
 	}
 	signups, err := b.Store.PurgeSignups(ctx, now.Add(-SignupRetention))
 	if err != nil {
 		return fmt.Errorf("purge signups: %w", err)
 	}
 	b.Log.InfoContext(ctx, "billing reconciled", "trials_ended", len(expired), "quantity_syncs", len(drift),
-		"stripe_events_purged", events, "signups_purged", signups)
+		"billing_events_purged", events, "signups_purged", signups)
 	return nil
 }
 
-// StripeEvent works StripeEventArgs.
+// BillingEvent works BillingEventArgs.
+type BillingEvent struct {
+	river.WorkerDefaults[BillingEventArgs]
+	Billing *Billing
+}
+
+// Work implements river.Worker.
+func (w *BillingEvent) Work(ctx context.Context, job *river.Job[BillingEventArgs]) error {
+	return w.Billing.ProcessEvent(ctx, job.Args.Provider, job.Args.EventID)
+}
+
+// StripeEvent works StripeEventArgs: the event was copied to
+// billing_events by the migration, or the next reconcile finds it.
 type StripeEvent struct {
 	river.WorkerDefaults[StripeEventArgs]
 	Billing *Billing
@@ -288,7 +331,7 @@ type StripeEvent struct {
 
 // Work implements river.Worker.
 func (w *StripeEvent) Work(ctx context.Context, job *river.Job[StripeEventArgs]) error {
-	return w.Billing.ProcessEvent(ctx, job.Args.EventID)
+	return w.Billing.ProcessEvent(ctx, billing.Stripe, job.Args.EventID)
 }
 
 // BillingSync works BillingSyncArgs.

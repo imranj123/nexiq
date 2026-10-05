@@ -151,8 +151,8 @@ func TestPlatformManagesPlansAndOrgBilling(t *testing.T) {
 	if res := do(t, f.h, http.MethodPost, "/v1/platform/plans", boss, "", bad); res.code != http.StatusUnprocessableEntity {
 		t.Fatalf("self-serve manual plan: %d %s", res.code, res.raw)
 	}
-	res = do(t, f.h, http.MethodPatch, "/v1/platform/plans/standard", boss, "", `{"stripe_price_id":"price_123","device_limit":null}`)
-	if res.code != http.StatusOK || res.body["stripe_price_id"] != "price_123" || res.body["device_limit"] != nil {
+	res = do(t, f.h, http.MethodPatch, "/v1/platform/plans/standard", boss, "", `{"provider_price_id":"price_123","device_limit":null}`)
+	if res.code != http.StatusOK || res.body["provider_price_id"] != "price_123" || res.body["device_limit"] != nil {
 		t.Fatalf("update: %d %s", res.code, res.raw)
 	}
 

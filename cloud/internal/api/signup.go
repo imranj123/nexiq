@@ -227,11 +227,11 @@ func (s *server) verifySignup(ctx context.Context, in *struct{ Body SignupVerify
 			return err
 		}
 		n := store.NewOrg{Name: sg.OrgName, Slug: sg.Slug, Plan: plan.ID}
-		if plan.Billing == billing.Stripe {
-			// A trial of the plan's length; none means subscribing at once
-			// (dunning starts when the reconcile sees it).
-			end := time.Now().Add(time.Duration(plan.TrialDays) * 24 * time.Hour)
-			n.BillingStatus, n.TrialEndsAt = billing.StatusTrialing, &end
+		if billing.IsProvider(plan.Billing) {
+			// A card comes first: the organization claims nothing until
+			// checkout has one on file, and its trial (the plan's length)
+			// starts then.
+			n.BillingStatus = billing.StatusPending
 		}
 		if org, err = tx.CreateOrgWith(ctx, n); err != nil {
 			return err

@@ -1,6 +1,7 @@
 // Package billing is what an organization pays for and what happens when it
 // does not: plans' billing kinds, the trial rules, the signage-aware dunning
-// stages, and (stripe.go) the Stripe client behind the Provider interface.
+// stages, and the providers behind the Provider interface: Stripe
+// (stripe.go) and payments.lk (package paymentslk).
 //
 // Screens are never blanked for money. An unpaid organization first sees a
 // banner, then cannot edit, then cannot change anything; its screens keep
@@ -9,28 +10,45 @@ package billing
 
 import "time"
 
-// Plan billing kinds.
+// Plan billing kinds: a provider, or manual. A provider's name is also its
+// name in billing_provider and billing_events.
 const (
-	// Stripe plans are self-serve: a per-screen subscription.
+	// Stripe plans are self-serve, billed through Stripe.
 	Stripe = "stripe"
+	// PaymentsLK plans are self-serve, billed through payments.lk (LKR).
+	PaymentsLK = "paymentslk"
 	// Manual plans are sales-led: invoiced outside the product.
 	Manual = "manual"
+)
+
+// IsProvider reports whether kind is a billing provider (not manual).
+func IsProvider(kind string) bool { return kind == Stripe || kind == PaymentsLK }
+
+// Plan pricing.
+const (
+	// PerScreen bills one unit per claimed screen.
+	PerScreen = "per_screen"
+	// Flat bills the plan's price; its device limit caps the screens.
+	Flat = "flat"
 )
 
 // Organization billing states (organizations.billing_status).
 const (
 	// StatusNone: the system does not bill it (created by staff, or a
 	// contract managed by hand without a status).
-	StatusNone     = "none"
+	StatusNone = "none"
+	// StatusPending: it chose a self-serve plan and has not added a card;
+	// it can claim no screens until it does.
+	StatusPending  = "pending"
 	StatusTrialing = "trialing"
 	StatusActive   = "active"
 	StatusPastDue  = "past_due"
 	StatusCanceled = "canceled"
 )
 
-// TrialScreens caps screens during a trial that has no subscription yet
-// (no card on file).
-const TrialScreens = 3
+// DefaultTrialScreens caps screens during a trial, unless the platform
+// setting trial_screens says otherwise.
+const DefaultTrialScreens = 1
 
 // Dunning stages, from a late payment (or an ended trial) onwards.
 const (
@@ -105,11 +123,11 @@ func DunningAt(pastDueSince *time.Time, now time.Time) Dunning {
 	return d
 }
 
-// StatusFromStripe maps a Stripe subscription status onto an
-// organization's. ok is false for a status that says nothing yet
-// (incomplete: the first payment is still being attempted), which leaves
-// the organization as it was.
-func StatusFromStripe(status string) (string, bool) {
+// StatusFrom maps a provider's subscription status onto an organization's.
+// Stripe and payments.lk name their states alike. ok is false for a status
+// that says nothing yet (incomplete: the first payment is still being
+// attempted), which leaves the organization as it was.
+func StatusFrom(status string) (string, bool) {
 	switch status {
 	case "trialing":
 		return StatusTrialing, true

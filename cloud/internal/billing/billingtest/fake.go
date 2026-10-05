@@ -34,6 +34,8 @@ type Fake struct {
 	Cancelled []string
 	// Fail makes the next calls fail with this error, for retry tests.
 	Fail error
+	// Kind is the provider it plays (billing.Stripe when empty).
+	Kind string
 }
 
 // Price is a fake Stripe price.
@@ -67,6 +69,22 @@ func New() *Fake {
 
 var _ billing.Provider = (*Fake)(nil)
 
+// VerifyWebhook implements billing.Provider, as Stripe signs.
+func (f *Fake) VerifyWebhook(payload []byte, header, secret string, now time.Time) error {
+	return billing.VerifySignature(payload, header, secret, now)
+}
+
+// ParseEvent implements billing.Provider, as Stripe's events read.
+func (f *Fake) ParseEvent(payload []byte) (*billing.Event, error) { return billing.ParseEvent(payload) }
+
+// Name implements billing.Provider.
+func (f *Fake) Name() string {
+	if f.Kind == "" {
+		return billing.Stripe
+	}
+	return f.Kind
+}
+
 func (f *Fake) id(prefix string) string {
 	f.n++
 	return fmt.Sprintf("%s_fake%d", prefix, f.n)
@@ -95,19 +113,20 @@ func (f *Fake) CreateCustomer(_ context.Context, c billing.Customer) (string, er
 }
 
 // CreateCheckout implements billing.Provider.
-func (f *Fake) CreateCheckout(_ context.Context, c billing.Checkout) (string, error) {
+func (f *Fake) CreateCheckout(_ context.Context, c billing.Checkout) (*billing.CheckoutStarted, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.failing(); err != nil {
-		return "", err
+		return nil, err
 	}
 	if _, ok := f.customers[c.CustomerID]; !ok {
-		return "", fmt.Errorf("fake stripe: no customer %s", c.CustomerID)
+		return nil, fmt.Errorf("fake: no customer %s", c.CustomerID)
 	}
 	id := f.id("cs")
 	f.checkouts[id] = &Checkout{ID: id, Params: c}
 	f.last = id
-	return "https://checkout.stripe.test/" + id, nil
+	started := &billing.CheckoutStarted{URL: "https://checkout." + f.Name() + ".test/" + id}
+	return started, nil
 }
 
 // CreatePortal implements billing.Provider.
@@ -210,6 +229,11 @@ func (f *Fake) CompleteCheckout(sessionID string) (*billing.Subscription, []byte
 	if c.Params.TrialEnd != nil {
 		s.Status = "trialing"
 		t := c.Params.TrialEnd.UTC().Truncate(time.Second)
+		s.TrialEnd = &t
+	}
+	if c.Params.TrialDays > 0 {
+		s.Status = "trialing"
+		t := time.Now().Add(time.Duration(c.Params.TrialDays) * 24 * time.Hour).UTC().Truncate(time.Second)
 		s.TrialEnd = &t
 	}
 	f.subs[s.ID] = s

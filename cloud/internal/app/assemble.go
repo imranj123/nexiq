@@ -84,9 +84,9 @@ func assemble(_ context.Context, cfg *config.Config, log *slog.Logger, reg prome
 			log.Warn("using the fixed development data key; set NEXIQ_DATA_KEY outside development")
 		}
 	}
-	var stripe billing.Provider
+	var payments billing.Provider
 	if b := cfg.Billing; b.StripeSecretKey != "" {
-		stripe = billing.NewClient(b.StripeSecretKey, b.StripeAPIBase)
+		payments = billing.NewClient(b.StripeSecretKey, b.StripeAPIBase)
 	}
 	var claimQueue *jobs.Queue
 	if has(roles, RoleGateway) || has(roles, RoleAPI) {
@@ -135,7 +135,7 @@ func assemble(_ context.Context, cfg *config.Config, log *slog.Logger, reg prome
 		}
 		handle("/v1/", api.New(api.Deps{
 			Store: pg, Link: bus, Log: log, Hosts: hosts, Box: box, Mail: queue, Media: queue, Objects: objects,
-			Stripe: stripe, BillingJobs: queue, OTA: queue,
+			Payments: payments, BillingJobs: queue, OTA: queue,
 			Billing: api.BillingConfig{
 				Currency: b.Currency, Tax: b.StripeTax, WebhookSecret: b.StripeWebhookSecret,
 				TermsVersion: b.TermsVersion, SignupClosed: !b.SignupEnabled, Captcha: check,
@@ -162,7 +162,7 @@ func assemble(_ context.Context, cfg *config.Config, log *slog.Logger, reg prome
 			return nil, err
 		}
 		w, err := jobs.NewWorker(pool, jobs.WorkerDeps{
-			Store: pg, Bus: bus, Mail: sender, Stripe: stripe, Objects: objects, Log: log,
+			Store: pg, Bus: bus, Mail: sender, Billing: payments, Objects: objects, Log: log,
 		})
 		if err != nil {
 			return nil, err

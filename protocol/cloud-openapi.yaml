@@ -335,8 +335,10 @@ components:
         plan:
           type: string
         status:
+          description: "pending: a card is needed before the trial starts and any screen can be claimed."
           enum:
             - none
+            - pending
             - trialing
             - active
             - past_due
@@ -354,10 +356,10 @@ components:
       additionalProperties: false
       properties:
         available:
-          description: Stripe is configured on this installation.
+          description: Online payment is set up on this installation.
           type: boolean
         can_manage:
-          description: There is a Stripe customer, so the billing portal opens.
+          description: There is a customer at the provider, so the billing portal opens.
           type: boolean
         dunning:
           description: "overdue: a banner; locked: editing refused; frozen: every change refused. Screens keep playing."
@@ -393,9 +395,17 @@ components:
           items:
             $ref: "#/components/schemas/PlanView"
           type: array
+        provider:
+          description: Who takes the payments here.
+          enum:
+            - stripe
+            - paymentslk
+          type: string
         status:
+          description: "pending: a card is needed before the trial starts and any screen can be claimed."
           enum:
             - none
+            - pending
             - trialing
             - active
             - past_due
@@ -3054,6 +3064,7 @@ components:
         billing:
           enum:
             - stripe
+            - paymentslk
             - manual
           type: string
         currency:
@@ -3085,6 +3096,17 @@ components:
           maxLength: 80
           minLength: 1
           type: string
+        pricing:
+          description: Defaults to flat for payments.lk plans, per_screen for Stripe ones.
+          enum:
+            - per_screen
+            - flat
+          type: string
+        provider_price_id:
+          description: "Stripe: the price to sell it with. payments.lk prices are made by the cloud."
+          maxLength: 255
+          pattern: ^[A-Za-z0-9_]+$
+          type: string
         seat_limit:
           format: int64
           minimum: 1
@@ -3098,10 +3120,6 @@ components:
           format: int64
           minimum: 0
           type: integer
-        stripe_price_id:
-          maxLength: 255
-          pattern: ^price_[A-Za-z0-9]+$
-          type: string
         trial_days:
           format: int64
           maximum: 90
@@ -3148,6 +3166,16 @@ components:
           maxLength: 80
           minLength: 1
           type: string
+        pricing:
+          enum:
+            - per_screen
+            - flat
+          type: string
+        provider_price_id:
+          maxLength: 255
+          type:
+            - string
+            - "null"
         seat_limit:
           description: "null: unlimited."
           format: int64
@@ -3165,11 +3193,6 @@ components:
           type:
             - integer
             - "null"
-        stripe_price_id:
-          maxLength: 255
-          type:
-            - string
-            - "null"
         trial_days:
           format: int64
           maximum: 90
@@ -3186,8 +3209,10 @@ components:
         archived:
           type: boolean
         billing:
+          description: The provider it is sold through, or manual (sales-led).
           enum:
             - stripe
+            - paymentslk
             - manual
           type: string
         currency:
@@ -3217,6 +3242,15 @@ components:
           description: How many organizations are on it (platform console).
           format: int64
           type: integer
+        pricing:
+          description: per_screen bills each claimed screen; flat bills the plan, and device_limit caps the screens.
+          enum:
+            - per_screen
+            - flat
+          type: string
+        provider_price_id:
+          description: The provider's price (platform console only).
+          type: string
         seat_limit:
           description: Members and open invitations; null is unlimited.
           format: int64
@@ -3235,14 +3269,11 @@ components:
           type:
             - integer
             - "null"
-        stripe_price_id:
-          description: Platform console only.
-          type: string
         trial_days:
           format: int64
           type: integer
         unit_amount_cents:
-          description: Per screen per interval, in the currency's minor unit.
+          description: Per interval (per screen for per_screen plans), in the currency's minor unit.
           format: int64
           type: integer
       required:
@@ -3251,6 +3282,7 @@ components:
         - description
         - billing
         - self_serve
+        - pricing
         - unit_amount_cents
         - currency
         - interval
@@ -6650,7 +6682,7 @@ paths:
         - billing
   /v1/billing/checkout:
     post:
-      description: Open the returned URL. Stripe asks for payment details; the subscription bills one unit per claimed screen. A trial still running carries over.
+      description: Open the returned URL. The provider asks for payment details. A per-screen plan bills one unit per claimed screen, a flat one the plan. An organization waiting for a card starts its trial there.
       operationId: create-checkout-session
       parameters:
         - description: Any unique string, such as a UUID. Retrying the request with the same key (within a day, from the same session) returns the first response instead of doing it again.
@@ -6715,7 +6747,7 @@ paths:
       security:
         - session: []
         - cookie: []
-      summary: "Subscribe: start a Stripe Checkout"
+      summary: "Subscribe: start the provider's checkout"
       tags:
         - billing
   /v1/billing/portal:
@@ -6773,7 +6805,7 @@ paths:
       security:
         - session: []
         - cookie: []
-      summary: Manage the subscription in Stripe's portal
+      summary: Manage the subscription in the provider's portal
       tags:
         - billing
   /v1/billing/stripe/webhook:

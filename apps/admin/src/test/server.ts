@@ -67,6 +67,7 @@ export const standardPlan = {
   description: "For a shop or a small chain.",
   billing: "stripe" as const,
   self_serve: true,
+  pricing: "per_screen" as const,
   unit_amount_cents: 2000,
   currency: "usd",
   interval: "month" as const,

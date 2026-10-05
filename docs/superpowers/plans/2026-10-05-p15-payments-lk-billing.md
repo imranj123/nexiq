@@ -257,8 +257,22 @@ A `plans.pricing` column holds `flat` or `per_screen`, and Stripe plans keep `pe
 ## Tasks (one commit each; CI green throughout)
 
 - [ ] 0. Plan, ADR 0019, threat model, subprocessors.
-- [ ] 1. Cloud: neutral names, plus `plans.pricing`, the `trial_screens` platform setting
-  (default 1), and claims refused with `card_required` until a subscription with a card exists. Migration 00030 (renames, `billing_events`, CHECKs) with its
+- [x] 1. Cloud: neutral names, plus `plans.pricing`, the `trial_screens` platform setting
+  (default 1), and claims refused with `card_required` until a subscription with a card exists.
+  - Status: done.
+    - Migration 00030 and its migration test.
+    - `billing_events` and `platform_settings`.
+    - Provider-neutral store, jobs and API.
+    - Signup starts `pending`, and a claim answers `card_required` (402).
+    - Every trial is capped at `trial_screens`.
+    - Cloud tests pass against a local Postgres 16; the end-to-end billing test is rewritten for the card-first trial.
+  - **Deviation:** migrations here are expand/contract with an N-1 gate, so 00030 *adds* the
+    neutral columns (`billing_provider`, `billing_customer_id`, …, `plans.provider_price_id`) and
+    copies the Stripe values, instead of renaming. The `stripe_*` columns and `stripe_events` stay
+    for the previous release; a later contract migration drops them.
+  - **Deviation:** a new billing status, `pending` (chose a plan, no card yet), carries the
+    card-first rule. It never starts dunning.
+  - **Merge order:** P14 uses migration 00029, so this needs P14 merged first (goose refuses gaps). Migration 00030 (renames, `billing_events`, CHECKs) with its
   migration test. Store and job renames, and `StatusFrom(provider)`. Stripe tests still green.
 - [ ] 2. Cloud: the `paymentslk` client and `Provider` (with `CreatePrice` and `ChangePlan`), the webhook verifier with tests from a
   fixed vector (cross-checked with the Node SDK's `verifyWebhookSignature`), and the fake's

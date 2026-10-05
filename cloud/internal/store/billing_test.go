@@ -81,16 +81,16 @@ func TestPlanCRUD(t *testing.T) {
 		t.Fatalf("duplicate: %v", err)
 	}
 	std, _ := f.s.PlanByID(ctx, "standard")
-	std.StripePriceID = "price_std"
+	std.ProviderPriceID = "price_std"
 	if _, err := f.s.UpdatePlan(ctx, *std); err != nil {
 		t.Fatal(err)
 	}
 	pro, _ := f.s.PlanByID(ctx, "pro")
-	pro.StripePriceID = "price_std"
+	pro.ProviderPriceID = "price_std"
 	if _, err := f.s.UpdatePlan(ctx, *pro); !errors.Is(err, store.ErrPlanPriceTaken) {
 		t.Fatalf("shared price: %v", err)
 	}
-	if got, err := f.s.PlanByStripePrice(ctx, "price_std"); err != nil || got.ID != "standard" {
+	if got, err := f.s.PlanByProviderPrice(ctx, billing.Stripe, "price_std"); err != nil || got.ID != "standard" {
 		t.Fatalf("by price: %+v %v", got, err)
 	}
 	o, err := f.s.SetOrgPlan(ctx, f.org.ID, "acme-2027")
@@ -195,9 +195,16 @@ func TestConcurrentClaimsTakeTheLastSlotOnce(t *testing.T) {
 	}
 }
 
-func TestATrialWithoutASubscriptionIsCapped(t *testing.T) {
+func TestATrialIsCappedAtTheTrialScreens(t *testing.T) {
 	f := newTrust(t)
 	ctx := context.Background()
+	if n, err := f.s.TrialScreens(ctx); err != nil || n != billing.DefaultTrialScreens {
+		t.Fatalf("default trial screens %d %v", n, err)
+	}
+	// Staff can give trials more screens.
+	if err := f.s.SetSetting(ctx, store.SettingTrialScreens, 2, ""); err != nil {
+		t.Fatal(err)
+	}
 	end := time.Now().Add(14 * 24 * time.Hour)
 	o, err := f.s.CreateOrgWith(ctx, store.NewOrg{
 		Name: "Trial", Slug: "trialco", Plan: "standard",
@@ -206,17 +213,40 @@ func TestATrialWithoutASubscriptionIsCapped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l := o.EffectiveDeviceLimit(); l == nil || *l != billing.TrialScreens {
+	if l := o.EffectiveDeviceLimit(2); l == nil || *l != 2 {
 		t.Fatalf("trial limit %v", l)
 	}
-	for range billing.TrialScreens {
+	for range 2 {
 		if err := f.claimOne(t, o.ID); err != nil {
 			t.Fatal(err)
 		}
 	}
 	var l *store.LimitError
-	if err := f.claimOne(t, o.ID); !errors.As(err, &l) || !l.Trial {
+	if err := f.claimOne(t, o.ID); !errors.As(err, &l) || !l.Trial || l.Limit != 2 {
 		t.Fatalf("past the trial cap: %v", err)
+	}
+}
+
+// An organization that chose a self-serve plan claims nothing until a card
+// is on file: the screens are ours, lent for the trial.
+func TestAPendingOrganizationNeedsACardFirst(t *testing.T) {
+	f := newTrust(t)
+	ctx := context.Background()
+	o, err := f.s.CreateOrgWith(ctx, store.NewOrg{
+		Name: "Pending", Slug: "pendingco", Plan: "standard", BillingStatus: billing.StatusPending,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := o.EffectiveDeviceLimit(1); l == nil || *l != 0 {
+		t.Fatalf("pending limit %v", l)
+	}
+	var l *store.LimitError
+	if err := f.claimOne(t, o.ID); !errors.As(err, &l) || !l.CardRequired {
+		t.Fatalf("a claim without a card: %v", err)
+	}
+	if billing.Owes(billing.StatusPending) {
+		t.Fatal("pending starts dunning")
 	}
 }
 

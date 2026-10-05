@@ -37,9 +37,9 @@ interface Draft {
   id: string;
   name: string;
   description: string;
-  billing: "stripe" | "manual";
+  billing: "stripe" | "paymentslk" | "manual";
   self_serve: boolean;
-  stripe_price_id: string;
+  provider_price_id: string;
   amount: string;
   interval: "month" | "year";
   devices: string;
@@ -55,7 +55,7 @@ const blank: Draft = {
   description: "",
   billing: "manual",
   self_serve: false,
-  stripe_price_id: "",
+  provider_price_id: "",
   amount: "0",
   interval: "month",
   devices: "",
@@ -72,7 +72,7 @@ function toDraft(p: Plan): Draft {
     description: p.description,
     billing: p.billing,
     self_serve: p.self_serve,
-    stripe_price_id: p.stripe_price_id ?? "",
+    provider_price_id: p.provider_price_id ?? "",
     amount: String(p.unit_amount_cents / 100),
     interval: p.interval,
     devices: p.device_limit == null ? "" : String(p.device_limit),
@@ -115,8 +115,10 @@ function PlanDialog({
               ...common,
               id: d.id.trim(),
               billing: d.billing,
-              stripe_price_id:
-                d.billing === "stripe" && d.stripe_price_id ? d.stripe_price_id.trim() : undefined,
+              provider_price_id:
+                d.billing === "stripe" && d.provider_price_id
+                  ? d.provider_price_id.trim()
+                  : undefined,
               device_limit: limit(d.devices) ?? undefined,
               seat_limit: limit(d.seats) ?? undefined,
               storage_bytes: storage ?? undefined,
@@ -129,8 +131,8 @@ function PlanDialog({
           params: { path: { id: d.id } },
           body: {
             ...common,
-            stripe_price_id:
-              d.billing === "stripe" && d.stripe_price_id ? d.stripe_price_id.trim() : null,
+            provider_price_id:
+              d.billing === "stripe" && d.provider_price_id ? d.provider_price_id.trim() : null,
             device_limit: limit(d.devices),
             seat_limit: limit(d.seats),
             storage_bytes: storage,
@@ -223,8 +225,8 @@ function PlanDialog({
                 <Label htmlFor="plan-price">Stripe price</Label>
                 <Input
                   id="plan-price"
-                  value={d.stripe_price_id}
-                  onChange={(e) => set("stripe_price_id", e.target.value.trim())}
+                  value={d.provider_price_id}
+                  onChange={(e) => set("provider_price_id", e.target.value.trim())}
                   placeholder="price_1Abc…"
                   className="font-mono"
                 />
@@ -355,7 +357,7 @@ export function PlansPage() {
       header: "Billing",
       cell: ({ row }) =>
         row.original.billing === "stripe" ? (
-          row.original.stripe_price_id ? (
+          row.original.provider_price_id ? (
             "Stripe"
           ) : (
             <span className="text-warning">Stripe · no price yet</span>
