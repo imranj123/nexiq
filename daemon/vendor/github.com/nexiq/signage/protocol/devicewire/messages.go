@@ -40,6 +40,9 @@ type Hello struct {
 	ManifestVersion int64  `json:"manifest_version"`
 	PopAckedSeq     int64  `json:"pop_acked_seq"`
 	ClaimIntent     string `json:"claim_intent,omitempty"`
+	// SealingKey is the key Wi-Fi credentials relayed by the cloud are sealed
+	// to (base64 DER SPKI, protocol/wifi-seal.md); with the "wifi" capability.
+	SealingKey string `json:"sealing_key,omitempty"`
 }
 
 // Device states in welcome.
@@ -195,6 +198,30 @@ type NetStatus struct {
 	SSID      string `json:"ssid,omitempty"`
 	Signal    int    `json:"signal,omitempty"`
 	IP        string `json:"ip,omitempty"`
+	// WifiChange is the last Wi-Fi change, kept for 10 minutes.
+	WifiChange *WifiChange `json:"wifi_change,omitempty"`
+}
+
+// Wi-Fi change states and errors (protocol/wifi-seal.md).
+const (
+	WifiJoining  = "joining"
+	WifiChecking = "checking"
+	WifiJoined   = "joined"
+	WifiFailed   = "failed"
+
+	WifiErrJoinFailed = "join_failed"
+	WifiErrNoInternet = "no_internet"
+	WifiErrTimeout    = "timeout"
+)
+
+// WifiChange is how a change of network went. Restored is the network the
+// screen went back to after a failure ("" when it raised the setup network).
+type WifiChange struct {
+	State    string    `json:"state"`
+	SSID     string    `json:"ssid"`
+	Error    string    `json:"error,omitempty"`
+	Restored string    `json:"restored,omitempty"`
+	At       time.Time `json:"at"`
 }
 
 // DisplayStatus is the attached screen.

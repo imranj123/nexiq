@@ -13,6 +13,8 @@ import {
 } from "@/theme/appearance";
 import { useRefresh } from "@/components/m3/use-refresh";
 import { canNotifyNearby, nearbyNotifications, setNearbyNotifications } from "@/lib/nearby";
+import { billingCaption } from "@/lib/billing";
+import { atLeast } from "@/lib/playlist";
 
 const APPEARANCE_OPTIONS = [
   { id: "system" as const, label: "Follow the phone", icon: require("@/assets/icons/brightness_auto.xml") },
@@ -80,6 +82,11 @@ export default function MoreScreen() {
       appearance={APPEARANCE_OPTIONS.find((o) => o.id === appearance)?.label ?? "Follow the phone"}
       onPickAppearance={() => setPickingAppearance(true)}
       nearby={canNotifyNearby(me?.role) ? { on: nearby, onChange: (on) => void changeNearby(on) } : undefined}
+      billing={
+        atLeast(me?.role, "admin")
+          ? { caption: billingCaption(me?.org?.billing), onOpen: () => router.push("/(app)/billing" as never) }
+          : undefined
+      }
       sheet={
         <M3Picker
           visible={pickingAppearance}

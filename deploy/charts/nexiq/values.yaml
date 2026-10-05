@@ -57,13 +57,19 @@ storage:
   # endpoint/bucket addressing rather than bucket.endpoint.
   pathStyle: false
 
-# Billing and self-serve signup (docs/runbooks/billing.md). The Stripe keys
-# are the secret keys NEXIQ_STRIPE_SECRET_KEY and NEXIQ_STRIPE_WEBHOOK_SECRET
-# (without them checkout is off; trials and manual plans still work); signup's
-# challenge needs NEXIQ_TURNSTILE_SECRET.
+# Billing and self-serve signup (docs/runbooks/billing.md). The provider's
+# keys are secret keys: NEXIQ_PAYMENTSLK_SECRET_KEY and
+# NEXIQ_PAYMENTSLK_WEBHOOK_SECRET for payments.lk, or NEXIQ_STRIPE_SECRET_KEY
+# and NEXIQ_STRIPE_WEBHOOK_SECRET for Stripe (without them checkout is off;
+# manual plans still work). Signup's challenge needs NEXIQ_TURNSTILE_SECRET.
 billing:
-  # ISO 4217, lower case.
+  # Who takes payments: paymentslk (LKR) or stripe; empty picks Stripe when
+  # its key is set.
+  provider: ""
+  # ISO 4217, lower case: lkr with payments.lk.
   currency: usd
+  # The mobile app's URL scheme, which checkouts from the app return to.
+  appScheme: nexiq
   # Stripe Tax and tax-id collection in checkout (turn Stripe Tax on first).
   stripeTax: false
   signup:

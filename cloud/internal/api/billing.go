@@ -18,11 +18,11 @@ import (
 )
 
 // BillingJobs schedules billing work: syncing an organization's
-// subscription (its screen count) with Stripe, and processing a stored
-// webhook event (inside tx's transaction, so they commit together).
+// subscription (its screen count) with the provider, and processing a
+// stored webhook event (inside tx's transaction, so they commit together).
 type BillingJobs interface {
 	SyncBilling(ctx context.Context, orgID string) error
-	StripeEvent(ctx context.Context, tx *store.Store, eventID string) error
+	BillingEvent(ctx context.Context, tx *store.Store, provider, eventID string) error
 }
 
 // Captcha checks a signup's challenge token (Cloudflare Turnstile).
@@ -34,7 +34,7 @@ type dropBilling struct{}
 
 func (dropBilling) SyncBilling(context.Context, string) error { return nil }
 
-func (dropBilling) StripeEvent(context.Context, *store.Store, string) error { return nil }
+func (dropBilling) BillingEvent(context.Context, *store.Store, string, string) error { return nil }
 
 // billingChanged schedules a sync after screens came or went. A failure is
 // logged, not returned: the hourly reconcile catches up.
@@ -50,9 +50,13 @@ func limitProblem(err error) error {
 	if !errors.As(err, &l) {
 		return nil
 	}
+	if l.CardRequired {
+		return problem(http.StatusPaymentRequired, CodeCardRequired,
+			"Add a card in Billing to start your free trial. You won't be charged until the trial ends.")
+	}
 	detail := fmt.Sprintf("Your plan allows %d %s, and all are in use. Upgrade the plan in Billing to add more.", l.Limit, l.What)
 	if l.Trial {
-		detail = fmt.Sprintf("The trial allows %d %s. Subscribe in Billing to add more.", l.Limit, l.What)
+		detail = fmt.Sprintf("The trial allows %d %s. Your plan's full allowance starts when the trial ends.", l.Limit, l.What)
 	}
 	return problem(http.StatusPaymentRequired, CodePlanLimit, detail)
 }
@@ -78,10 +82,11 @@ type PlanView struct {
 	ID              string   `json:"id"`
 	Name            string   `json:"name"`
 	Description     string   `json:"description"`
-	Billing         string   `json:"billing" enum:"stripe,manual"`
+	Billing         string   `json:"billing" enum:"stripe,paymentslk,manual" doc:"The provider it is sold through, or manual (sales-led)."`
 	SelfServe       bool     `json:"self_serve" doc:"Offered at signup and on the billing page."`
-	StripePriceID   string   `json:"stripe_price_id,omitempty" doc:"Platform console only."`
-	UnitAmountCents int64    `json:"unit_amount_cents" doc:"Per screen per interval, in the currency's minor unit."`
+	ProviderPriceID string   `json:"provider_price_id,omitempty" doc:"The provider's price (platform console only)."`
+	Pricing         string   `json:"pricing" enum:"per_screen,flat" doc:"per_screen bills each claimed screen; flat bills the plan, and device_limit caps the screens."`
+	UnitAmountCents int64    `json:"unit_amount_cents" doc:"Per interval (per screen for per_screen plans), in the currency's minor unit."`
 	Currency        string   `json:"currency"`
 	Interval        string   `json:"interval" enum:"month,year"`
 	DeviceLimit     *int     `json:"device_limit" doc:"Screens; null is unlimited."`
@@ -97,12 +102,12 @@ type PlanView struct {
 func toPlanView(p *store.Plan, withPrice bool) PlanView {
 	v := PlanView{
 		ID: p.ID, Name: p.Name, Description: p.Description, Billing: p.Billing, SelfServe: p.SelfServe,
-		UnitAmountCents: p.UnitAmountCents, Currency: p.Currency, Interval: p.Interval,
+		Pricing: p.Pricing, UnitAmountCents: p.UnitAmountCents, Currency: p.Currency, Interval: p.Interval,
 		DeviceLimit: p.DeviceLimit, SeatLimit: p.SeatLimit, StorageBytes: p.StorageBytes,
 		Features: nonNil(p.Features), TrialDays: p.TrialDays, Sort: p.Sort, Archived: p.ArchivedAt != nil,
 	}
 	if withPrice {
-		v.StripePriceID = p.StripePriceID
+		v.ProviderPriceID = p.ProviderPriceID
 	}
 	return v
 }
@@ -112,9 +117,10 @@ type PlanCreate struct {
 	ID              string   `json:"id" pattern:"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$" doc:"Its permanent key, such as acme-2027."`
 	Name            string   `json:"name" minLength:"1" maxLength:"80"`
 	Description     string   `json:"description,omitempty" maxLength:"500"`
-	Billing         string   `json:"billing" enum:"stripe,manual"`
+	Billing         string   `json:"billing" enum:"stripe,paymentslk,manual"`
 	SelfServe       bool     `json:"self_serve,omitempty"`
-	StripePriceID   string   `json:"stripe_price_id,omitempty" maxLength:"255" pattern:"^price_[A-Za-z0-9]+$"`
+	ProviderPriceID string   `json:"provider_price_id,omitempty" maxLength:"255" pattern:"^[A-Za-z0-9_]+$" doc:"Stripe: the price to sell it with. payments.lk prices are made by the cloud."`
+	Pricing         string   `json:"pricing,omitempty" enum:"per_screen,flat" doc:"Defaults to flat for payments.lk plans, per_screen for Stripe ones."`
 	UnitAmountCents int64    `json:"unit_amount_cents,omitempty" minimum:"0"`
 	Currency        string   `json:"currency,omitempty" pattern:"^[a-z]{3}$" doc:"Defaults to the billing currency."`
 	Interval        string   `json:"interval,omitempty" enum:"month,year"`
@@ -132,7 +138,8 @@ type PlanUpdate struct {
 	Name            *string          `json:"name,omitempty" minLength:"1" maxLength:"80"`
 	Description     *string          `json:"description,omitempty" maxLength:"500"`
 	SelfServe       *bool            `json:"self_serve,omitempty"`
-	StripePriceID   Nullable[string] `json:"stripe_price_id,omitzero" maxLength:"255"`
+	ProviderPriceID Nullable[string] `json:"provider_price_id,omitzero" maxLength:"255"`
+	Pricing         *string          `json:"pricing,omitempty" enum:"per_screen,flat"`
 	UnitAmountCents *int64           `json:"unit_amount_cents,omitempty" minimum:"0"`
 	Currency        *string          `json:"currency,omitempty" pattern:"^[a-z]{3}$"`
 	Interval        *string          `json:"interval,omitempty" enum:"month,year"`
@@ -165,7 +172,7 @@ type Usage struct {
 // it (for the banner).
 type BillingSummary struct {
 	Plan         string `json:"plan"`
-	Status       string `json:"status" enum:"none,trialing,active,past_due,canceled"`
+	Status       string `json:"status" enum:"none,pending,trialing,active,past_due,canceled" doc:"pending: a card is needed before the trial starts and any screen can be claimed."`
 	Dunning      string `json:"dunning" enum:"good,overdue,locked,frozen" doc:"overdue: a banner; locked: editing refused; frozen: every change refused. Screens keep playing."`
 	TrialEndsAt  string `json:"trial_ends_at,omitempty" format:"date-time"`
 	PastDueSince string `json:"past_due_since,omitempty" format:"date-time"`
@@ -194,7 +201,7 @@ func timeString(t *time.Time) string {
 	return t.UTC().Format(time.RFC3339)
 }
 
-// Subscription is the Stripe subscription as last synced.
+// Subscription is the provider's subscription as last synced.
 type Subscription struct {
 	ID                string `json:"id,omitempty"`
 	Quantity          *int   `json:"quantity,omitempty" doc:"Screens billed."`
@@ -213,9 +220,12 @@ type BillingView struct {
 	MRRCents     int64        `json:"mrr_cents"`
 	// The rest is for the org console.
 	Plans     []PlanView `json:"plans" doc:"Self-serve plans it can move to."`
-	CanManage bool       `json:"can_manage" doc:"There is a Stripe customer, so the billing portal opens."`
-	Available bool       `json:"available" doc:"Stripe is configured on this installation."`
-	Note      string     `json:"note,omitempty" doc:"Staff's note (platform console)."`
+	CanManage bool       `json:"can_manage" doc:"There is a customer at the provider, so the billing portal opens."`
+	Available bool       `json:"available" doc:"Online payment is set up on this installation."`
+	Provider  string     `json:"provider,omitempty" enum:"stripe,paymentslk" doc:"Who takes the payments here."`
+	// MobileCheckout says where the mobile app may start a purchase.
+	MobileCheckout MobileCheckout `json:"mobile_checkout" doc:"Where the mobile app may buy a plan; elsewhere it shows the plan and points to the web."`
+	Note           string         `json:"note,omitempty" doc:"Staff's note (platform console)."`
 }
 
 func (s *server) billingView(ctx context.Context, o *store.Organization, forStaff bool) (*BillingView, error) {
@@ -238,24 +248,36 @@ func (s *server) billingView(ctx context.Context, o *store.Organization, forStaf
 	}); err != nil {
 		return nil, err
 	}
+	trialScreens, err := s.store.TrialScreens(ctx)
+	if err != nil {
+		return nil, err
+	}
 	b := o.Billing
 	v := &BillingView{
 		BillingSummary: toBillingSummary(o, time.Now()),
 		PlanDetail:     toPlanView(plan, forStaff),
 		Entitlements: Entitlements{
-			DeviceLimit: o.EffectiveDeviceLimit(), PlanDevices: o.Entitlements.DeviceLimit,
+			DeviceLimit: o.EffectiveDeviceLimit(trialScreens), PlanDevices: o.Entitlements.DeviceLimit,
 			SeatLimit: o.Entitlements.SeatLimit, StorageBytes: o.Entitlements.StorageBytes,
 			Features: features.Of(o.Entitlements.Features, o.Features),
 		},
 		Usage: Usage{Devices: devices, Seats: seats, StorageBytes: used},
 		Subscription: Subscription{
-			ID: b.StripeSubscriptionID, Quantity: b.BilledQuantity, CurrentPeriodEnd: timeString(b.CurrentPeriodEnd),
+			ID: b.SubscriptionID, Quantity: b.BilledQuantity, CurrentPeriodEnd: timeString(b.CurrentPeriodEnd),
 			CancelAtPeriodEnd: b.CancelAtPeriodEnd, SyncedAt: timeString(b.SyncedAt),
 		},
 		MRRCents:  b.MRRCents,
 		Plans:     []PlanView{},
-		CanManage: b.StripeCustomerID != "" && s.stripe != nil,
-		Available: s.stripe != nil,
+		CanManage: b.CustomerID != "" && s.payments != nil && b.Provider == s.payments.Name(),
+		Available: s.payments != nil,
+	}
+	if s.payments != nil {
+		v.Provider = s.payments.Name()
+	}
+	if m, err := s.store.MobileCheckout(ctx); err != nil {
+		return nil, err
+	} else if s.payments != nil {
+		v.MobileCheckout = MobileCheckout{Android: m.Android, IOS: m.IOS}
 	}
 	if forStaff {
 		v.Note = b.Note
@@ -266,7 +288,7 @@ func (s *server) billingView(ctx context.Context, o *store.Organization, forStaf
 		return nil, err
 	}
 	for _, p := range plans {
-		if p.SelfServe {
+		if p.SelfServe && (s.payments == nil || p.Billing == s.payments.Name()) {
 			v.Plans = append(v.Plans, toPlanView(p, false))
 		}
 	}
@@ -280,21 +302,49 @@ func (s *server) registerBilling(api huma.API) {
 	huma.Register(api, operation("get-billing", http.MethodGet, "/v1/billing",
 		"The organization's plan, limits, usage and subscription", "billing"), s.getBilling)
 	huma.Register(api, operation("create-checkout-session", http.MethodPost, "/v1/billing/checkout",
-		"Subscribe: start a Stripe Checkout", "billing", unavailable, withErrors(http.StatusUnprocessableEntity),
-		withDescription("Open the returned URL. Stripe asks for payment details; the subscription bills one unit per claimed screen. "+
-			"A trial still running carries over.")), s.createCheckout)
+		"Subscribe: start the provider's checkout", "billing", unavailable, withErrors(http.StatusUnprocessableEntity),
+		withDescription("Open the returned URL. The provider asks for payment details. A per-screen plan bills one unit per "+
+			"claimed screen, a flat one the plan. An organization waiting for a card starts its trial there.")), s.createCheckout)
 	huma.Register(api, operation("create-portal-session", http.MethodPost, "/v1/billing/portal",
-		"Manage the subscription in Stripe's portal", "billing", unavailable,
+		"Manage the subscription in the provider's portal", "billing", unavailable,
 		withDescription("Payment methods, invoices, plan changes and cancellation.")), s.createPortal)
 	huma.Register(api, operation("stripe-webhook", http.MethodPost, "/v1/billing/stripe/webhook",
 		"Stripe's webhook", "billing", withMaxBody(1<<20), withErrors(http.StatusBadRequest, http.StatusServiceUnavailable),
 		withDescription("For Stripe only: signed with the endpoint's secret. Each event is stored once and processed in the background.")),
 		s.stripeWebhook)
+	huma.Register(api, operation("paymentslk-webhook", http.MethodPost, "/v1/billing/paymentslk/webhook",
+		"payments.lk's webhook", "billing", withMaxBody(1<<20), withErrors(http.StatusBadRequest, http.StatusServiceUnavailable),
+		withDescription("For payments.lk only: signed with the endpoint's secret. Each event is stored once and processed in the background.")),
+		s.paymentsLKWebhook)
+}
+
+// Where a checkout or the portal sends the customer back.
+const (
+	ReturnWeb = "web"
+	ReturnApp = "app"
+)
+
+// returnURLs are where the provider sends the customer after a checkout or
+// the portal: the org console's billing page, or the mobile app's scheme.
+// They are never taken from the caller, so the endpoint cannot be used to
+// send anyone elsewhere.
+func (s *server) returnURLs(org *store.Organization, to string) (success, cancel string) {
+	if to == ReturnApp {
+		scheme := s.billingCfg.AppScheme
+		return scheme + "://billing/return?checkout=done", scheme + "://billing/return?checkout=canceled"
+	}
+	return s.hosts.URL(org.Slug, "/billing?checkout=done"), s.hosts.URL(org.Slug, "/billing")
 }
 
 // CheckoutStart picks the plan to subscribe to.
 type CheckoutStart struct {
-	Plan string `json:"plan" maxLength:"40" doc:"A self-serve plan."`
+	Plan   string `json:"plan" maxLength:"40" doc:"A self-serve plan."`
+	Return string `json:"return,omitempty" enum:"web,app" doc:"Where the customer comes back to: the org console (default) or the mobile app."`
+}
+
+// PortalStart opens the provider's billing portal.
+type PortalStart struct {
+	Return string `json:"return,omitempty" enum:"web,app" doc:"Where the portal's back link goes: the org console (default) or the mobile app."`
 }
 
 // Redirect is where to send the browser.
@@ -302,28 +352,29 @@ type Redirect struct {
 	URL string `json:"url" format:"uri"`
 }
 
-func (s *server) needStripe() error {
-	if s.stripe == nil {
+func (s *server) needPayments() error {
+	if s.payments == nil {
 		return problem(http.StatusServiceUnavailable, CodeBillingUnavailable, "Online payment is not set up here. Contact sales.")
 	}
 	return nil
 }
 
-// customer returns the organization's Stripe customer, making it the
-// first time.
+// customer returns the organization's customer at the provider, making it
+// the first time.
 func (s *server) customer(ctx context.Context, org *store.Organization) (string, error) {
-	if id := org.Billing.StripeCustomerID; id != "" {
+	provider := s.payments.Name()
+	if id := org.Billing.CustomerID; id != "" && org.Billing.Provider == provider {
 		return id, nil
 	}
-	id, err := s.stripe.CreateCustomer(ctx, billing.Customer{OrgID: org.ID, Name: org.Name, Email: caller(ctx).User().Email})
+	id, err := s.payments.CreateCustomer(ctx, billing.Customer{OrgID: org.ID, Name: org.Name, Email: caller(ctx).User().Email})
 	if err != nil {
 		return "", err
 	}
-	o, err := s.store.SetStripeCustomer(ctx, org.ID, id)
+	o, err := s.store.SetBillingCustomer(ctx, org.ID, provider, id)
 	if err != nil {
 		return "", err
 	}
-	return o.Billing.StripeCustomerID, nil
+	return o.Billing.CustomerID, nil
 }
 
 // trialCarryOver is the trial end to give a new subscription: the one still
@@ -337,14 +388,14 @@ func trialCarryOver(org *store.Organization, now time.Time) *time.Time {
 }
 
 func (s *server) createCheckout(ctx context.Context, in *struct{ Body CheckoutStart }) (*bodyOut[Redirect], error) {
-	if err := s.needStripe(); err != nil {
+	if err := s.needPayments(); err != nil {
 		return nil, err
 	}
 	org, err := s.store.OrgByID(ctx, orgID(ctx))
 	if err != nil {
 		return nil, err
 	}
-	if b := org.Billing; b.StripeSubscriptionID != "" && b.Status != billing.StatusCanceled {
+	if b := org.Billing; b.SubscriptionID != "" && b.Status != billing.StatusCanceled && b.Status != billing.StatusPending {
 		return nil, problem(http.StatusConflict, CodeAlreadySubscribed,
 			"The organization already has a subscription. Change the plan in the billing portal.")
 	}
@@ -355,7 +406,7 @@ func (s *server) createCheckout(ctx context.Context, in *struct{ Body CheckoutSt
 	if err != nil {
 		return nil, err
 	}
-	if plan.StripePriceID == "" {
+	if plan.ProviderPriceID == "" || plan.Billing != s.payments.Name() {
 		return nil, problem(http.StatusServiceUnavailable, CodeBillingUnavailable,
 			"That plan cannot be bought online yet. Contact sales.")
 	}
@@ -367,34 +418,56 @@ func (s *server) createCheckout(ctx context.Context, in *struct{ Body CheckoutSt
 	if err != nil {
 		return nil, err
 	}
-	url, err := s.stripe.CreateCheckout(ctx, billing.Checkout{
-		OrgID: org.ID, CustomerID: cus, PriceID: plan.StripePriceID, Quantity: max(1, screens),
+	quantity := 1
+	if plan.Pricing == billing.PerScreen {
+		quantity = max(1, screens)
+	}
+	success, cancel := s.returnURLs(org, in.Body.Return)
+	ch := billing.Checkout{
+		OrgID: org.ID, CustomerID: cus, PriceID: plan.ProviderPriceID, Quantity: quantity,
 		TrialEnd:   trialCarryOver(org, time.Now()),
-		SuccessURL: s.hosts.URL(org.Slug, "/billing?checkout=done"),
-		CancelURL:  s.hosts.URL(org.Slug, "/billing"),
+		SuccessURL: success,
+		CancelURL:  cancel,
 		Tax:        s.billingCfg.Tax,
-	})
+	}
+	if org.Billing.Status == billing.StatusPending {
+		// The card comes first: its trial starts with the subscription.
+		ch.TrialDays = plan.TrialDays
+	}
+	started, err := s.payments.CreateCheckout(ctx, ch)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.audit(ctx, "billing.checkout_started", "org", org.ID, map[string]any{"plan": plan.ID, "screens": screens}); err != nil {
+	if started.SubscriptionID != "" {
+		if err := s.store.SetCheckoutSubscription(ctx, org.ID, started.SubscriptionID); err != nil {
+			return nil, err
+		}
+	}
+	url := started.URL
+	if err := s.audit(ctx, "billing.checkout_started", "org", org.ID, map[string]any{
+		"plan": plan.ID, "screens": screens, "provider": s.payments.Name(), "from": orDefault(in.Body.Return, ReturnWeb),
+	}); err != nil {
 		return nil, err
 	}
 	return &bodyOut[Redirect]{Body: Redirect{URL: url}}, nil
 }
 
-func (s *server) createPortal(ctx context.Context, _ *struct{}) (*bodyOut[Redirect], error) {
-	if err := s.needStripe(); err != nil {
+func (s *server) createPortal(ctx context.Context, in *struct{ Body *PortalStart }) (*bodyOut[Redirect], error) {
+	if err := s.needPayments(); err != nil {
 		return nil, err
 	}
 	org, err := s.store.OrgByID(ctx, orgID(ctx))
 	if err != nil {
 		return nil, err
 	}
-	if org.Billing.StripeCustomerID == "" {
+	if org.Billing.CustomerID == "" || org.Billing.Provider != s.payments.Name() {
 		return nil, problem(http.StatusConflict, CodeNotSubscribed, "Subscribe first: there is nothing to manage yet.")
 	}
-	url, err := s.stripe.CreatePortal(ctx, org.Billing.StripeCustomerID, s.hosts.URL(org.Slug, "/billing"))
+	back := s.hosts.URL(org.Slug, "/billing")
+	if in.Body != nil && in.Body.Return == ReturnApp {
+		back = s.billingCfg.AppScheme + "://billing/return"
+	}
+	url, err := s.payments.CreatePortal(ctx, org.Billing.CustomerID, back)
 	if err != nil {
 		return nil, err
 	}
@@ -413,29 +486,52 @@ type WebhookReceived struct {
 	Duplicate bool `json:"duplicate,omitempty"`
 }
 
-// stripeWebhook stores a signed event once and queues it, in one
-// transaction. It answers quickly: Stripe retries anything slower than a
-// few seconds, and the work happens in the job.
+// stripeWebhook takes Stripe's webhooks.
 func (s *server) stripeWebhook(ctx context.Context, in *webhookInput) (*bodyOut[WebhookReceived], error) {
-	if s.billingCfg.WebhookSecret == "" {
+	return s.billingWebhook(ctx, billing.Stripe, "Stripe-Signature", in.Signature, in.RawBody)
+}
+
+type paymentsLKWebhookInput struct {
+	Signature string `header:"Payments-Signature" maxLength:"1024"`
+	RawBody   []byte
+}
+
+// paymentsLKWebhook takes payments.lk's webhooks.
+func (s *server) paymentsLKWebhook(ctx context.Context, in *paymentsLKWebhookInput) (*bodyOut[WebhookReceived], error) {
+	return s.billingWebhook(ctx, billing.PaymentsLK, "Payments-Signature", in.Signature, in.RawBody)
+}
+
+func orDefault(v, def string) string {
+	if v == "" {
+		return def
+	}
+	return v
+}
+
+// billingWebhook stores a provider's signed event once and queues it, in
+// one transaction. It answers quickly: providers retry anything slower than
+// a few seconds, and the work happens in the job. Only the installation's
+// own provider is listened to.
+func (s *server) billingWebhook(ctx context.Context, provider, header, signature string, raw []byte) (*bodyOut[WebhookReceived], error) {
+	if s.billingCfg.WebhookSecret == "" || s.payments == nil || s.payments.Name() != provider {
 		return nil, problem(http.StatusServiceUnavailable, CodeBillingUnavailable, "Webhooks are not configured.")
 	}
-	if err := billing.VerifySignature(in.RawBody, in.Signature, s.billingCfg.WebhookSecret, time.Now()); err != nil {
-		return nil, problem(http.StatusBadRequest, CodeBadRequest, "The Stripe-Signature does not match this endpoint's secret.")
+	if err := s.payments.VerifyWebhook(raw, signature, s.billingCfg.WebhookSecret, time.Now()); err != nil {
+		return nil, problem(http.StatusBadRequest, CodeBadRequest, "The "+header+" does not match this endpoint's secret.")
 	}
-	e, err := billing.ParseEvent(in.RawBody)
+	e, err := s.payments.ParseEvent(raw)
 	if err != nil {
-		return nil, problem(http.StatusBadRequest, CodeBadRequest, "That is not a Stripe event.")
+		return nil, problem(http.StatusBadRequest, CodeBadRequest, "That is not an event from "+provider+".")
 	}
 	var fresh bool
 	err = s.store.InTx(ctx, func(tx *store.Store) error {
 		var err error
-		if fresh, err = tx.RecordStripeEvent(ctx, store.StripeEvent{
-			ID: e.ID, Type: e.Type, Created: e.Created, Livemode: e.Livemode, Payload: in.RawBody,
+		if fresh, err = tx.RecordBillingEvent(ctx, store.BillingEvent{
+			Provider: provider, ID: e.ID, Type: e.Type, Created: e.Created, Livemode: e.Livemode, Payload: raw,
 		}); err != nil || !fresh {
 			return err
 		}
-		return s.billingJobs.StripeEvent(ctx, tx, e.ID)
+		return s.billingJobs.BillingEvent(ctx, tx, provider, e.ID)
 	})
 	if err != nil {
 		return nil, err
@@ -495,7 +591,7 @@ func (s *server) listPlans(ctx context.Context, _ *struct{}) (*bodyOut[[]PlanVie
 	return &bodyOut[[]PlanView]{Body: out}, nil
 }
 
-var pricePattern = regexp.MustCompile(`^price_[A-Za-z0-9]+$`)
+var stripePricePattern = regexp.MustCompile(`^price_[A-Za-z0-9]+$`)
 
 func checkFeatures(list []string) error {
 	for _, f := range list {
@@ -510,11 +606,18 @@ func checkPlan(p store.Plan) error {
 	if err := checkFeatures(p.Features); err != nil {
 		return err
 	}
-	if p.Billing == billing.Manual && (p.SelfServe || p.StripePriceID != "") {
-		return problem(http.StatusUnprocessableEntity, CodeValidation, "A manual plan is sold by sales: it cannot be self-serve or have a Stripe price.")
+	if p.Billing == billing.Manual && (p.SelfServe || p.ProviderPriceID != "") {
+		return problem(http.StatusUnprocessableEntity, CodeValidation, "A manual plan is sold by sales: it cannot be self-serve or have a provider price.")
 	}
-	if p.StripePriceID != "" && !pricePattern.MatchString(p.StripePriceID) {
+	if p.Billing == billing.Stripe && p.ProviderPriceID != "" && !stripePricePattern.MatchString(p.ProviderPriceID) {
 		return problem(http.StatusUnprocessableEntity, CodeValidation, "A Stripe price id looks like price_1Abc….")
+	}
+	if p.Pricing != billing.PerScreen && p.Pricing != billing.Flat {
+		return problem(http.StatusUnprocessableEntity, CodeValidation, "pricing is per_screen or flat.")
+	}
+	if p.Billing == billing.PaymentsLK && p.Pricing != billing.Flat {
+		return problem(http.StatusUnprocessableEntity, CodeValidation,
+			"payments.lk plans are flat: the plan's price, with its screen limit.")
 	}
 	return nil
 }
@@ -524,7 +627,7 @@ func planWriteError(err error) error {
 	case errors.Is(err, store.ErrPlanExists):
 		return problem(http.StatusConflict, CodePlanExists, "A plan with that id exists.")
 	case errors.Is(err, store.ErrPlanPriceTaken):
-		return problem(http.StatusConflict, CodeConflict, "Another plan is sold with that Stripe price.")
+		return problem(http.StatusConflict, CodeConflict, "Another plan is sold with that price.")
 	}
 	return err
 }
@@ -533,7 +636,7 @@ func (s *server) createPlan(ctx context.Context, in *struct{ Body PlanCreate }) 
 	b := in.Body
 	p := store.Plan{
 		ID: b.ID, Name: strings.TrimSpace(b.Name), Description: strings.TrimSpace(b.Description), Billing: b.Billing,
-		SelfServe: b.SelfServe, StripePriceID: b.StripePriceID, UnitAmountCents: b.UnitAmountCents,
+		SelfServe: b.SelfServe, ProviderPriceID: b.ProviderPriceID, Pricing: b.Pricing, UnitAmountCents: b.UnitAmountCents,
 		Currency: b.Currency, Interval: b.Interval, DeviceLimit: b.DeviceLimit, SeatLimit: b.SeatLimit,
 		StorageBytes: b.StorageBytes, Features: b.Features, TrialDays: b.TrialDays, Sort: b.Sort,
 	}
@@ -543,7 +646,19 @@ func (s *server) createPlan(ctx context.Context, in *struct{ Body PlanCreate }) 
 	if p.Interval == "" {
 		p.Interval = "month"
 	}
+	if p.Pricing == "" {
+		p.Pricing = billing.PerScreen
+		if p.Billing == billing.PaymentsLK {
+			p.Pricing = billing.Flat
+		}
+	}
+	if madeByCloud(p.Billing) && p.ProviderPriceID != "" {
+		return nil, problem(http.StatusUnprocessableEntity, CodeValidation, "payments.lk prices are made by the cloud from the plan's amount.")
+	}
 	if err := checkPlan(p); err != nil {
+		return nil, err
+	}
+	if err := s.ensurePrice(ctx, &p, nil); err != nil {
 		return nil, err
 	}
 	out, err := s.store.CreatePlan(ctx, p)
@@ -568,7 +683,11 @@ func (s *server) updatePlan(ctx context.Context, in *struct {
 	if err != nil {
 		return nil, err
 	}
+	before := *p
 	b := in.Body
+	if madeByCloud(p.Billing) && b.ProviderPriceID.Set {
+		return nil, problem(http.StatusUnprocessableEntity, CodeValidation, "payments.lk prices are made by the cloud from the plan's amount.")
+	}
 	set := func(dst *string, v *string) {
 		if v != nil {
 			*dst = strings.TrimSpace(*v)
@@ -581,8 +700,11 @@ func (s *server) updatePlan(ctx context.Context, in *struct {
 	if b.SelfServe != nil {
 		p.SelfServe = *b.SelfServe
 	}
-	if b.StripePriceID.Set {
-		p.StripePriceID = strings.TrimSpace(b.StripePriceID.Value)
+	if b.ProviderPriceID.Set {
+		p.ProviderPriceID = strings.TrimSpace(b.ProviderPriceID.Value)
+	}
+	if b.Pricing != nil {
+		p.Pricing = *b.Pricing
 	}
 	if b.UnitAmountCents != nil {
 		p.UnitAmountCents = *b.UnitAmountCents
@@ -620,11 +742,18 @@ func (s *server) updatePlan(ctx context.Context, in *struct {
 	if err := checkPlan(*p); err != nil {
 		return nil, err
 	}
+	if err := s.ensurePrice(ctx, p, &before); err != nil {
+		return nil, err
+	}
 	out, err := s.store.UpdatePlan(ctx, *p)
 	if err != nil {
 		return nil, planWriteError(err)
 	}
-	if err := s.auditIn(ctx, s.store, "", "plan.updated", "plan", out.ID, nil); err != nil {
+	var details map[string]any
+	if out.ProviderPriceID != before.ProviderPriceID {
+		details = map[string]any{"price": out.ProviderPriceID, "previous_price": before.ProviderPriceID}
+	}
+	if err := s.auditIn(ctx, s.store, "", "plan.updated", "plan", out.ID, details); err != nil {
 		return nil, err
 	}
 	return &bodyOut[PlanView]{Body: toPlanView(out, true)}, nil

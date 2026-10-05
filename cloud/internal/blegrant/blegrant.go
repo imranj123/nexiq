@@ -33,7 +33,15 @@ type Grant struct {
 	Org     string `json:"org"`
 	User    string `json:"sub"`
 	Expires int64  `json:"exp"`
+	// Scopes limit an owner grant (ScopeRemote, ScopeWifi).
+	Scopes []string `json:"scp,omitempty"`
 }
+
+// Owner grant scopes (protocol/ble-setup.md, "Owner operations").
+const (
+	ScopeRemote = "remote"
+	ScopeWifi   = "wifi"
+)
 
 // Signer signs grants with one key.
 type Signer struct {

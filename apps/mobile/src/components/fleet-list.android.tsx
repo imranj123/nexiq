@@ -57,6 +57,7 @@ export function FleetList({
   venue,
   updatedAt,
   notice,
+  onNotice,
   updates,
   freshIds,
 }: FleetListProps) {
@@ -86,7 +87,7 @@ export function FleetList({
       onRefresh={onRefresh}
       snackbar={{ message: error, actionLabel: "Retry", onAction: onRetry, onDismiss: onDismissError }}
     >
-      {notice ? <M3Banner message={notice} /> : null}
+      {notice ? <M3Banner message={notice} onRetry={onNotice} actionLabel="Billing" /> : null}
       {updates ? (
         <Card tone="tonal" onPress={updates.onPress}>
           <CardRow>

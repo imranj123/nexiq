@@ -73,6 +73,7 @@ const (
 	CodeUploadIncomplete    = "upload_incomplete"
 
 	CodePlanLimit          = "plan_limit"
+	CodeCardRequired       = "card_required"
 	CodePaymentRequired    = "payment_required"
 	CodeUnknownPlan        = "unknown_plan"
 	CodePlanExists         = "plan_exists"

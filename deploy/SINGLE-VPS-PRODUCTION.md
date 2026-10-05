@@ -90,7 +90,7 @@ chmod 600 /opt/nexiq/env/production.env
 | `ACME_EMAIL` | Yes | Let's Encrypt registration |
 | `NEXIQ_TRUSTED_PROXIES` | Yes | Default `172.28.0.0/16` matches Compose network |
 | `NEXIQ_SIGNUP_ENABLED` | Recommended `false` until Turnstile is configured | |
-| `NEXIQ_STRIPE_*` / `NEXIQ_TURNSTILE_*` | Optional | Billing / signup |
+| `NEXIQ_BILLING_PROVIDER`, `NEXIQ_PAYMENTSLK_*` (or `NEXIQ_STRIPE_*`) / `NEXIQ_TURNSTILE_*` | Optional | Billing (payments.lk needs `NEXIQ_BILLING_CURRENCY=lkr`) / signup |
 | `NEXIQ_BLE_GRANT_KEY` / `NEXIQ_BLE_GRANT_KEY_ID` | Optional | Bluetooth setup grants |
 
 **Not used in this stack:** `NEXIQ_AUTO_MIGRATE`, Mailpit, stripe-mock, `NEXIQ_ALLOW_INSECURE`, development data keys, or localhost domains.

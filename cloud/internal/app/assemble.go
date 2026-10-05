@@ -15,6 +15,7 @@ import (
 	"github.com/nexiq/signage/cloud/internal/api"
 	"github.com/nexiq/signage/cloud/internal/auth"
 	"github.com/nexiq/signage/cloud/internal/billing"
+	"github.com/nexiq/signage/cloud/internal/billing/paymentslk"
 	"github.com/nexiq/signage/cloud/internal/captcha"
 	"github.com/nexiq/signage/cloud/internal/config"
 	"github.com/nexiq/signage/cloud/internal/devicebus"
@@ -84,9 +85,13 @@ func assemble(_ context.Context, cfg *config.Config, log *slog.Logger, reg prome
 			log.Warn("using the fixed development data key; set NEXIQ_DATA_KEY outside development")
 		}
 	}
-	var stripe billing.Provider
-	if b := cfg.Billing; b.StripeSecretKey != "" {
-		stripe = billing.NewClient(b.StripeSecretKey, b.StripeAPIBase)
+	var payments billing.Provider
+	webhookSecret := ""
+	switch b := cfg.Billing; b.Provider {
+	case billing.Stripe:
+		payments, webhookSecret = billing.NewClient(b.StripeSecretKey, b.StripeAPIBase), b.StripeWebhookSecret
+	case billing.PaymentsLK:
+		payments, webhookSecret = paymentslk.New(b.PaymentsLKSecretKey, b.PaymentsLKAPIBase), b.PaymentsLKWebhookSecret
 	}
 	var claimQueue *jobs.Queue
 	if has(roles, RoleGateway) || has(roles, RoleAPI) {
@@ -135,9 +140,9 @@ func assemble(_ context.Context, cfg *config.Config, log *slog.Logger, reg prome
 		}
 		handle("/v1/", api.New(api.Deps{
 			Store: pg, Link: bus, Log: log, Hosts: hosts, Box: box, Mail: queue, Media: queue, Objects: objects,
-			Stripe: stripe, BillingJobs: queue, OTA: queue,
+			Payments: payments, BillingJobs: queue, OTA: queue,
 			Billing: api.BillingConfig{
-				Currency: b.Currency, Tax: b.StripeTax, WebhookSecret: b.StripeWebhookSecret,
+				Currency: b.Currency, Tax: b.StripeTax, WebhookSecret: webhookSecret, AppScheme: b.AppScheme,
 				TermsVersion: b.TermsVersion, SignupClosed: !b.SignupEnabled, Captcha: check,
 			},
 			BLEGrants: bleGrants,
@@ -162,7 +167,7 @@ func assemble(_ context.Context, cfg *config.Config, log *slog.Logger, reg prome
 			return nil, err
 		}
 		w, err := jobs.NewWorker(pool, jobs.WorkerDeps{
-			Store: pg, Bus: bus, Mail: sender, Stripe: stripe, Objects: objects, Log: log,
+			Store: pg, Bus: bus, Mail: sender, Billing: payments, Objects: objects, Log: log,
 		})
 		if err != nil {
 			return nil, err

@@ -83,7 +83,7 @@ never cross environments:
 
 | Environment | Domain |
 |---|---|
-| production | `nexiq.app` |
+| production | `nexiqcloud.com` |
 | staging | `nexiq-staging.app` |
 | dev | `nexiq-dev.app` |
 
@@ -171,7 +171,7 @@ bucket signs: check a thumbnail loads in the console after any change.
 
 ```json
 [{
-  "AllowedOrigins": ["https://*.nexiq.app"],
+  "AllowedOrigins": ["https://*.nexiqcloud.com"],
   "AllowedMethods": ["PUT", "GET", "HEAD"],
   "AllowedHeaders": ["*"],
   "ExposeHeaders": ["ETag"],

@@ -515,7 +515,7 @@ export function M3StatRow({ children }: { children: React.ReactNode }) {
   return <View style={styles.statRow}>{children}</View>;
 }
 
-export function M3Banner({ message, onRetry }: M3BannerProps) {
+export function M3Banner({ message, onRetry, actionLabel = "Retry" }: M3BannerProps) {
   return (
     <View style={[styles.banner, { backgroundColor: palette.errorContainer }]}>
       <Text
@@ -526,7 +526,7 @@ export function M3Banner({ message, onRetry }: M3BannerProps) {
       {onRetry ? (
         <Pressable onPress={onRetry} hitSlop={8}>
           <Text style={[typeScale.labelLarge, { color: palette.onErrorContainer }]}>
-            Retry
+            {actionLabel}
           </Text>
         </Pressable>
       ) : null}

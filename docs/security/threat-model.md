@@ -15,7 +15,7 @@ reviewed 2026-09-28 (P13: Bluetooth setup).
 | Bluetooth keys | The grant signing key (Ed25519, in the secret manager) lets a phone into a screen without the code; each organization's beacon key recognizes its screens (sealed with the data key) |
 | Venue Wi-Fi passwords | Sent to a screen during setup; a leak opens the venue's network |
 | Signing keys | Image signing (cosign keyless), the OTA root and intermediate (ADR 0009), the store signing keys (in EAS) |
-| Billing | Stripe customers and subscriptions; wrong quantities cost the customer or us |
+| Billing | Customers and subscriptions at the provider (payments.lk, or Stripe); a screen lent without a card, or a wrong charge, costs us or the customer |
 | Availability | Screens keep playing offline; the consoles, the API and the gateway need to be up |
 | Personal data | Members' names, emails, IPs in the audit log (GDPR) |
 
@@ -79,9 +79,22 @@ application-layer channel carries the trust.
 | T | Replayed or reordered records | AES-256-GCM with a counter per direction. Any record out of order, or that doesn't open, drops the connection. Grants rotate the setup nonce | — |
 | I | Wi-Fi passwords read over the air | Only ever inside the sealed channel; never logged, on either side | — |
 | I | Tracking a claimed screen | A claimed screen stops advertising setup. The owner beacon is an HMAC token under the organization's key, rotating every 15 minutes, with no name. Only that organization's phones can tell what it is | Radio fingerprinting of the board itself |
-| E | A member reaching a screen's owner service | An owner grant from the cloud, for that organization (publisher and up), bound to the nonce. Organizations can turn the service off. It offers only Wi-Fi changes and identify | — |
+| E | A member reaching a screen's owner service | An owner grant from the cloud, for that organization, bound to the nonce. Organizations can turn the service off. Grants carry scopes (P14): `remote` (publisher and up) runs only the remote's commands (keys, display power, identify, refresh, reboot), the same ones the cloud's `command-device` lets a publisher send; `wifi` is for admins only. `clear_cache`, `factory_reset` and anything else are refused over Bluetooth | A publisher nearby can reboot or blank a screen, as they can through the cloud. Grants from a cloud before P14 carry no scopes and allow everything the screen offers |
+| D | A Wi-Fi change strands a screen | The new network comes up beside the saved one, and is kept only once the cloud answers on it (45 s); otherwise the screen goes back, and raises the setup network if the old network is gone too | A network that reaches the cloud but breaks the content (a filtering proxy) |
 | D | Jamming, or holding the connection | One phone at a time; idle and handshake timeouts; lockout. The setup network (PIN) is the fallback, from the TV | Radio jamming |
 | S | A leaked grant key | The key is in the secret manager, never in the image. Screens trust the key ids in `/etc/nexiq/setup-grant-keys`; a new key ships in an update, and the old one is removed after rotation. Development keys ship only in development images | A leaked key can skip the code until updates replace it; the claim intent still limits the claim to the attacker's own organization |
+
+### 4a. Wi-Fi passwords relayed by the cloud (P14)
+
+The protocol is `protocol/wifi-seal.md`. The asset is the venue's Wi-Fi password. Each screen has a
+P-256 sealing key, used only for this (never the identity key), and it reports the public half in
+hello.
+
+| STRIDE | Threat | Control | Residual |
+|---|---|---|---|
+| I | The cloud, its database, logs or backups read the password | The phone seals `{ssid, psk}` to the screen's key (ECDH, HKDF, AES-256-GCM). The cloud stores and relays only the sealed string, never logs it, leaves it out of API answers, and clears it once the command is final | Someone controlling the cloud can hand the phone a key of their own as `sealing_key`, and read what is sealed to it afterwards. The gateway accepts only a P-256 key from a hello signed by the device's identity |
+| T/S | A sealed string replayed to another screen | The AAD carries the device id, so it opens only on its own screen. Commands are single-use (`command_id`) and expire in 5 minutes | Replay to the same screen re-applies the same network |
+| E | A member changes a screen's network | `POST /v1/devices/{id}/wifi` and the `wifi` grant scope are admin-only, and both are audited (`device.wifi_change_requested`, `device.ble_owner_granted` with its scopes) | — |
 
 ### 5. Staff ↔ the platform console
 
@@ -94,7 +107,10 @@ application-layer channel carries the trust.
 
 | STRIDE | Threat | Control | Residual |
 |---|---|---|---|
-| S | Forged Stripe webhooks | Signatures are verified by hand (five-minute tolerance). The payload is never trusted: the subscription is re-fetched | — |
+| S | Forged Stripe or payments.lk webhooks | Signatures are verified by hand (five-minute tolerance), with each provider's own secret, on its own route. Only the installation's provider is listened to. The payload is never trusted: the subscription is re-fetched | — |
+| T | A checkout that sends the customer somewhere else | Success, cancel and portal return URLs come from a fixed list (the org's billing page, or `<app scheme>://billing/return`), never from the request | Another app on the phone claiming the `nexiq` scheme only learns that a checkout ended: the app re-reads `/v1/billing` itself |
+| E | Screens lent without a card | A new self-serve organization is `pending` until the provider reports a subscription with a card (`cardId`). A trial reported without one stays `pending` | — |
+| R | Lost webhooks | The reconcile reads the provider's event log every 15 minutes (payments.lk) | Events older than the cursor's overlap if the provider was down longer than a day |
 | I | SSRF from media import | The dial is checked against public addresses on every redirect hop (`media/fetch.go`) | — |
 | I/T | Uploaded files running as the console | Media is served from a separate registrable domain (`nexiq-usercontent.net`). The console's CSP | — |
 | I | Secrets at rest | TOTP secrets are sealed with AES-GCM under the data key (rotation supported). Secrets come from a secret manager through External Secrets; the chart holds none | Database backups contain sealed secrets (the key isn't in them) |

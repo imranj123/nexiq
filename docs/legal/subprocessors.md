@@ -8,7 +8,8 @@
 |---|---|---|---|
 | [Cloud provider: AWS / Google Cloud / Azure] | Hosting: the cloud, the database, the media bucket, backups | Everything the service holds | [Region] |
 | Cloudflare | CDN and firewall in front of the service and the content domain; Turnstile on signup | Requests (IP address, headers), cached media | Global edge |
-| Stripe | Billing: subscriptions, invoices, card payments | Billing contact, organization name, subscription; card details (Stripe only) | US / EU |
+| payments.lk (with Payable) | Billing in Sri Lanka: subscriptions, invoices, card payments | Billing contact, organization name, subscription; card details (payments.lk only) | Sri Lanka |
+| Stripe (when enabled) | Billing: subscriptions, invoices, card payments | Billing contact, organization name, subscription; card details (Stripe only) | US / EU |
 | [Email provider] | Sending sign-in links, invitations and security notices | Email address, name, message content | [Region] |
 | Sentry | Crash reports from the app | Stack traces, device model, app version (no name, email or content) | [US / EU region] |
 | Expo (EAS) | Building the app and delivering its updates | App build artifacts; update requests (app version, platform) | US |

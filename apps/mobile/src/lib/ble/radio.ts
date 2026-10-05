@@ -49,6 +49,18 @@ export function scanForScreens(listener: (f: Found) => void): () => void {
   };
 }
 
+/** Claimed screens' owner beacons, as the radio hears them. Returns a stop. */
+export function scanForOwned(listener: (f: Found) => void): () => void {
+  const sub = radio.on("found", (f) => {
+    if (f.service === "owner") listener(f);
+  });
+  radio.startScan();
+  return () => {
+    sub.remove();
+    radio.stopScan();
+  };
+}
+
 /** The system's own card (iOS 18+, Android's device dialog): a screen's id, or null. */
 export function pickScreen(): Promise<string | null> {
   return radio.showPicker();

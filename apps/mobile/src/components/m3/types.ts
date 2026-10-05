@@ -199,6 +199,8 @@ export interface M3MeterProps {
 export interface M3BannerProps {
   message: string;
   onRetry?: () => void;
+  /** The action's label, when it isn't a retry ("Billing"). */
+  actionLabel?: string;
 }
 
 export interface M3FieldProps {

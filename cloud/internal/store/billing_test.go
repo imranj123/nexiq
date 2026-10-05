@@ -81,16 +81,16 @@ func TestPlanCRUD(t *testing.T) {
 		t.Fatalf("duplicate: %v", err)
 	}
 	std, _ := f.s.PlanByID(ctx, "standard")
-	std.StripePriceID = "price_std"
+	std.ProviderPriceID = "price_std"
 	if _, err := f.s.UpdatePlan(ctx, *std); err != nil {
 		t.Fatal(err)
 	}
 	pro, _ := f.s.PlanByID(ctx, "pro")
-	pro.StripePriceID = "price_std"
+	pro.ProviderPriceID = "price_std"
 	if _, err := f.s.UpdatePlan(ctx, *pro); !errors.Is(err, store.ErrPlanPriceTaken) {
 		t.Fatalf("shared price: %v", err)
 	}
-	if got, err := f.s.PlanByStripePrice(ctx, "price_std"); err != nil || got.ID != "standard" {
+	if got, err := f.s.PlanByProviderPrice(ctx, billing.Stripe, "price_std"); err != nil || got.ID != "standard" {
 		t.Fatalf("by price: %+v %v", got, err)
 	}
 	o, err := f.s.SetOrgPlan(ctx, f.org.ID, "acme-2027")
@@ -195,9 +195,16 @@ func TestConcurrentClaimsTakeTheLastSlotOnce(t *testing.T) {
 	}
 }
 
-func TestATrialWithoutASubscriptionIsCapped(t *testing.T) {
+func TestATrialIsCappedAtTheTrialScreens(t *testing.T) {
 	f := newTrust(t)
 	ctx := context.Background()
+	if n, err := f.s.TrialScreens(ctx); err != nil || n != billing.DefaultTrialScreens {
+		t.Fatalf("default trial screens %d %v", n, err)
+	}
+	// Staff can give trials more screens.
+	if err := f.s.SetSetting(ctx, store.SettingTrialScreens, 2, ""); err != nil {
+		t.Fatal(err)
+	}
 	end := time.Now().Add(14 * 24 * time.Hour)
 	o, err := f.s.CreateOrgWith(ctx, store.NewOrg{
 		Name: "Trial", Slug: "trialco", Plan: "standard",
@@ -206,17 +213,79 @@ func TestATrialWithoutASubscriptionIsCapped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l := o.EffectiveDeviceLimit(); l == nil || *l != billing.TrialScreens {
+	if l := o.EffectiveDeviceLimit(2); l == nil || *l != 2 {
 		t.Fatalf("trial limit %v", l)
 	}
-	for range billing.TrialScreens {
+	for range 2 {
 		if err := f.claimOne(t, o.ID); err != nil {
 			t.Fatal(err)
 		}
 	}
 	var l *store.LimitError
-	if err := f.claimOne(t, o.ID); !errors.As(err, &l) || !l.Trial {
+	if err := f.claimOne(t, o.ID); !errors.As(err, &l) || !l.Trial || l.Limit != 2 {
 		t.Fatalf("past the trial cap: %v", err)
+	}
+}
+
+// An organization that chose a self-serve plan claims nothing until a card
+// is on file: the screens are ours, lent for the trial.
+func TestAPendingOrganizationNeedsACardFirst(t *testing.T) {
+	f := newTrust(t)
+	ctx := context.Background()
+	o, err := f.s.CreateOrgWith(ctx, store.NewOrg{
+		Name: "Pending", Slug: "pendingco", Plan: "standard", BillingStatus: billing.StatusPending,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := o.EffectiveDeviceLimit(1); l == nil || *l != 0 {
+		t.Fatalf("pending limit %v", l)
+	}
+	var l *store.LimitError
+	if err := f.claimOne(t, o.ID); !errors.As(err, &l) || !l.CardRequired {
+		t.Fatalf("a claim without a card: %v", err)
+	}
+	if billing.Owes(billing.StatusPending) {
+		t.Fatal("pending starts dunning")
+	}
+}
+
+// payments.lk can report a trial before its card is saved: the
+// organization stays pending until the card is there.
+func TestATrialWithoutACardStaysPending(t *testing.T) {
+	f := newTrust(t)
+	ctx := context.Background()
+	o, err := f.s.CreateOrgWith(ctx, store.NewOrg{
+		Name: "Lanka", Slug: "lankaco", Plan: "standard", BillingStatus: billing.StatusPending,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.SetBillingCustomer(ctx, o.ID, billing.PaymentsLK, "cus_lk1"); err != nil {
+		t.Fatal(err)
+	}
+	end := time.Now().Add(14 * 24 * time.Hour).UTC().Truncate(time.Second)
+	noCard, card := false, true
+	sub := &billing.Subscription{
+		ID: "sub_lk1", CustomerID: "cus_lk1", Status: "trialing", PriceID: "price_lk1", Quantity: 1,
+		UnitAmountCents: 450000, Interval: "month", TrialEnd: &end, HasCard: &noCard,
+	}
+	res, err := f.s.ApplySubscription(ctx, o.ID, billing.PaymentsLK, sub, time.Now())
+	if err != nil || !res.Applied || res.Org.Billing.Status != billing.StatusPending || res.Org.Billing.PastDueSince != nil {
+		t.Fatalf("without a card: %+v %v", res.Org.Billing, err)
+	}
+	sub.HasCard = &card
+	res, err = f.s.ApplySubscription(ctx, o.ID, billing.PaymentsLK, sub, time.Now())
+	b := res.Org.Billing
+	if err != nil || b.Status != billing.StatusTrialing || b.Provider != billing.PaymentsLK || b.SubscriptionID != "sub_lk1" ||
+		b.TrialEndsAt == nil || !b.TrialEndsAt.Equal(end) || b.MRRCents != 0 {
+		t.Fatalf("with a card: %+v %v", b, err)
+	}
+	if got, err := f.s.OrgByBillingCustomer(ctx, billing.PaymentsLK, "cus_lk1"); err != nil || got.ID != o.ID {
+		t.Fatalf("by customer: %v %v", got, err)
+	}
+	if _, err := f.s.OrgByBillingCustomer(ctx, billing.Stripe, "cus_lk1"); err == nil {
+		t.Fatal("another provider's customer matched")
 	}
 }
 

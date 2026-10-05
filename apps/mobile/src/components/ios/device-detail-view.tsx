@@ -26,7 +26,7 @@ import {
 import type { SFSymbol } from "sf-symbols-typescript";
 import { palette } from "@/theme/material";
 import type { RemoteAction } from "@/lib/api";
-import { RemoteSheet } from "../remote-sheet";
+import { RemoteSheet } from "./remote-sheet";
 import type {
   AssignOption,
   DeviceDetailViewProps,
@@ -78,6 +78,9 @@ export function DeviceDetailView({
   onAssign,
   onReboot,
   onRemote,
+  onRemoteOpen,
+  remoteVia,
+  onChangeWifi,
   update,
   lastUpdate,
   onOpenUpdate,
@@ -86,6 +89,11 @@ export function DeviceDetailView({
   const [remoteOpen, setRemoteOpen] = useState(false);
   const [remoteNote, setRemoteNote] = useState("");
   const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const openRemote = (open: boolean) => {
+    setRemoteOpen(open);
+    onRemoteOpen(open);
+  };
 
   async function remote(action: RemoteAction) {
     const result = await onRemote(action);
@@ -189,8 +197,9 @@ export function DeviceDetailView({
         <RemoteSheet
           visible={remoteOpen}
           note={remoteNote}
+          via={remoteVia}
           onPress={(action) => void remote(action)}
-          onDismiss={() => setRemoteOpen(false)}
+          onDismiss={() => openRemote(false)}
         />
       }
       toolbar={
@@ -213,6 +222,11 @@ export function DeviceDetailView({
             >
               {device.layout_id ? "Edit Zone Content" : "Browse Layouts"}
             </Stack.Toolbar.MenuAction>
+            {onChangeWifi ? (
+              <Stack.Toolbar.MenuAction icon="wifi" onPress={onChangeWifi}>
+                Change Wi-Fi
+              </Stack.Toolbar.MenuAction>
+            ) : null}
             <Stack.Toolbar.MenuAction icon="power" destructive onPress={reboot}>
               Reboot
             </Stack.Toolbar.MenuAction>
@@ -295,7 +309,7 @@ export function DeviceDetailView({
         />
       ) : null}
 
-      <Card onPress={() => setRemoteOpen(true)}>
+      <Card onPress={() => openRemote(true)}>
         <CardRow>
           <IconBubble systemName="keyboard" size={40} />
           <VStack alignment="leading" spacing={2}>

@@ -9,6 +9,7 @@ against the code in CI, so none can silently drift.
 | [`devicewire/`](devicewire) | a screen (nexiqd) ↔ the cloud's device gateway | the JSON Schemas in [`devicewire/schemas`](devicewire/schemas); [`asyncapi.yaml`](devicewire/asyncapi.yaml) lists the messages ([ADR 0012](../docs/adr/0012-device-protocol-v1.md)) | the module's tests validate every fixture; the cloud's and the daemon's tests validate every frame they send (`devicewire/wiretest`) |
 | [`local-openapi.yaml`](local-openapi.yaml) | the phone ↔ a screen in setup mode (`192.168.4.1:8080`, on its own Wi-Fi) | nexiqd's `internal/setup` | the daemon's setup tests, and the mobile app's client tests |
 | [`player-openapi.yaml`](player-openapi.yaml) | nexiqd ↔ the TV player (`127.0.0.1:8090`, SSE) | nexiqd's `internal/playerapi` | the daemon's player API tests, and the player's fake-daemon tests |
+| [`wifi-seal.md`](wifi-seal.md) | the phone → a screen, through the cloud: Wi-Fi credentials the cloud relays but can't read | the spec, and the vectors in `wifi-seal/vectors.json` | the daemon's `internal/wifiseal` tests generate them, `wifi-seal/check.mjs` re-checks them with Node's crypto, and the mobile app's sealer must reproduce them |
 | [`ble-setup.md`](ble-setup.md) | the phone ↔ a screen over Bluetooth LE (setting it up; reaching one it owns) | the spec, and the vectors in `ble-setup/vectors.json` | Go, Swift, Kotlin and TS tests all check the vectors ([ADR 0018](../docs/adr/0018-ble-setup.md)) |
 
 ## Media delivery

@@ -207,8 +207,9 @@ type WorkerDeps struct {
 	Store *store.Store
 	Bus   *devicebus.Bus
 	Mail  mail.Sender
-	// Stripe may be nil (no Stripe configured).
-	Stripe billing.Provider
+	// Billing is the payment provider; nil when online payment is not set
+	// up.
+	Billing billing.Provider
 	// Objects is the bucket OTA bundles are read from; nil without one.
 	Objects *storage.Store
 	Log     *slog.Logger
@@ -221,11 +222,12 @@ func NewWorker(pool *pgxpool.Pool, d WorkerDeps) (*Worker, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := &Billing{Store: d.Store, Stripe: d.Stripe, Log: d.Log}
+	b := &Billing{Store: d.Store, Provider: d.Billing, Log: d.Log}
 	o := &OTA{Store: d.Store, Devices: d.Bus, Objects: d.Objects, Log: d.Log}
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &Maintenance{Store: d.Store, Bus: d.Bus, Log: d.Log})
 	river.AddWorker(workers, &SendEmail{Sender: d.Mail})
+	river.AddWorker(workers, &BillingEvent{Billing: b})
 	river.AddWorker(workers, &StripeEvent{Billing: b})
 	river.AddWorker(workers, &BillingSync{Billing: b})
 	river.AddWorker(workers, &BillingReconcile{Billing: b, Queue: queue})

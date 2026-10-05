@@ -32,6 +32,31 @@ type Grant struct {
 	// User is who asked for it.
 	User    string `json:"sub"`
 	Expires int64  `json:"exp"`
+	// Scopes limit an owner grant ("remote", "wifi"); none is every
+	// operation, as grants from before P14 had.
+	Scopes []string `json:"scp,omitempty"`
+}
+
+// Owner grant scopes.
+const (
+	ScopeRemote = "remote"
+	ScopeWifi   = "wifi"
+)
+
+// Allows reports whether the grant covers scope.
+func (g *Grant) Allows(scope string) bool {
+	if g == nil {
+		return false
+	}
+	if g.Scopes == nil {
+		return true
+	}
+	for _, s := range g.Scopes {
+		if s == scope {
+			return true
+		}
+	}
+	return false
 }
 
 // GrantKeys are the cloud keys a screen trusts, by id.

@@ -77,10 +77,11 @@ const (
 	CommandKey          = "key" // args: {"key": "up|down|left|right|ok|back|home|settings"}
 	CommandUploadLogs   = "upload_logs"
 	CommandFactoryReset = "factory_reset"
+	CommandWifi         = "wifi" // args: {"sealed": "v1.…"} (protocol/wifi-seal.md)
 )
 
 // Commands lists every command name.
 var Commands = []string{
 	CommandReboot, CommandDisplayPower, CommandIdentify, CommandScreenshot,
-	CommandRefresh, CommandClearCache, CommandKey, CommandUploadLogs, CommandFactoryReset,
+	CommandRefresh, CommandClearCache, CommandKey, CommandUploadLogs, CommandFactoryReset, CommandWifi,
 }

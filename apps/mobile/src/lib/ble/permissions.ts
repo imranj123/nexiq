@@ -18,3 +18,10 @@ export async function ensureBluetooth(opts: { notifications?: boolean } = {}): P
   const got = await PermissionsAndroid.requestMultiple(asked);
   return asked.every((p) => got[p] === PermissionsAndroid.RESULTS.GRANTED);
 }
+
+/** Whether the radio may already be used, without asking. */
+export async function hasBluetooth(): Promise<boolean> {
+  if (Platform.OS !== "android") return true;
+  const got = await Promise.all(wanted(false).map((p) => PermissionsAndroid.check(p)));
+  return got.every(Boolean);
+}

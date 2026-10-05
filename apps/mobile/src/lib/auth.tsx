@@ -27,6 +27,7 @@ import { completeOnboarding, hasCompletedOnboarding } from "@/lib/onboarding";
 import { canNotifyNearby, resumeNearbyNotifications, stopNearbyNotifications } from "@/lib/nearby";
 import { clearFleetSnapshot } from "@/components/fleet-widget";
 import { cached, clearScreenCache, remember } from "@/lib/screen-cache";
+import { forgetOrgBle } from "@/lib/ble/owner";
 
 /** A sign-in waiting on its second factor. */
 export type PendingSignIn =
@@ -217,6 +218,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearScreenCache();
     }
   }, [ready, session]);
+
+  // The beacon key is the organization's: a new session may be another's.
+  useEffect(() => forgetOrgBle(), [session]);
 
   // "Screen nearby" notifications run only while someone who can add screens
   // is signed in; after a launch the radio's background scan starts again.

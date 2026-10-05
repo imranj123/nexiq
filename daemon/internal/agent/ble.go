@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"os"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/nexiq/signage/daemon/internal/hal"
 	"github.com/nexiq/signage/daemon/internal/playerapi"
 	"github.com/nexiq/signage/daemon/internal/setup"
+	"github.com/nexiq/signage/protocol/devicewire"
 )
 
 // Bluetooth setup (ADR 0018). While the screen is unclaimed it offers the
@@ -169,16 +171,31 @@ type ownerBackend Agent
 
 func (o *ownerBackend) Org() string { return (*Agent)(o).state.Get().OrgID }
 
-func (o *ownerBackend) ChangeWifi(ctx context.Context, w setup.Wifi) error {
-	a := (*Agent)(o)
-	if err := a.o.Net.Join(ctx, w.SSID, w.PSK, w.Hidden); err != nil {
-		return &setup.OpError{Status: 502, Code: "join_failed", Detail: "The screen couldn't join that network: check the name and password."}
-	}
-	a.refreshSSID(ctx)
-	return nil
-}
+func (o *ownerBackend) ChangeWifi(w setup.Wifi) error { return (*Agent)(o).changeWifi(w) }
+
+func (o *ownerBackend) WifiStatus() *devicewire.WifiChange { return (*Agent)(o).lastWifiChange() }
 
 func (o *ownerBackend) Identify() error {
 	(*Agent)(o).identify(10)
 	return nil
+}
+
+// Command runs a command from a phone nearby exactly as one from the
+// cloud, and leaves a record with the cloud (not for every key press).
+func (o *ownerBackend) Command(name string, args json.RawMessage, user string) (json.RawMessage, func(), error) {
+	a := (*Agent)(o)
+	result := devicewire.CommandResult{Status: devicewire.CommandSucceeded}
+	after := a.run(devicewire.Command{Name: name, Args: args}, &result)
+	a.log.Info("command over Bluetooth", "name", name, "status", result.Status)
+	if name != devicewire.CommandKey && name != devicewire.CommandIdentify {
+		a.sendEvent("info", "ble_command", map[string]any{"name": name, "user": user, "status": result.Status})
+	}
+	switch result.Status {
+	case devicewire.CommandSucceeded:
+		return result.Result, after, nil
+	case devicewire.CommandUnsupported:
+		return nil, nil, &setup.OpError{Status: 501, Code: "unsupported", Detail: "This screen can't do " + name + "."}
+	default:
+		return nil, nil, &setup.OpError{Status: 422, Code: "failed", Detail: result.Error}
+	}
 }

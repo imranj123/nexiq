@@ -33,7 +33,7 @@ func (r *recBilling) SyncBilling(_ context.Context, orgID string) error {
 	return nil
 }
 
-func (r *recBilling) StripeEvent(_ context.Context, _ *store.Store, eventID string) error {
+func (r *recBilling) BillingEvent(_ context.Context, _ *store.Store, _, eventID string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.events = append(r.events, eventID)
@@ -69,17 +69,17 @@ func newStripeFixture(t *testing.T) *stripeFixture {
 	f.stripe.Prices[priceStandard] = billingtest.Price{UnitAmountCents: 2000, Interval: "month"}
 	f.stripe.Prices[pricePro] = billingtest.Price{UnitAmountCents: 3500, Interval: "month"}
 	f.h = httpx.Chain(api.New(api.Deps{
-		Store: f.store, Box: testBox(), Mail: &recMail{}, Stripe: f.stripe, BillingJobs: f.jobs,
+		Store: f.store, Box: testBox(), Mail: &recMail{}, Payments: f.stripe, BillingJobs: f.jobs,
 		Billing: api.BillingConfig{WebhookSecret: billingtest.Secret},
 	}), httpx.RequestIDs())
-	f.billing = &jobs.Billing{Store: f.store, Stripe: f.stripe, Log: slog.New(slog.DiscardHandler)}
+	f.billing = &jobs.Billing{Store: f.store, Provider: f.stripe, Log: slog.New(slog.DiscardHandler)}
 	ctx := context.Background()
 	for id, price := range map[string]string{"standard": priceStandard, "pro": pricePro} {
 		p, err := f.store.PlanByID(ctx, id)
 		if err != nil {
 			t.Fatal(err)
 		}
-		p.StripePriceID = price
+		p.ProviderPriceID = price
 		if _, err := f.store.UpdatePlan(ctx, *p); err != nil {
 			t.Fatal(err)
 		}
@@ -102,7 +102,7 @@ func (f *stripeFixture) work(t *testing.T) {
 	ctx := context.Background()
 	syncs, events := f.jobs.take()
 	for _, id := range events {
-		if err := f.billing.ProcessEvent(ctx, id); err != nil {
+		if err := f.billing.ProcessEvent(ctx, billing.Stripe, id); err != nil {
 			t.Fatalf("event %s: %v", id, err)
 		}
 	}
@@ -160,13 +160,18 @@ func TestCheckoutSubscribesAndTheWebhookRecordsIt(t *testing.T) {
 		t.Fatalf("checkout params: %+v", co)
 	}
 	o := f.org(t)
-	if o.Billing.Status != billing.StatusTrialing || o.Billing.StripeSubscriptionID != sub.ID || o.Billing.StripeItemID != sub.ItemID ||
-		o.Billing.StripeCustomerID != sub.CustomerID || o.Billing.BilledQuantity == nil || *o.Billing.BilledQuantity != 1 {
+	if o.Billing.Status != billing.StatusTrialing || o.Billing.SubscriptionID != sub.ID || o.Billing.ItemID != sub.ItemID ||
+		o.Billing.CustomerID != sub.CustomerID || o.Billing.BilledQuantity == nil || *o.Billing.BilledQuantity != 1 {
 		t.Fatalf("after checkout: %+v", o.Billing)
 	}
-	// The trial's cap on screens is lifted once there is a subscription.
-	if l := o.EffectiveDeviceLimit(); l == nil || *l != 50 {
-		t.Fatalf("limit after subscribing: %v", l)
+	// The trial's cap on screens holds until the trial ends; the plan's
+	// own limit applies then.
+	if l := o.EffectiveDeviceLimit(billing.DefaultTrialScreens); l == nil || *l != billing.DefaultTrialScreens {
+		t.Fatalf("limit while trialing: %v", l)
+	}
+	o.Billing.Status = billing.StatusActive
+	if l := o.EffectiveDeviceLimit(billing.DefaultTrialScreens); l == nil || *l != 50 {
+		t.Fatalf("limit once paying: %v", l)
 	}
 	if res := f.acme(t, http.MethodPost, "/v1/billing/checkout", `{"plan":"pro"}`); res.code != http.StatusConflict || res.problem(t) != "already_subscribed" {
 		t.Fatalf("second checkout: %d %s", res.code, res.raw)
@@ -202,7 +207,7 @@ func TestWebhooksAreIdempotentAndOrderFree(t *testing.T) {
 	} else {
 		// Worked in the order delivered.
 		for _, id := range events {
-			if err := f.billing.ProcessEvent(context.Background(), id); err != nil {
+			if err := f.billing.ProcessEvent(context.Background(), billing.Stripe, id); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -271,7 +276,7 @@ func TestASubscriptionNamingAnotherOrganizationIsNotApplied(t *testing.T) {
 	}
 	var problem *string
 	if err := f.platform.QueryRow(context.Background(),
-		`SELECT error FROM stripe_events ORDER BY received_at DESC LIMIT 1`).Scan(&problem); err != nil || problem == nil ||
+		`SELECT error FROM billing_events ORDER BY received_at DESC LIMIT 1`).Scan(&problem); err != nil || problem == nil ||
 		!strings.Contains(*problem, "belongs to") {
 		t.Fatalf("recorded problem: %v %v", problem, err)
 	}

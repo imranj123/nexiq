@@ -293,6 +293,60 @@ func TestBillingSettings(t *testing.T) {
 	}
 }
 
+func TestPaymentsLK(t *testing.T) {
+	env := production()
+	env["NEXIQ_BILLING_PROVIDER"] = "paymentslk"
+	env["NEXIQ_PAYMENTSLK_SECRET_KEY_FILE"] = "/run/secrets/paymentslk"
+	env["NEXIQ_PAYMENTSLK_WEBHOOK_SECRET"] = "whsec_lk"
+	env["NEXIQ_BILLING_CURRENCY"] = "lkr"
+	cfg, err := load(t, env, map[string]string{"/run/secrets/paymentslk": "sk_live_lk\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := cfg.Billing; b.Provider != "paymentslk" || b.PaymentsLKSecretKey != "sk_live_lk" || b.PaymentsLKWebhookSecret != "whsec_lk" ||
+		b.PaymentsLKAPIBase != "https://api.payments.lk" || b.AppScheme != "nexiq" {
+		t.Fatalf("payments.lk: %+v", b)
+	}
+	// Stripe still works as before, chosen by its key alone.
+	env = production()
+	env["NEXIQ_STRIPE_SECRET_KEY"] = "sk_live_abc"
+	env["NEXIQ_STRIPE_WEBHOOK_SECRET"] = "whsec_x"
+	if cfg, err := load(t, env, nil); err != nil || cfg.Billing.Provider != "stripe" {
+		t.Fatalf("stripe by its key: %+v %v", cfg.Billing.Provider, err)
+	}
+
+	for name, change := range map[string]map[string]string{
+		"a test key in production": {"NEXIQ_PAYMENTSLK_SECRET_KEY": "sk_test_lk"},
+		"no webhook secret":        {"NEXIQ_PAYMENTSLK_WEBHOOK_SECRET": ""},
+		"not a key":                {"NEXIQ_PAYMENTSLK_SECRET_KEY": "pk_live_lk"},
+		"not in rupees":            {"NEXIQ_BILLING_CURRENCY": "usd"},
+		"an unknown provider":      {"NEXIQ_BILLING_PROVIDER": "paypal"},
+		"plain http":               {"NEXIQ_PAYMENTSLK_API_BASE": "http://api.payments.lk"},
+		"an odd app scheme":        {"NEXIQ_MOBILE_APP_SCHEME": "nexiq://"},
+	} {
+		env := production()
+		env["NEXIQ_BILLING_PROVIDER"] = "paymentslk"
+		env["NEXIQ_PAYMENTSLK_SECRET_KEY"] = "sk_live_lk"
+		env["NEXIQ_PAYMENTSLK_WEBHOOK_SECRET"] = "whsec_lk"
+		env["NEXIQ_BILLING_CURRENCY"] = "lkr"
+		for k, v := range change {
+			env[k] = v
+		}
+		if _, err := load(t, env, nil); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	env = production()
+	env["NEXIQ_ENV"] = "staging"
+	env["NEXIQ_BILLING_PROVIDER"] = "paymentslk"
+	env["NEXIQ_PAYMENTSLK_SECRET_KEY"] = "sk_live_lk"
+	env["NEXIQ_PAYMENTSLK_WEBHOOK_SECRET"] = "whsec_lk"
+	env["NEXIQ_BILLING_CURRENCY"] = "lkr"
+	if _, err := load(t, env, nil); err == nil {
+		t.Fatal("staging accepted a live payments.lk key")
+	}
+}
+
 func TestMobileVersions(t *testing.T) {
 	env := production()
 	env["NEXIQ_MOBILE_MIN_IOS"] = "1.2"

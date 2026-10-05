@@ -329,9 +329,11 @@ func (a *Agent) status() devicewire.Status {
 		Storage:   sysinfo.Storage(a.o.DataDir),
 		Playing:   &devicewire.Playing{Kind: a.program.Target.Kind, Ref: a.program.Target.Ref},
 	}
-	if a.ssid != "" || a.netLink.IP != "" {
+	change := a.wifiChangeLocked()
+	if a.ssid != "" || a.netLink.IP != "" || change != nil {
 		s.Net = &devicewire.NetStatus{
 			Interface: a.netLink.Interface, SSID: a.ssid, Signal: a.netLink.Signal, IP: a.netLink.IP,
+			WifiChange: change,
 		}
 	}
 	return s

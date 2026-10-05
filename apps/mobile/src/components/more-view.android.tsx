@@ -41,6 +41,7 @@ export function MoreView({
   appearance,
   onPickAppearance,
   nearby,
+  billing,
   sheet,
   onOpen,
   signingOut,
@@ -159,6 +160,18 @@ export function MoreView({
           </Row>
         ))}
       </Card>
+      {billing ? (
+        <Card group="middle" onPress={billing.onOpen}>
+          <CardRow>
+            <IconBlob icon={require("@/assets/icons/credit_card.xml")} shape="circle" size={44} />
+            <Grow>
+              <CardTitle>Billing</CardTitle>
+              <CardCaption lines={1}>{billing.caption}</CardCaption>
+            </Grow>
+            <Icon source={require("@/assets/icons/arrow_outward.xml")} size={20} tint={palette.onSurfaceVariant} />
+          </CardRow>
+        </Card>
+      ) : null}
       <Card group="bottom">
         <CardRow>
           <IconBlob icon={require("@/assets/icons/info.xml")} shape="circle" size={44} />

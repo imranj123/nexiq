@@ -49,6 +49,9 @@ type Device struct {
 	// Slot is the A/B slot it booted; Compatible which update bundles fit.
 	Slot       string `json:"slot,omitempty"`
 	Compatible string `json:"compatible,omitempty"`
+	// SealingKey is what Wi-Fi credentials for it are sealed to (base64
+	// DER SPKI, protocol/wifi-seal.md); "" before P14.
+	SealingKey string `json:"sealing_key,omitempty"`
 }
 
 // deviceColumns is the column list every device query selects, in scan order.
@@ -57,7 +60,8 @@ type Device struct {
 const deviceColumns = `id, org_id, workspace_id, serial, model, name, status,
 	group_id, playlist_id, layout_id, tags, capabilities,
 	telemetry, device_online(id), last_seen, registered_by, created_at,
-	board, versions, manifest_version, applied_manifest_version, manifest_status, clone_suspected_at, slot, compatible`
+	board, versions, manifest_version, applied_manifest_version, manifest_status, clone_suspected_at, slot, compatible,
+	sealing_key`
 
 func scanDevice(row rowScanner) (*Device, error) {
 	d := &Device{}
@@ -66,7 +70,7 @@ func scanDevice(row rowScanner) (*Device, error) {
 		&groupID, &playlistID, &layoutID, &d.Tags, &d.Capabilities,
 		&d.Telemetry, &d.Online, &d.LastSeen, &registeredBy, &d.CreatedAt,
 		&d.Board, &d.Versions, &d.ManifestVersion, &d.AppliedManifestVersion, &d.ManifestStatus, &d.CloneSuspectedAt,
-		&d.Slot, &d.Compatible)
+		&d.Slot, &d.Compatible, &d.SealingKey)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}

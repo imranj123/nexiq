@@ -109,7 +109,8 @@ func (s *Store) CompleteCommand(ctx context.Context, deviceID, commandID, status
 		result = nil
 	}
 	tag, err := s.db.Exec(ctx,
-		`UPDATE device_commands SET status = $3, error = $4, result = $5, completed_at = now()
+		`UPDATE device_commands SET status = $3, error = $4, result = $5, completed_at = now(),
+		   args = CASE WHEN name = 'wifi' THEN '{}' ELSE args END
 		  WHERE id = $2 AND device_id = $1 AND status IN ('queued', 'sent')`,
 		deviceID, commandID, status, errMsg, result)
 	if err != nil {
@@ -124,7 +125,8 @@ func (s *Store) CompleteCommand(ctx context.Context, deviceID, commandID, status
 // ExpireCommands closes commands nobody answered in time.
 func (s *Store) ExpireCommands(ctx context.Context) (int64, error) {
 	tag, err := s.db.Exec(ctx,
-		`UPDATE device_commands SET status = 'expired', completed_at = now()
+		`UPDATE device_commands SET status = 'expired', completed_at = now(),
+		   args = CASE WHEN name = 'wifi' THEN '{}' ELSE args END
 		  WHERE status IN ('queued', 'sent') AND expires_at <= now()`)
 	return tag.RowsAffected(), err
 }
