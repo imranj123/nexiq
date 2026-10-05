@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/nexiq/signage/daemon/internal/cloudtest"
+	"github.com/nexiq/signage/daemon/internal/hal/fake"
+	"github.com/nexiq/signage/daemon/internal/identity"
 	"github.com/nexiq/signage/daemon/internal/setup"
 	"github.com/nexiq/signage/daemon/internal/wifiseal"
 	"github.com/nexiq/signage/protocol/devicewire"
@@ -21,8 +23,15 @@ import (
 // wifiRig is a claimed screen on Venue-WiFi, online.
 func wifiRig(t *testing.T) (*rig, *cloudtest.Session) {
 	t.Helper()
-	r := newRig(t, "Venue-WiFi", func(o *Options) { o.WifiCheck = 300 * time.Millisecond })
+	// The cloud welcomes the screen as claimed from its first hello: set
+	// before the agent starts, which connects at once.
+	r := &rig{t: t, cloud: cloudtest.New(t), net: fake.NewNet("Venue-WiFi"), power: &fake.Power{}, dir: t.TempDir()}
 	r.cloud.Welcome = claimedWelcome
+	var err error
+	if r.id, err = identity.LoadOrCreate(r.dir); err != nil {
+		t.Fatal(err)
+	}
+	r.start(func(o *Options) { o.WifiCheck = 300 * time.Millisecond })
 	s := r.cloud.Next()
 	eventually(t, "online", r.agent.Online)
 	return r, s

@@ -13,7 +13,7 @@ for c in dev beta stable; do
   assert_grep "$B/channels/$c.env" "^NEXIQ_CHANNEL=$c$" "$c channel names itself"
   assert_grep "$B/channels/$c.env" '^NEXIQ_CLOUD_URL=wss://devices\.[a-z0-9.-]+/v1/connect$' "$c channel has a wss device URL"
 done
-assert_grep "$B/channels/stable.env" 'wss://devices\.nexiq\.app/' 'stable talks to production'
+assert_grep "$B/channels/stable.env" 'wss://devices\.nexiqcloud\.com/' 'stable talks to production'
 U="$B/rootfs-overlay/usr/lib/systemd/system/nexiqd.service"
 assert_grep "$U" '^EnvironmentFile=/usr/lib/nexiq/channel.env$' 'nexiqd reads the channel file'
 assert_no_grep "$U" 'NEXIQ_CLOUD_URL=' 'no cloud URL hardcoded in the unit'

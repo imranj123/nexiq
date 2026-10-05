@@ -21,7 +21,7 @@ ok("nonce", u(n64).equals(Buffer.from(v.nonce_hex, "hex")));
 const z = r.computeSecret(u(e64));
 const key = Buffer.from(crypto.hkdfSync("sha256", z, Buffer.concat([u(e64), rRaw]), label, 32));
 const ct = u(c64), tag = ct.subarray(ct.length - 16);
-const d = crypto.createDecipheriv("aes-256-gcm", key, u(n64));
+const d = crypto.createDecipheriv("aes-256-gcm", key, u(n64), { authTagLength: 16 });
 d.setAAD(Buffer.concat([Buffer.from(label + "\0"), Buffer.from(v.device_id)])); d.setAuthTag(tag);
 const plain = Buffer.concat([d.update(ct.subarray(0, ct.length - 16)), d.final()]).toString();
 ok("opens", plain === JSON.stringify(v.credentials));

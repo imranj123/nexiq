@@ -106,6 +106,7 @@ type Device struct {
 	CloneSuspectedAt       *time.Time
 	Compatible             string
 	ManifestChangedAt      *time.Time
+	SealingKey             string
 }
 
 type DeviceCommand struct {
