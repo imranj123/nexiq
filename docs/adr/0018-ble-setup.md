@@ -77,3 +77,27 @@ AirPods card isn't available to apps; this is the closest the platforms allow.
   way: the phone stayed on the venue's Wi-Fi, sent the password over Bluetooth, and the screen
   joined and was claimed. `core_freq=250` keeps the mini-UART stable, and the advert is the
   service UUID plus the name (31 bytes).
+
+## Amendment, 2026-10-05 (P14): the remote and Wi-Fi changes on claimed screens
+
+The owner service offered only Wi-Fi changes, identify and status, and the app didn't use it. P14
+makes it the phone's first path to a screen nearby, with the cloud as the fallback:
+
+- **The remote.** A new `command` operation runs the remote's device commands (keys, display power,
+  identify, refresh, reboot) through the same code as the cloud's `command` message. While the
+  remote is open, the app looks for the screen in the background. Until it finds it, and whenever
+  Bluetooth fails or the screen predates P14 (`unknown_op`), presses go through the cloud. Nothing
+  ever waits on Bluetooth.
+- **Grant scopes.** Owner grants carry `scp`: `remote` for publishers and up, `wifi` for admins only.
+- **Changing Wi-Fi never strands a screen.** `wifi` is now asynchronous. The new network comes up in
+  its own NetworkManager profile beside the saved one, and replaces it only once the cloud answers on
+  it within 45 s. Otherwise the screen goes back, and raises the setup network if the old one is
+  gone too. Progress comes as `wifi` events, and as `net.wifi_change` in telemetry.
+- **Wi-Fi through the cloud, sealed.** When the phone isn't near the screen, it seals the
+  credentials to a per-screen P-256 sealing key (`protocol/wifi-seal.md`), and the cloud relays a
+  string it can't open. The key is separate from the identity key, so that key is never used for
+  ECDH.
+
+Consequences: there is one more key on each screen (`sealing.pem`), one more device command
+(`wifi`), and a migration (`devices.sealing_key`). Screens from before P14 keep working: the phone
+falls back to the cloud remote, and to "Change Wi-Fi at the TV".

@@ -79,9 +79,22 @@ application-layer channel carries the trust.
 | T | Replayed or reordered records | AES-256-GCM with a counter per direction. Any record out of order, or that doesn't open, drops the connection. Grants rotate the setup nonce | — |
 | I | Wi-Fi passwords read over the air | Only ever inside the sealed channel; never logged, on either side | — |
 | I | Tracking a claimed screen | A claimed screen stops advertising setup. The owner beacon is an HMAC token under the organization's key, rotating every 15 minutes, with no name. Only that organization's phones can tell what it is | Radio fingerprinting of the board itself |
-| E | A member reaching a screen's owner service | An owner grant from the cloud, for that organization (publisher and up), bound to the nonce. Organizations can turn the service off. It offers only Wi-Fi changes and identify | — |
+| E | A member reaching a screen's owner service | An owner grant from the cloud, for that organization, bound to the nonce. Organizations can turn the service off. Grants carry scopes (P14): `remote` (publisher and up) runs only the remote's commands (keys, display power, identify, refresh, reboot), the same ones the cloud's `command-device` lets a publisher send; `wifi` is for admins only. `clear_cache`, `factory_reset` and anything else are refused over Bluetooth | A publisher nearby can reboot or blank a screen, as they can through the cloud. Grants from a cloud before P14 carry no scopes and allow everything the screen offers |
+| D | A Wi-Fi change strands a screen | The new network comes up beside the saved one, and is kept only once the cloud answers on it (45 s); otherwise the screen goes back, and raises the setup network if the old network is gone too | A network that reaches the cloud but breaks the content (a filtering proxy) |
 | D | Jamming, or holding the connection | One phone at a time; idle and handshake timeouts; lockout. The setup network (PIN) is the fallback, from the TV | Radio jamming |
 | S | A leaked grant key | The key is in the secret manager, never in the image. Screens trust the key ids in `/etc/nexiq/setup-grant-keys`; a new key ships in an update, and the old one is removed after rotation. Development keys ship only in development images | A leaked key can skip the code until updates replace it; the claim intent still limits the claim to the attacker's own organization |
+
+### 4a. Wi-Fi passwords relayed by the cloud (P14)
+
+The protocol is `protocol/wifi-seal.md`. The asset is the venue's Wi-Fi password. Each screen has a
+P-256 sealing key, used only for this (never the identity key), and it reports the public half in
+hello.
+
+| STRIDE | Threat | Control | Residual |
+|---|---|---|---|
+| I | The cloud, its database, logs or backups read the password | The phone seals `{ssid, psk}` to the screen's key (ECDH, HKDF, AES-256-GCM). The cloud stores and relays only the sealed string, never logs it, leaves it out of API answers, and clears it once the command is final | Someone controlling the cloud can hand the phone a key of their own as `sealing_key`, and read what is sealed to it afterwards. The gateway accepts only a P-256 key from a hello signed by the device's identity |
+| T/S | A sealed string replayed to another screen | The AAD carries the device id, so it opens only on its own screen. Commands are single-use (`command_id`) and expire in 5 minutes | Replay to the same screen re-applies the same network |
+| E | A member changes a screen's network | `POST /v1/devices/{id}/wifi` and the `wifi` grant scope are admin-only, and both are audited (`device.wifi_change_requested`, `device.ble_owner_granted` with its scopes) | — |
 
 ### 5. Staff ↔ the platform console
 
