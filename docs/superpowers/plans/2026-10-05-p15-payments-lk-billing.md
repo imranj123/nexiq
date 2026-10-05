@@ -307,8 +307,13 @@ A `plans.pricing` column holds `flat` or `per_screen`, and Stripe plans keep `pe
 - [x] 4. Cloud: platform plan create and update make payments.lk prices, and "move subscribers" is
   audited. `GET /v1/billing/invoices`, provider info and the `mobile_checkout` switch in
   `GET /v1/billing`. OpenAPI and clients regenerated.
-  - Status: endpoints done and existing suites green. Still to add: API tests for price making,
-    move subscribers, invoices and the settings endpoints.
+  - Status: done.
+    - Saving a payments.lk plan makes its price; a new amount makes a new one.
+    - `POST /v1/platform/plans/{id}/move-subscribers` is platform-admin only and audited.
+    - `GET /v1/billing/invoices` is for org admins.
+    - `GET`/`PATCH /v1/platform/billing-settings` hold `trial_screens` and `mobile_checkout`, also
+      reported in `GET /v1/billing`.
+    - API tests cover each of these.
 - [ ] 5. Cloud: the sandbox contract test (`NEXIQ_TEST_PAYMENTSLK_KEY`):
   - a trial checkout that saves a card (choose the direct path or the fallback from §2b here);
   - the trial ending into a charge;
