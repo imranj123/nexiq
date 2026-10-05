@@ -15,6 +15,7 @@ import type { FleetFilter } from "@/components/fleet-list-types";
 import { palette } from "@/theme/material";
 import { billingNotice } from "@/lib/billing";
 import { atLeast } from "@/lib/playlist";
+import { relativeTime } from "@/lib/relative-time";
 import { fleetUpdates } from "@/lib/update-steps";
 import { useLiveRefresh } from "@/lib/live-refresh";
 import { isCached, useCached } from "@/lib/screen-cache";
@@ -22,17 +23,7 @@ import { useArrivals } from "@/lib/arrivals";
 import { fleetAttentionCount, screenDeliveryStatus } from "@/lib/delivery-status";
 
 function formatLastSeen(iso: string | null): string {
-  if (!iso) return "never";
-  try {
-    const d = new Date(iso);
-    const diff = Date.now() - d.getTime();
-    if (diff < 60_000) return "Just now";
-    if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
-    if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
-    return d.toLocaleString();
-  } catch {
-    return iso;
-  }
+  return relativeTime(iso);
 }
 
 export default function FleetScreen() {

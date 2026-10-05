@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { relativeTime } from "@/lib/relative-time";
 import {
   M3Button,
   M3Dialog,
@@ -118,7 +119,7 @@ export function DeviceDetailView({
     <M3Screen
       title={device.name || device.id}
       subtitle={`${device.model || device.id} · last seen ${
-        device.last_seen ? new Date(device.last_seen).toLocaleString() : "—"
+        device.last_seen ? relativeTime(device.last_seen) : "—"
       }`}
       onBack={onBack}
       busy={busy}
