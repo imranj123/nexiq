@@ -164,6 +164,8 @@ jobs:
           awk -v t="$total" 'BEGIN { exit !(t >= 70) }' || { echo "::error::daemon coverage ${total}% is below 70%"; exit 1; }
       - name: BLE setup vectors, checked independently of the Go code
         run: node ../protocol/ble-setup/check.mjs
+      - name: Sealed Wi-Fi vectors, checked independently of the Go code
+        run: node ../protocol/wifi-seal/check.mjs
       - name: Cross-compile for the appliance (linux/arm64)
         run: CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -mod=vendor -trimpath -o /dev/null ./cmd/nexiqd
       - name: Known vulnerabilities
