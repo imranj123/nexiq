@@ -79,7 +79,8 @@ export function isSubscribed(b: Billing): boolean {
  * it in the platform console). Elsewhere payments are on the web.
  */
 export function canPayHere(b: Billing, platform: string): boolean {
-  if (!b.available) return false;
+  // A cloud from before P15 says nothing about the app: no payments here.
+  if (!b.available || !b.mobile_checkout) return false;
   if (platform === "ios") return b.mobile_checkout.ios;
   if (platform === "android") return b.mobile_checkout.android;
   return false;
@@ -208,4 +209,22 @@ export function invoiceLines(inv: Invoice): { title: string; caption: string } {
     title: `${formatMoney(inv.total_cents, inv.currency)} · ${inv.number || "Invoice"}`,
     caption: `${billingDay(inv.created_at)} · ${invoiceStatus(inv.status)}`,
   };
+}
+
+/**
+ * The org console's billing page: what the cloud says (console_url), or, from
+ * a cloud that predates it, the organization's host beside the API's
+ * (api.nexiqcloud.com → acme.nexiqcloud.com). Undefined when neither is known
+ * (a local cloud by address).
+ */
+export function consoleBillingURL(consoleURL: string | undefined, apiURL: string, slug: string | undefined): string | undefined {
+  if (consoleURL) return consoleURL;
+  if (!slug) return undefined;
+  try {
+    const u = new URL(apiURL);
+    if (!u.hostname.startsWith("api.")) return undefined;
+    return `${u.protocol}//${slug}.${u.hostname.slice(4)}/billing`;
+  } catch {
+    return undefined;
+  }
 }

@@ -7,6 +7,7 @@ import { BillingView } from "@/components/billing-view";
 import { useRefresh } from "@/components/m3/use-refresh";
 import {
   getBilling,
+  getCloudApiUrl,
   listInvoices,
   openBillingPortal,
   startCheckout,
@@ -14,7 +15,7 @@ import {
   type Invoice,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { canPayHere, checkoutDone, returnScheme, waitForBilling } from "@/lib/billing";
+import { canPayHere, checkoutDone, consoleBillingURL, returnScheme, waitForBilling } from "@/lib/billing";
 import { useLiveRefresh } from "@/lib/live-refresh";
 import { atLeast } from "@/lib/playlist";
 
@@ -87,9 +88,10 @@ export default function BillingScreen() {
     [billing, readInvoices],
   );
 
+  const consoleURL = consoleBillingURL(billing?.console_url, getCloudApiUrl(), me?.org?.slug);
   const onOpenConsole = () => {
-    if (!billing?.console_url) return;
-    void WebBrowser.openBrowserAsync(billing.console_url).then(() => void load());
+    if (!consoleURL) return;
+    void WebBrowser.openBrowserAsync(consoleURL).then(() => void load());
   };
 
   return (
@@ -97,6 +99,7 @@ export default function BillingScreen() {
       billing={billing}
       invoices={invoices}
       owner={owner}
+      consoleURL={consoleURL}
       canPay={!!billing && owner && canPayHere(billing, Platform.OS)}
       busy={busy}
       onAddCard={() => billing && void visit("card", () => startCheckout(billing.plan))}

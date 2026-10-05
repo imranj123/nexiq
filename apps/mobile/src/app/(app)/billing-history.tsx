@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { BillingHistoryView } from "@/components/billing-history-view";
 import { useRefresh } from "@/components/m3/use-refresh";
-import { getBilling, listInvoices, type Invoice } from "@/lib/api";
+import { ApiError, getBilling, listInvoices, type Invoice } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { canPayHere } from "@/lib/billing";
 import { useLiveRefresh } from "@/lib/live-refresh";
@@ -23,7 +23,14 @@ export default function BillingHistoryScreen() {
 
   const load = useCallback(async () => {
     try {
-      const [b, list] = await Promise.all([getBilling(), listInvoices()]);
+      const [b, list] = await Promise.all([
+        getBilling(),
+        // A cloud from before bill history has no invoices to list yet.
+        listInvoices().catch((err: unknown) => {
+          if (err instanceof ApiError && err.status === 404) return [];
+          throw err;
+        }),
+      ]);
       setCanPay(atLeast(role, "owner") && canPayHere(b, Platform.OS));
       setInvoices(list);
       setFailed(undefined);
