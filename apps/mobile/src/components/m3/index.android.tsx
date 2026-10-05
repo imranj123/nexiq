@@ -22,6 +22,7 @@ import {
   Row,
   Shape,
   Snackbar,
+  Switch,
   SnackbarHost,
   type SnackbarHostRef,
   type SnackbarResult,
@@ -36,6 +37,7 @@ import {
   fillMaxSize,
   fillMaxWidth,
   height,
+  horizontalScroll,
   matchParentSize,
   padding,
   align,
@@ -88,6 +90,7 @@ import type {
   M3OfflineProps,
   M3AppearProps,
   M3SkeletonProps,
+  M3ToggleProps,
   M3LoadingProps,
   M3MeterProps,
   M3StatProps,
@@ -1259,10 +1262,25 @@ export function M3Chip({ label, selected, onPress, disabled }: M3ChipProps) {
 }
 
 /** Row container for a run of {@link M3Chip}. */
+/** An on/off switch at a row's end: Material's Switch, with a tick as it flips. */
+export function M3Toggle({ value, onChange, disabled }: M3ToggleProps) {
+  return (
+    <Switch
+      value={value}
+      enabled={!disabled}
+      onCheckedChange={(next) => {
+        haptics.select();
+        onChange(next);
+      }}
+    />
+  );
+}
+
 export function M3ChipRow({ children }: { children: React.ReactNode }) {
   return (
     <Row
-      modifiers={[fillMaxWidth(), padding(0, 0, 0, 12)]}
+      // Scrolls sideways when there are more chips than fit.
+      modifiers={[fillMaxWidth(), horizontalScroll(), padding(0, 0, 0, 12)]}
       horizontalArrangement={{ spacedBy: 8 }}
     >
       {children}

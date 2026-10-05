@@ -9,6 +9,7 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -40,6 +41,7 @@ import type {
   M3OfflineProps,
   M3AppearProps,
   M3SkeletonProps,
+  M3ToggleProps,
   M3LoadingProps,
   M3MeterProps,
   M3StatProps,
@@ -1205,6 +1207,11 @@ export function M3Picker({
 
 // Public types, so screens import everything from the kit entry.
 export type { M3HeroShape, M3HeroSlide } from "./types";
+
+/** An on/off switch at a row's end. */
+export function M3Toggle({ value, onChange, disabled, label }: M3ToggleProps) {
+  return <Switch value={value} onValueChange={onChange} disabled={disabled} accessibilityLabel={label} />;
+}
 
 /** The shape of what's coming while a screen loads for the first time. */
 export function M3Skeleton(props: M3SkeletonProps) {

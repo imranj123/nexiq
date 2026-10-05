@@ -38,6 +38,7 @@ import {
   Spacer,
   Text,
   TextField,
+  Toggle,
   VStack,
   ZStack,
 } from "@expo/ui/swift-ui";
@@ -54,6 +55,7 @@ import {
   animation,
   Animation,
   glassEffect,
+  labelsHidden,
   listRowBackground,
   listRowInsets,
   listRowSeparator,
@@ -80,6 +82,7 @@ import type {
   M3OfflineProps,
   M3AppearProps,
   M3SkeletonProps,
+  M3ToggleProps,
   M3FabMenuProps,
   M3FabProps,
   M3GlowProps,
@@ -1027,6 +1030,18 @@ export function M3Appear({ children, animate = true }: M3AppearProps) {
     >
       {children}
     </VStack>
+  );
+}
+
+/** An on/off switch at a row's end: the system toggle, without a label of its own. */
+export function M3Toggle({ value, onChange, disabled, label }: M3ToggleProps) {
+  return (
+    <Toggle
+      isOn={value}
+      label={label}
+      onIsOnChange={onChange}
+      modifiers={[labelsHidden(), disabledModifier(!!disabled)]}
+    />
   );
 }
 

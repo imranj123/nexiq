@@ -235,6 +235,14 @@ export interface M3ZonePreviewProps {
   captionFor?: (zoneId: string) => string | undefined;
 }
 
+export interface M3ToggleProps {
+  value: boolean;
+  onChange: (value: boolean) => void;
+  disabled?: boolean;
+  /** What it turns on, for screen readers. */
+  label: string;
+}
+
 export interface M3ChipProps {
   label: string;
   selected: boolean;
