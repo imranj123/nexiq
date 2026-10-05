@@ -61,7 +61,9 @@ rest need people, accounts or environments that the repository doesn't have.
 
 | | Item | How to check | Signs | Blocker |
 |---|---|---|---|---|
-| ☐ | Stripe live mode: products, prices, portal, tax, webhook | `docs/runbooks/billing.md` | Owner | Yes |
+| ☐ | payments.lk live: keys, webhook, portal, Advanced plan (card saving), plans priced in the platform console | `docs/runbooks/billing.md` | Owner | Yes |
+| ☐ | The payments.lk sandbox drill passes on staging | `docs/runbooks/billing.md`, "The sandbox drill" | Engineering | Yes |
+| ☐ | Store review: App Store accepts the iOS app without purchasing (mobile checkout off) | Plans → Trials and the mobile app | Owner | Yes |
 | ☐ | Turnstile on for signup | Sign up from a fresh browser | Operations | Yes |
 | ☐ | **GitHub Actions billing** fixed, and CI green on the release commit | The last CI run on `main` passes | Engineering | **Yes** |
 

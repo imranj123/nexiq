@@ -15,7 +15,7 @@ reviewed 2026-09-28 (P13: Bluetooth setup).
 | Bluetooth keys | The grant signing key (Ed25519, in the secret manager) lets a phone into a screen without the code; each organization's beacon key recognizes its screens (sealed with the data key) |
 | Venue Wi-Fi passwords | Sent to a screen during setup; a leak opens the venue's network |
 | Signing keys | Image signing (cosign keyless), the OTA root and intermediate (ADR 0009), the store signing keys (in EAS) |
-| Billing | Stripe customers and subscriptions; wrong quantities cost the customer or us |
+| Billing | Customers and subscriptions at the provider (payments.lk, or Stripe); a screen lent without a card, or a wrong charge, costs us or the customer |
 | Availability | Screens keep playing offline; the consoles, the API and the gateway need to be up |
 | Personal data | Members' names, emails, IPs in the audit log (GDPR) |
 
@@ -94,7 +94,10 @@ application-layer channel carries the trust.
 
 | STRIDE | Threat | Control | Residual |
 |---|---|---|---|
-| S | Forged Stripe webhooks | Signatures are verified by hand (five-minute tolerance). The payload is never trusted: the subscription is re-fetched | — |
+| S | Forged Stripe or payments.lk webhooks | Signatures are verified by hand (five-minute tolerance), with each provider's own secret, on its own route. Only the installation's provider is listened to. The payload is never trusted: the subscription is re-fetched | — |
+| T | A checkout that sends the customer somewhere else | Success, cancel and portal return URLs come from a fixed list (the org's billing page, or `<app scheme>://billing/return`), never from the request | Another app on the phone claiming the `nexiq` scheme only learns that a checkout ended: the app re-reads `/v1/billing` itself |
+| E | Screens lent without a card | A new self-serve organization is `pending` until the provider reports a subscription with a card (`cardId`). A trial reported without one stays `pending` | — |
+| R | Lost webhooks | The reconcile reads the provider's event log every 15 minutes (payments.lk) | Events older than the cursor's overlap if the provider was down longer than a day |
 | I | SSRF from media import | The dial is checked against public addresses on every redirect hop (`media/fetch.go`) | — |
 | I/T | Uploaded files running as the console | Media is served from a separate registrable domain (`nexiq-usercontent.net`). The console's CSP | — |
 | I | Secrets at rest | TOTP secrets are sealed with AES-GCM under the data key (rotation supported). Secrets come from a secret manager through External Secrets; the chart holds none | Database backups contain sealed secrets (the key isn't in them) |

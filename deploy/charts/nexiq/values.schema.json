@@ -1109,9 +1109,23 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "provider": {
+          "type": "string",
+          "enum": [
+            "",
+            "stripe",
+            "paymentslk"
+          ],
+          "description": "Who takes payments; payments.lk bills in LKR only."
+        },
         "currency": {
           "type": "string",
           "pattern": "^[a-z]{3}$"
+        },
+        "appScheme": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9+.-]*$",
+          "description": "The mobile app's URL scheme (nexiq)."
         },
         "stripeTax": {
           "type": "boolean"

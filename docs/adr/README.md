@@ -24,3 +24,4 @@ supersedes the old one.
 | [0016](0016-mobile-releases.md) | Mobile releases: an install per environment, EAS builds, updates promoted by approval | Accepted |
 | [0017](0017-licensing.md) | Licensing: proprietary, with an end-user licence for the apps and screen software | Proposed |
 | [0018](0018-ble-setup.md) | Setting screens up over Bluetooth LE, with the setup network as the fallback | Accepted |
+| [0019](0019-payments-lk.md) | payments.lk as the billing provider, one provider per installation; the card comes first | Accepted |

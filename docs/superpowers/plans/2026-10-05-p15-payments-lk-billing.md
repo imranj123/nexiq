@@ -256,7 +256,8 @@ A `plans.pricing` column holds `flat` or `per_screen`, and Stripe plans keep `pe
 
 ## Tasks (one commit each; CI green throughout)
 
-- [ ] 0. Plan, ADR 0019, threat model, subprocessors.
+- [x] 0. Plan, ADR 0019, threat model, subprocessors.
+  - Status: done, with task 8.
 - [x] 1. Cloud: neutral names, plus `plans.pricing`, the `trial_screens` platform setting
   (default 1), and claims refused with `card_required` until a subscription with a card exists.
   - Status: done.
@@ -347,8 +348,15 @@ A `plans.pricing` column holds `flat` or `per_screen`, and Stripe plans keep `pe
 - [ ] 7. Mobile: `src/lib/billing` API and hooks, the Billing screen (Android, iOS, web fallback),
   the More row, the banner link, the auth session and polling. Jest, tsc, palette, and a device
   run with a sandbox key.
-- [ ] 8. Deploy and docs: Helm values and schema, compose, `.env.production.example`, runbook,
+- [x] 8. Deploy and docs: Helm values and schema, compose, `.env.production.example`, runbook,
   go/no-go.
+  - Status: done.
+    - Helm: `billing.provider`, `billing.appScheme` and their schema; `helm lint` passes, and an
+      unknown provider is refused.
+    - Compose and the env example; ExternalSecret entries for staging and production.
+    - The runbook: setting up payments.lk, changing prices, the sandbox drill, the new SQL.
+    - ADR 0019, the threat model (forged webhooks, return URLs, screens lent without a card, lost
+      webhooks), subprocessors and go/no-go.
 
 ## Verification
 
