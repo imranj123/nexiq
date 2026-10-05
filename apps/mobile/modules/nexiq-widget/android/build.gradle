@@ -28,6 +28,9 @@ android {
   defaultConfig {
     versionCode 1
     versionName "1.0.0"
+    // Applied to the app's R8 pass in release builds: without them the
+    // widget never draws (consumer-rules.pro).
+    consumerProguardFiles "consumer-rules.pro"
   }
   buildFeatures {
     compose true
