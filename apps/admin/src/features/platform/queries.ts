@@ -20,6 +20,7 @@ export const pk = {
   support: (active: boolean, orgId?: string) =>
     ["platform", "support", active, orgId ?? ""] as const,
   plans: ["platform", "plans"] as const,
+  billingSettings: ["platform", "billing-settings"] as const,
   releases: ["platform", "os-releases"] as const,
   rollouts: ["platform", "rollouts"] as const,
   orgBilling: (id: string) => ["platform", "org", id, "billing"] as const,

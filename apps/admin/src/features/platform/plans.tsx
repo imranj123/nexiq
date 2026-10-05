@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Plus } from "lucide-react";
 import { useState } from "react";
@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/page-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -32,6 +33,20 @@ import { pk, usePlans } from "./queries";
 
 type Plan = Schemas["PlanView"];
 const GiB = 1024 ** 3;
+
+/** What each billing kind is called here. */
+const kinds = {
+  stripe: "Stripe",
+  paymentslk: "payments.lk",
+  manual: "Manual",
+} as const;
+
+/** The price's label in the form: what the amount buys. */
+function amountLabel(billing: Plan["billing"]): string {
+  if (billing === "stripe") return "Per screen";
+  if (billing === "paymentslk") return "Price (LKR)";
+  return "Default monthly";
+}
 
 interface Draft {
   id: string;
@@ -102,7 +117,7 @@ function PlanDialog({
       const common = {
         name: d.name.trim(),
         description: d.description.trim(),
-        self_serve: d.billing === "stripe" && d.self_serve,
+        self_serve: d.billing !== "manual" && d.self_serve,
         unit_amount_cents: Math.round(Number(d.amount || 0) * 100),
         interval: d.interval,
         trial_days: Number(d.trial_days || 0),
@@ -115,6 +130,7 @@ function PlanDialog({
               ...common,
               id: d.id.trim(),
               billing: d.billing,
+              currency: d.billing === "paymentslk" ? "lkr" : undefined,
               provider_price_id:
                 d.billing === "stripe" && d.provider_price_id
                   ? d.provider_price_id.trim()
@@ -131,8 +147,13 @@ function PlanDialog({
           params: { path: { id: d.id } },
           body: {
             ...common,
+            // payments.lk prices are made by the cloud, never sent.
             provider_price_id:
-              d.billing === "stripe" && d.provider_price_id ? d.provider_price_id.trim() : null,
+              d.billing !== "stripe"
+                ? undefined
+                : d.provider_price_id
+                  ? d.provider_price_id.trim()
+                  : null,
             device_limit: limit(d.devices),
             seat_limit: limit(d.seats),
             storage_bytes: storage,
@@ -146,6 +167,14 @@ function PlanDialog({
       void qc.invalidateQueries({ queryKey: pk.plans });
       onClose();
     },
+    onError: (err) => setError(err.message),
+  });
+  const move = useMutation({
+    mutationFn: () =>
+      unwrap(
+        client.POST("/v1/platform/plans/{id}/move-subscribers", { params: { path: { id: d.id } } }),
+      ),
+    meta: { silent: true },
     onError: (err) => setError(err.message),
   });
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD({ ...d, [k]: v });
@@ -215,6 +244,7 @@ function PlanDialog({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="paymentslk">payments.lk (self-serve, LKR)</SelectItem>
                   <SelectItem value="stripe">Stripe (self-serve)</SelectItem>
                   <SelectItem value="manual">Manual (sales-led)</SelectItem>
                 </SelectContent>
@@ -232,12 +262,48 @@ function PlanDialog({
                 />
               </div>
             )}
+            {d.billing === "paymentslk" && (
+              <div className="grid gap-1.5">
+                <Label htmlFor="plan-price">payments.lk price</Label>
+                <Input
+                  id="plan-price"
+                  value={d.provider_price_id || "Made when you save"}
+                  className="font-mono"
+                  readOnly
+                />
+              </div>
+            )}
           </div>
+          {d.billing === "paymentslk" && !isNew && (
+            <Alert variant="info">
+              <AlertDescription className="grid gap-2">
+                <span>
+                  A new price or interval makes a new price on payments.lk. Subscribers stay on
+                  their old price until you move them, from their next period.
+                </span>
+                <span className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => move.mutate()}
+                    disabled={move.isPending || !d.provider_price_id}
+                  >
+                    Move subscribers to the current price
+                  </Button>
+                  {move.data && (
+                    <span>
+                      {move.data.moved} moved
+                      {move.data.failed.length > 0 && `, ${move.data.failed.length} failed`}
+                    </span>
+                  )}
+                </span>
+              </AlertDescription>
+            </Alert>
+          )}
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="grid gap-1.5">
-              <Label htmlFor="plan-amount">
-                {d.billing === "stripe" ? "Per screen" : "Default monthly"}
-              </Label>
+              <Label htmlFor="plan-amount">{amountLabel(d.billing)}</Label>
               <Input
                 id="plan-amount"
                 inputMode="decimal"
@@ -290,7 +356,7 @@ function PlanDialog({
               </div>
             ))}
           </div>
-          {d.billing === "stripe" && (
+          {d.billing !== "manual" && (
             <div className="flex items-center justify-between gap-4 rounded-xl border p-3">
               <Label htmlFor="plan-self-serve" className="font-normal">
                 Offer it at signup and on the billing page
@@ -356,14 +422,12 @@ export function PlansPage() {
       accessorKey: "billing",
       header: "Billing",
       cell: ({ row }) =>
-        row.original.billing === "stripe" ? (
-          row.original.provider_price_id ? (
-            "Stripe"
-          ) : (
-            <span className="text-warning">Stripe · no price yet</span>
-          )
+        row.original.billing === "manual" ? (
+          kinds.manual
+        ) : row.original.provider_price_id ? (
+          kinds[row.original.billing]
         ) : (
-          "Manual"
+          <span className="text-warning">{kinds[row.original.billing]} · no price yet</span>
         ),
     },
     {
@@ -384,7 +448,7 @@ export function PlansPage() {
     <div className="grid gap-6">
       <PageHeader
         title="Plans"
-        description="What organizations can be on. Stripe plans are sold at signup; manual plans are sales-led contracts."
+        description="What organizations can be on. Self-serve plans are sold at signup and on the billing page; manual plans are sales-led contracts."
         actions={
           admin && (
             <Button className="rounded-full" onClick={() => setEditing({})}>
@@ -399,6 +463,7 @@ export function PlansPage() {
         loading={plans.isPending}
         onRowClick={admin ? (plan) => setEditing({ plan }) : undefined}
       />
+      <BillingSettingsCard admin={admin} />
       {editing && (
         <PlanDialog
           key={editing.plan?.id ?? "new"}
@@ -407,5 +472,89 @@ export function PlansPage() {
         />
       )}
     </div>
+  );
+}
+
+/** The platform's billing settings: trial screens, and where the app may buy. */
+function BillingSettingsCard({ admin }: { admin: boolean }) {
+  const qc = useQueryClient();
+  const settings = useQuery({
+    queryKey: pk.billingSettings,
+    queryFn: () => unwrap(client.GET("/v1/platform/billing-settings")),
+  });
+  const [screens, setScreens] = useState<string>();
+  const save = useMutation({
+    mutationFn: (body: Schemas["BillingSettingsUpdate"]) =>
+      unwrap(client.PATCH("/v1/platform/billing-settings", { body })),
+    meta: { success: "Billing settings saved" },
+    onSuccess: (data) => {
+      qc.setQueryData(pk.billingSettings, data);
+      setScreens(undefined);
+    },
+  });
+  const s = settings.data;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Trials and the mobile app</CardTitle>
+        <CardDescription>
+          A trial starts once a card is on file and lends this many screens. The app can sell plans
+          only where it's allowed; elsewhere it shows the plan and points to the web.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-4 sm:max-w-md">
+        {!s ? (
+          <span className="text-sm text-muted-foreground">Loading…</span>
+        ) : (
+          <>
+            <form
+              className="flex items-end gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (screens !== undefined) save.mutate({ trial_screens: Number(screens || 0) });
+              }}
+            >
+              <div className="grid flex-1 gap-1.5">
+                <Label htmlFor="trial-screens">Screens in a trial</Label>
+                <Input
+                  id="trial-screens"
+                  inputMode="numeric"
+                  value={screens ?? String(s.trial_screens)}
+                  onChange={(e) => setScreens(digits(e.target.value))}
+                  disabled={!admin}
+                />
+              </div>
+              {admin && (
+                <Button
+                  type="submit"
+                  variant="outline"
+                  disabled={screens === undefined || save.isPending}
+                >
+                  Save
+                </Button>
+              )}
+            </form>
+            {(["android", "ios"] as const).map((platform) => (
+              <div
+                key={platform}
+                className="flex items-center justify-between gap-4 rounded-xl border p-3"
+              >
+                <Label htmlFor={`checkout-${platform}`} className="font-normal">
+                  {platform === "android" ? "Android" : "iOS"} app can subscribe
+                </Label>
+                <Switch
+                  id={`checkout-${platform}`}
+                  checked={s.mobile_checkout[platform]}
+                  disabled={!admin || save.isPending}
+                  onCheckedChange={(v) =>
+                    save.mutate({ mobile_checkout: { ...s.mobile_checkout, [platform]: v } })
+                  }
+                />
+              </div>
+            ))}
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }

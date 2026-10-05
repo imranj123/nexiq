@@ -55,6 +55,7 @@ export const ok = {
   members: ["org", "members"] as const,
   invites: ["org", "invites"] as const,
   billing: ["org", "billing"] as const,
+  invoices: ["org", "billing", "invoices"] as const,
 };
 
 const byId = (id: string) => ({ params: { path: { id } } });
@@ -269,6 +270,15 @@ export function useBilling(refetchInterval?: number) {
     queryKey: ok.billing,
     queryFn: () => unwrap(client.GET("/v1/billing")),
     refetchInterval,
+  });
+}
+
+/** The organization's invoices from the payment provider (admins). */
+export function useInvoices(enabled: boolean) {
+  return useQuery({
+    queryKey: ok.invoices,
+    queryFn: () => unwrap(client.GET("/v1/billing/invoices")),
+    enabled,
   });
 }
 

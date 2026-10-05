@@ -38,6 +38,11 @@ const statuses: Record<string, { tone: Tone; label: string }> = {
   past_due: { tone: "warning", label: "Past due" },
   canceled: { tone: "destructive", label: "Canceled" },
   none: { tone: "secondary", label: "Not billed" },
+  // Invoices.
+  paid: { tone: "success", label: "Paid" },
+  open: { tone: "warning", label: "Due" },
+  void: { tone: "secondary", label: "Void" },
+  uncollectible: { tone: "destructive", label: "Unpaid" },
 };
 
 export function StatusBadge({ status, label }: { status: string; label?: string }) {

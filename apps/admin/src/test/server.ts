@@ -195,6 +195,10 @@ export const defaults = [
   api("get", "/v1/platform/rollouts", []),
   api("get", "/v1/signup/plans", [standardPlan]),
   api("get", "/v1/platform/plans", [{ ...standardPlan, organizations: 3 }]),
+  api("get", "/v1/platform/billing-settings", {
+    trial_screens: 1,
+    mobile_checkout: { android: true, ios: false },
+  }),
   api("get", "/v1/account/sessions", []),
   api("get", "/v1/reports/fleet", { claimed: 0, online: 0, history: [] }),
   api("get", "/v1/reports/plays", {

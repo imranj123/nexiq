@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPage } from "@/test/render";
-import { api, billingView, me, server } from "@/test/server";
+import { api, billingView, me, server, standardPlan } from "@/test/server";
 import { routes } from "./routes";
 
 const acme = {
@@ -130,6 +130,52 @@ describe("plans and billing", () => {
         billing: "manual",
         device_limit: 400,
       }),
+    );
+  });
+
+  it("moves a payments.lk plan's subscribers and sets where the app may buy", async () => {
+    const lk = {
+      ...standardPlan,
+      id: "lk-standard",
+      billing: "paymentslk" as const,
+      pricing: "flat" as const,
+      currency: "lkr",
+      unit_amount_cents: 450000,
+      provider_price_id: "price_lk2",
+      organizations: 4,
+    };
+    let moved = false;
+    let settings: unknown;
+    let patched: Record<string, unknown> = {};
+    server.use(
+      api("get", "/v1/platform/plans", [lk]),
+      api("patch", "/v1/platform/plans/{id}", async (req) => {
+        patched = (await req.json()) as Record<string, unknown>;
+        return lk;
+      }),
+      api("post", "/v1/platform/plans/{id}/move-subscribers", () => {
+        moved = true;
+        return { moved: 4, failed: [] };
+      }),
+      api("patch", "/v1/platform/billing-settings", async (req) => {
+        settings = await req.json();
+        return { trial_screens: 1, mobile_checkout: { android: true, ios: true } };
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage(routes, "/plans");
+    await user.click(await screen.findByText("Standard", {}, { timeout: 3000 }));
+    expect(screen.getByDisplayValue("price_lk2")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Move subscribers to the current price" }));
+    expect(await screen.findByText("4 moved")).toBeInTheDocument();
+    expect(moved).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(patched.name).toBe("Standard"));
+    expect(patched).not.toHaveProperty("provider_price_id");
+
+    await user.click(await screen.findByRole("switch", { name: "iOS app can subscribe" }));
+    await vi.waitFor(() =>
+      expect(settings).toEqual({ mobile_checkout: { android: true, ios: true } }),
     );
   });
 

@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPage } from "@/test/render";
-import { api, me, problem, server } from "@/test/server";
+import { api, billingView, me, problem, server, standardPlan } from "@/test/server";
 import { routes } from "./routes";
 
 const pages: [path: string, heading: string][] = [
@@ -129,6 +129,81 @@ describe("billing", () => {
     );
     expect(sent).toEqual({ plan: "pro" });
     vi.unstubAllGlobals();
+  });
+
+  it("asks for a card first, and offers the trial in rupees", async () => {
+    const lk = {
+      ...standardPlan,
+      id: "lk-standard",
+      billing: "paymentslk" as const,
+      pricing: "flat" as const,
+      unit_amount_cents: 450000,
+      currency: "lkr",
+    };
+    let sent: unknown;
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    server.use(
+      api("get", "/v1/billing", {
+        ...billingView,
+        status: "pending" as const,
+        trial_ends_at: undefined,
+        plan: "lk-standard",
+        plan_detail: lk,
+        plans: [lk],
+        provider: "paymentslk" as const,
+        entitlements: { ...billingView.entitlements, device_limit: 0 },
+      }),
+      api("post", "/v1/billing/checkout", async (req) => {
+        sent = await req.json();
+        return { url: "https://payments.lk/c/abc" };
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage(routes, "/billing");
+    expect(
+      await screen.findByText("Add a card to start your 14-day free trial"),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/LKR|Rs/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/per screen/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Start free trial" }));
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith("https://payments.lk/c/abc"));
+    expect(sent).toEqual({ plan: "lk-standard" });
+    vi.unstubAllGlobals();
+  });
+
+  it("lists invoices from the provider", async () => {
+    server.use(
+      api("get", "/v1/billing", {
+        ...billingView,
+        status: "active" as const,
+        trial_ends_at: undefined,
+        can_manage: true,
+        provider: "paymentslk" as const,
+        subscription: { id: "sub_1", cancel_at_period_end: false },
+      }),
+      api("get", "/v1/billing/invoices", {
+        items: [
+          {
+            id: "in_1",
+            number: "NX-0001",
+            status: "paid",
+            total_cents: 450000,
+            currency: "lkr",
+            created_at: "2026-10-01T00:00:05Z",
+            url: "https://payments.lk/i/in_1",
+          },
+        ],
+      }),
+    );
+    renderPage(routes, "/billing");
+    expect(await screen.findByText("NX-0001")).toBeInTheDocument();
+    expect(screen.getByText("Paid")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /View/ })).toHaveAttribute(
+      "href",
+      "https://payments.lk/i/in_1",
+    );
+    expect(screen.getByText(/From payments\.lk/)).toBeInTheDocument();
   });
 
   it("warns every member when payment is late", async () => {

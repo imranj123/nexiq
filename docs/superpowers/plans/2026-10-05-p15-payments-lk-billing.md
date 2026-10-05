@@ -330,8 +330,20 @@ A `plans.pricing` column holds `flat` or `per_screen`, and Stripe plans keep `pe
     `docs/runbooks/billing.md`.
   - **Still open:** whether checkout collects a card for a trialing subscription. The contract test
     logs it; `HasCard` keeps the org pending either way.
-- [ ] 6. Admin: the org billing page (LKR, invoices, neutral copy, card-first trial). The platform
-  pages: plans with prices, move subscribers, the trial-screens setting, and billing. Vitest, tsc, eslint, prettier.
+- [x] 6. Admin: the org billing page (LKR, invoices, neutral copy, card-first trial). The platform
+  pages: plans with prices, move subscribers, the trial-screens setting, and billing.
+  - Status: done.
+    - Org console:
+      - "Add a card to start your N-day free trial" for `pending`, with **Start free trial**;
+      - flat prices in LKR;
+      - an Invoices card linking to payments.lk;
+      - a banner across the console for `pending`.
+    - Signup copy now says the card comes with the first screen.
+    - Platform console:
+      - payments.lk as a billing kind, its price shown read-only and made on save;
+      - **Move subscribers to the current price**;
+      - a card for trial screens and where the app may buy.
+    - Vitest: 183 pass. tsc, eslint and prettier are clean. Vitest, tsc, eslint, prettier.
 - [ ] 7. Mobile: `src/lib/billing` API and hooks, the Billing screen (Android, iOS, web fallback),
   the More row, the banner link, the auth session and polling. Jest, tsc, palette, and a device
   run with a sandbox key.
