@@ -290,3 +290,17 @@ func (s *Store) SetBillingEventCursor(ctx context.Context, provider string, seen
 		 ON CONFLICT (provider) DO UPDATE SET seen_until = excluded.seen_until, updated_at = now()`, provider, seenUntil)
 	return err
 }
+
+// OrgsSubscribedTo lists the organizations on a plan with a subscription at
+// provider that is still running.
+func (s *Store) OrgsSubscribedTo(ctx context.Context, planID, provider string) ([]*Organization, error) {
+	rows, err := s.db.Query(ctx,
+		`SELECT `+orgColumns+` FROM organizations
+		  WHERE plan = $1 AND billing_provider = $2 AND billing_subscription_id IS NOT NULL
+		    AND billing_status IN ('trialing', 'active', 'past_due') AND deleted_at IS NULL
+		  ORDER BY id`, planID, provider)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (*Organization, error) { return scanOrg(r) })
+}

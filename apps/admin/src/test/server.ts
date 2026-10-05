@@ -100,6 +100,7 @@ export const billingView = {
   plans: [standardPlan, { ...standardPlan, id: "pro", name: "Pro", unit_amount_cents: 3500 }],
   can_manage: false,
   available: true,
+  mobile_checkout: { android: true, ios: false },
 };
 
 /** An organization that is paid up (or not billed). */

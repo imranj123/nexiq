@@ -223,7 +223,9 @@ type BillingView struct {
 	CanManage bool       `json:"can_manage" doc:"There is a customer at the provider, so the billing portal opens."`
 	Available bool       `json:"available" doc:"Online payment is set up on this installation."`
 	Provider  string     `json:"provider,omitempty" enum:"stripe,paymentslk" doc:"Who takes the payments here."`
-	Note      string     `json:"note,omitempty" doc:"Staff's note (platform console)."`
+	// MobileCheckout says where the mobile app may start a purchase.
+	MobileCheckout MobileCheckout `json:"mobile_checkout" doc:"Where the mobile app may buy a plan; elsewhere it shows the plan and points to the web."`
+	Note           string         `json:"note,omitempty" doc:"Staff's note (platform console)."`
 }
 
 func (s *server) billingView(ctx context.Context, o *store.Organization, forStaff bool) (*BillingView, error) {
@@ -271,6 +273,11 @@ func (s *server) billingView(ctx context.Context, o *store.Organization, forStaf
 	}
 	if s.payments != nil {
 		v.Provider = s.payments.Name()
+	}
+	if m, err := s.store.MobileCheckout(ctx); err != nil {
+		return nil, err
+	} else if s.payments != nil {
+		v.MobileCheckout = MobileCheckout{Android: m.Android, IOS: m.IOS}
 	}
 	if forStaff {
 		v.Note = b.Note
@@ -645,7 +652,13 @@ func (s *server) createPlan(ctx context.Context, in *struct{ Body PlanCreate }) 
 			p.Pricing = billing.Flat
 		}
 	}
+	if madeByCloud(p.Billing) && p.ProviderPriceID != "" {
+		return nil, problem(http.StatusUnprocessableEntity, CodeValidation, "payments.lk prices are made by the cloud from the plan's amount.")
+	}
 	if err := checkPlan(p); err != nil {
+		return nil, err
+	}
+	if err := s.ensurePrice(ctx, &p, nil); err != nil {
 		return nil, err
 	}
 	out, err := s.store.CreatePlan(ctx, p)
@@ -670,7 +683,11 @@ func (s *server) updatePlan(ctx context.Context, in *struct {
 	if err != nil {
 		return nil, err
 	}
+	before := *p
 	b := in.Body
+	if madeByCloud(p.Billing) && b.ProviderPriceID.Set {
+		return nil, problem(http.StatusUnprocessableEntity, CodeValidation, "payments.lk prices are made by the cloud from the plan's amount.")
+	}
 	set := func(dst *string, v *string) {
 		if v != nil {
 			*dst = strings.TrimSpace(*v)
@@ -725,11 +742,18 @@ func (s *server) updatePlan(ctx context.Context, in *struct {
 	if err := checkPlan(*p); err != nil {
 		return nil, err
 	}
+	if err := s.ensurePrice(ctx, p, &before); err != nil {
+		return nil, err
+	}
 	out, err := s.store.UpdatePlan(ctx, *p)
 	if err != nil {
 		return nil, planWriteError(err)
 	}
-	if err := s.auditIn(ctx, s.store, "", "plan.updated", "plan", out.ID, nil); err != nil {
+	var details map[string]any
+	if out.ProviderPriceID != before.ProviderPriceID {
+		details = map[string]any{"price": out.ProviderPriceID, "previous_price": before.ProviderPriceID}
+	}
+	if err := s.auditIn(ctx, s.store, "", "plan.updated", "plan", out.ID, details); err != nil {
 		return nil, err
 	}
 	return &bodyOut[PlanView]{Body: toPlanView(out, true)}, nil

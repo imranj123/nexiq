@@ -319,6 +319,7 @@ func register(api huma.API, d Deps) {
 	s.registerPlatform(api)
 	s.registerPlans(api)
 	s.registerBilling(api)
+	s.registerBillingExtras(api)
 	s.registerSignup(api)
 	s.registerOTA(api)
 	s.registerDevices(api)

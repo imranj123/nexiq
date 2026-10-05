@@ -171,8 +171,8 @@ func init() {
 	add(org(viewer), "get-update-policy", "get-device-update", "list-device-updates")
 	add(org(publisher), "update-device-os")
 	add(org(admin), "update-update-policy")
-	// Billing: admins see it, owners pay. Stripe signs its webhook.
-	add(org(admin), "get-billing")
+	// Billing: admins see it, owners pay. Each provider signs its webhook.
+	add(org(admin), "get-billing", "list-billing-invoices")
 	add(org(owner), "create-checkout-session", "create-portal-session")
 	add(public(), "stripe-webhook", "paymentslk-webhook")
 	// Self-serve signup on app.
@@ -183,7 +183,7 @@ func init() {
 	add(staff(), "list-inventory", "get-inventory-device", "get-platform-stats", "get-platform-series",
 		"list-orgs", "get-platform-org", "list-platform-org-members", "list-platform-org-workspaces",
 		"list-staff", "list-support-sessions", "search-audit", "list-staff-invites",
-		"list-plans", "get-platform-org-billing",
+		"list-plans", "get-platform-org-billing", "get-billing-settings",
 		"list-os-releases", "list-rollouts", "get-rollout", "list-platform-device-updates")
 	add(staff(), "start-support-session", "end-support-session")
 	// Signage-aware dunning: an organization that has not paid keeps its
@@ -218,7 +218,7 @@ func init() {
 		"unassign-inventory-device", "retire-inventory-device",
 		"create-platform-org", "update-platform-org", "change-org-slug", "suspend-org", "reactivate-org",
 		"delete-org", "restore-org", "invite-staff", "update-staff", "revoke-staff-invite", "check-slug",
-		"create-plan", "update-plan", "update-platform-org-billing",
+		"create-plan", "update-plan", "update-platform-org-billing", "move-plan-subscribers", "update-billing-settings",
 		"create-os-release", "sign-os-release-parts", "complete-os-release-upload", "yank-os-release",
 		"create-rollout", "pause-rollout", "resume-rollout", "cancel-rollout")
 }

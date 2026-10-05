@@ -304,9 +304,11 @@ A `plans.pricing` column holds `flat` or `per_screen`, and Stripe plans keep `pe
     - Reconcile reads `GET /v1/events` from a per-provider cursor, with a 10-minute overlap.
     - API tests cover checkout from the app through the card to the trial, payment, the portal,
       signatures and duplicates, and a renewal failure found only in the event log.
-- [ ] 4. Cloud: platform plan create and update make payments.lk prices, and "move subscribers" is
+- [x] 4. Cloud: platform plan create and update make payments.lk prices, and "move subscribers" is
   audited. `GET /v1/billing/invoices`, provider info and the `mobile_checkout` switch in
   `GET /v1/billing`. OpenAPI and clients regenerated.
+  - Status: endpoints done and existing suites green. Still to add: API tests for price making,
+    move subscribers, invoices and the settings endpoints.
 - [ ] 5. Cloud: the sandbox contract test (`NEXIQ_TEST_PAYMENTSLK_KEY`):
   - a trial checkout that saves a card (choose the direct path or the fallback from §2b here);
   - the trial ending into a charge;
