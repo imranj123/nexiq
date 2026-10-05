@@ -157,3 +157,52 @@ func TestLinkReadsTheSignalAndAddress(t *testing.T) {
 		t.Fatalf("offline link %+v %v", l, err)
 	}
 }
+
+// A change of network never deletes the saved one before the new one is
+// kept: a wrong password used to leave a screen with no Wi-Fi at all.
+func TestStageCommitAndRollBack(t *testing.T) {
+	r := &recorder{}
+	n := &netmgr.NetMgr{Runner: r, Iface: "wlan0", SecretDir: t.TempDir()}
+	ctx := context.Background()
+	if err := n.StageJoin(ctx, "Venue-5G", "hunter22", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.CommitJoin(ctx); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"connection down nexiq-ap",
+		"connection delete nexiq-wifi-next",
+		"connection add type wifi ifname wlan0 con-name nexiq-wifi-next autoconnect no ssid Venue-5G wifi-sec.key-mgmt wpa-psk",
+		"connection up nexiq-wifi-next passwd-file",
+		"connection delete nexiq-wifi",
+		"connection modify nexiq-wifi-next connection.id nexiq-wifi connection.autoconnect yes",
+	}
+	check := func(want []string) {
+		t.Helper()
+		if len(r.calls) != len(want) {
+			t.Fatalf("calls %v", r.calls)
+		}
+		for i, c := range r.calls {
+			if line := strings.Join(c, " "); !strings.HasPrefix(line, want[i]) || strings.Contains(line, "hunter22") {
+				t.Fatalf("call %d: %s, want %s (and no passphrase)", i, line, want[i])
+			}
+		}
+	}
+	check(want)
+	for i, c := range r.calls[:4] {
+		if strings.Join(c, " ") == "connection delete nexiq-wifi" {
+			t.Fatalf("call %d deleted the saved network before the new one was kept", i)
+		}
+	}
+
+	r.calls = nil
+	if err := n.RollbackJoin(ctx); err != nil {
+		t.Fatal(err)
+	}
+	check([]string{
+		"connection down nexiq-wifi-next",
+		"connection delete nexiq-wifi-next",
+		"connection up nexiq-wifi",
+	})
+}

@@ -14,6 +14,7 @@ import (
 	"github.com/nexiq/signage/daemon/internal/hal/fake"
 	"github.com/nexiq/signage/daemon/internal/identity"
 	"github.com/nexiq/signage/daemon/internal/setup"
+	"github.com/nexiq/signage/protocol/devicewire"
 )
 
 // backend is a screen that joins whatever it's given.
@@ -54,14 +55,45 @@ func (b *backend) Status() setup.Status {
 	return b.status
 }
 
-type owner struct{ joined []setup.Wifi }
+type owner struct {
+	mu       sync.Mutex
+	joined   []setup.Wifi
+	change   *devicewire.WifiChange
+	commands []string
+	after    int
+}
 
 func (o *owner) Org() string { return "org_acme" }
-func (o *owner) ChangeWifi(_ context.Context, w setup.Wifi) error {
+func (o *owner) ChangeWifi(w setup.Wifi) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
 	o.joined = append(o.joined, w)
+	o.change = &devicewire.WifiChange{State: devicewire.WifiJoining, SSID: w.SSID, At: time.Now()}
 	return nil
 }
+
+func (o *owner) WifiStatus() *devicewire.WifiChange {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.change == nil {
+		return nil
+	}
+	c := *o.change
+	return &c
+}
+
+func (o *owner) setChange(c devicewire.WifiChange) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.change = &c
+}
 func (o *owner) Identify() error { return nil }
+func (o *owner) Command(name string, args json.RawMessage, user string) (json.RawMessage, func(), error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.commands = append(o.commands, name+" "+string(args)+" "+user)
+	return nil, func() { o.mu.Lock(); o.after++; o.mu.Unlock() }, nil
+}
 
 type fixture struct {
 	radio  *fake.BLE
@@ -255,8 +287,97 @@ func TestTheOwnerServiceNeedsAnOwnerGrant(t *testing.T) {
 	if err := c.Call("provision", map[string]any{}, nil); !refused(err, "unknown_op") {
 		t.Fatalf("provision on the owner service: %v", err)
 	}
-	if err := c.Call("wifi", map[string]string{"ssid": "New", "psk": "a new passphrase"}, nil); err != nil || len(own.joined) != 1 {
-		t.Fatalf("wifi: %v %v", err, own.joined)
+	var accepted struct{ Accepted bool }
+	if err := c.Call("wifi", map[string]string{"ssid": "New", "psk": "a new passphrase"}, &accepted); err != nil || len(own.joined) != 1 || !accepted.Accepted {
+		t.Fatalf("wifi: %v %v %+v", err, own.joined, accepted)
+	}
+	if !f.info(t, c, "command") {
+		t.Fatal("Info doesn't list command")
+	}
+}
+
+func (f *fixture) info(t *testing.T, c *blesetup.Client, op string) bool {
+	t.Helper()
+	for _, o := range c.Info().Ops {
+		if o == op {
+			return true
+		}
+	}
+	return false
+}
+
+// A change of network answers at once and reports its progress as wifi
+// events; wifi_status has the latest for a phone that reconnects.
+func TestWifiChangesReportProgress(t *testing.T) {
+	own := &owner{}
+	f := newFixture(t, own)
+	c, _ := f.dial(t)
+	if err := c.Call("grant", map[string]string{"grant": f.grant(t, c, blesetup.GrantOwner, f.id.ID(), "org_acme")}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var idle struct{ State string }
+	if err := c.Call("wifi_status", nil, &idle); err != nil || idle.State != "idle" {
+		t.Fatalf("wifi_status before a change: %+v %v", idle, err)
+	}
+	if err := c.Call("wifi", map[string]string{"ssid": "New", "psk": "a new passphrase"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	own.setChange(devicewire.WifiChange{State: devicewire.WifiFailed, SSID: "New", Error: devicewire.WifiErrNoInternet, Restored: "Old", At: time.Now()})
+	deadline := time.After(3 * time.Second)
+	for {
+		select {
+		case e := <-c.Events():
+			if e.Event != "wifi" {
+				continue
+			}
+			raw, _ := json.Marshal(e.Body)
+			var ch devicewire.WifiChange
+			_ = json.Unmarshal(raw, &ch)
+			if ch.State != devicewire.WifiFailed {
+				continue
+			}
+			if ch.Restored != "Old" || ch.Error != devicewire.WifiErrNoInternet {
+				t.Fatalf("event %+v", ch)
+			}
+			var st devicewire.WifiChange
+			if err := c.Call("wifi_status", nil, &st); err != nil || st.State != devicewire.WifiFailed {
+				t.Fatalf("wifi_status %+v %v", st, err)
+			}
+			return
+		case <-deadline:
+			t.Fatal("no wifi event")
+		}
+	}
+}
+
+// Scoped grants: a remote grant runs commands but can't change Wi-Fi, and
+// only the remote's commands run at all.
+func TestOwnerGrantScopes(t *testing.T) {
+	own := &owner{}
+	f := newFixture(t, own)
+	c, _ := f.dial(t)
+	tok, _ := blesetup.SignGrant(blesetup.Grant{
+		V: 1, KeyID: "test", Type: blesetup.GrantOwner, Device: f.id.ID(), Nonce: c.Info().SetupNonce, Org: "org_acme",
+		User: "user_1", Expires: time.Now().Add(10 * time.Minute).Unix(), Scopes: []string{blesetup.ScopeRemote},
+	}, f.key)
+	if err := c.Call("grant", map[string]string{"grant": tok}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Call("wifi", map[string]string{"ssid": "New", "psk": "a new passphrase"}, nil); !refused(err, "forbidden") {
+		t.Fatalf("wifi with a remote grant: %v", err)
+	}
+	if err := c.Call("command", map[string]any{"name": "key", "args": map[string]string{"key": "ok"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"clear_cache", "factory_reset", "wifi", "nonsense"} {
+		if err := c.Call("command", map[string]any{"name": name}, nil); !refused(err, "forbidden") {
+			t.Fatalf("command %s: %v", name, err)
+		}
+	}
+	own.mu.Lock()
+	defer own.mu.Unlock()
+	if len(own.commands) != 1 || own.commands[0] != `key {"key":"ok"} user_1` || own.after != 1 {
+		t.Fatalf("commands %v after %d", own.commands, own.after)
 	}
 }
 

@@ -22,14 +22,18 @@ var Capabilities = []string{"manifest.v1", "schedule", "pop", "display_power", "
 func (c *cloud) Hello() devicewire.Hello {
 	a := (*Agent)(c)
 	st := a.state.Get()
-	caps := Capabilities
+	caps := append([]string(nil), Capabilities...)
 	if a.ota.Supported() {
-		caps = append(append([]string(nil), Capabilities...), "ota")
+		caps = append(caps, "ota")
+	}
+	sealingKey := ""
+	if a.sealing != nil {
+		caps, sealingKey = append(caps, "wifi"), a.sealing.PublicBase64()
 	}
 	h := devicewire.Hello{
 		Board: a.o.Board, Slot: a.o.Slot, Capabilities: caps, Timezone: st.Timezone, Compatible: a.o.Compatible,
 		Versions:    devicewire.Versions{OS: a.o.OSVersion, Daemon: a.o.Version, Player: a.o.PlayerVersion},
-		PopAckedSeq: a.journal.Acked(), ClaimIntent: st.ClaimIntent,
+		PopAckedSeq: a.journal.Acked(), ClaimIntent: st.ClaimIntent, SealingKey: sealingKey,
 	}
 	if m := a.manifests.Current(); m != nil {
 		h.ManifestVersion = m.Version
@@ -261,6 +265,39 @@ func (a *Agent) run(c devicewire.Command, result *devicewire.CommandResult) func
 			return func() {}
 		}
 		a.player.Publish(playerapi.EventCommand, playerapi.Command{Name: c.Name, Args: orEmpty(c.Args)})
+	case devicewire.CommandWifi:
+		var args struct {
+			Sealed string `json:"sealed"`
+		}
+		if a.sealing == nil {
+			result.Status = devicewire.CommandUnsupported
+			return func() {}
+		}
+		_ = json.Unmarshal(orEmpty(c.Args), &args)
+		creds, err := a.sealing.Open(a.o.Identity.ID(), args.Sealed)
+		if err != nil {
+			fail("the sealed credentials don't open on this screen")
+			return func() {}
+		}
+		w := setup.Wifi{SSID: creds.SSID, PSK: creds.PSK, Hidden: creds.Hidden}
+		if code, detail := setup.Validate(setup.Request{Wifi: &w}); code != "" {
+			fail(detail)
+			return func() {}
+		}
+		a.mu.Lock()
+		busy := a.wifiBusy
+		a.mu.Unlock()
+		if busy {
+			fail(errWifiBusy.Detail)
+			return func() {}
+		}
+		result.Result = json.RawMessage(`{"accepted":true}`)
+		// After the result is sent: the switch takes the link down.
+		return func() {
+			if err := a.changeWifi(w); err != nil {
+				a.log.Warn("wifi change", "err", err)
+			}
+		}
 	case devicewire.CommandClearCache:
 		if err := a.assets.Clear(); err != nil {
 			fail(err.Error())

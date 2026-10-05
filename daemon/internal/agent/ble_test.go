@@ -139,6 +139,8 @@ func TestBluetoothSetupEndToEnd(t *testing.T) {
 	if err := oc.Call("wifi", map[string]string{"ssid": "Other", "psk": "another passphrase"}, nil); err != nil {
 		t.Fatal(err)
 	}
+	// Kept only once the cloud answers on the new network.
+	waitWifi(t, oc, devicewire.WifiJoined)
 	if joined, _ := r.net.Connected(context.Background()); joined != "Other" {
 		t.Fatalf("joined %q", joined)
 	}
@@ -147,6 +149,16 @@ func TestBluetoothSetupEndToEnd(t *testing.T) {
 	}
 	if st := r.state(); st.IdentifyUntil == nil {
 		t.Fatal("identify didn't reach the TV")
+	}
+	// The remote, nearby: the same commands as through the cloud.
+	if err := oc.Call("command", map[string]any{"name": "display_power", "args": map[string]bool{"on": false}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if r.state().DisplayOn {
+		t.Fatal("display_power over Bluetooth didn't reach the TV")
+	}
+	if err := oc.Call("command", map[string]any{"name": "key", "args": map[string]string{"key": "sideways"}}, nil); err == nil {
+		t.Fatal("a bad key was accepted")
 	}
 }
 
@@ -162,5 +174,30 @@ func TestNoBluetoothFallsBackToTheSetupNetwork(t *testing.T) {
 	eventually(t, "the setup network", func() bool { ssid, _ := r.net.AP(); return ssid != "" })
 	if st := r.state(); st.BLE != nil {
 		t.Fatalf("BLE shown without a radio: %+v", st.BLE)
+	}
+}
+
+// waitWifi follows a phone's wifi events until one in state arrives.
+func waitWifi(t *testing.T, c *blesetup.Client, state string) devicewire.WifiChange {
+	t.Helper()
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case e := <-c.Events():
+			if e.Event != "wifi" {
+				continue
+			}
+			raw, _ := json.Marshal(e.Body)
+			var ch devicewire.WifiChange
+			_ = json.Unmarshal(raw, &ch)
+			if ch.State == state {
+				return ch
+			}
+			if ch.State == devicewire.WifiFailed || ch.State == devicewire.WifiJoined {
+				t.Fatalf("wifi change ended %+v, want %s", ch, state)
+			}
+		case <-deadline:
+			t.Fatalf("no wifi event %s", state)
+		}
 	}
 }

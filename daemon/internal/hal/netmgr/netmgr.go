@@ -28,6 +28,9 @@ const APConnection = "nexiq-ap"
 // StationConnection is the venue network's NetworkManager profile.
 const StationConnection = "nexiq-wifi"
 
+// StagedConnection is a network being tried beside StationConnection.
+const StagedConnection = "nexiq-wifi-next"
+
 // Runner runs nmcli; tests replace it.
 type Runner interface {
 	Run(ctx context.Context, args ...string) ([]byte, error)
@@ -95,9 +98,48 @@ func (n *NetMgr) Scan(ctx context.Context) ([]hal.Network, error) {
 func (n *NetMgr) Join(ctx context.Context, ssid, psk string, hidden bool) error {
 	_, _ = n.run(ctx, QueryTimeout, "connection", "down", APConnection)
 	_, _ = n.run(ctx, QueryTimeout, "connection", "delete", StationConnection)
+	return n.connect(ctx, StationConnection, true, ssid, psk, hidden)
+}
+
+// StageJoin implements hal.Net: the new network gets its own profile, with
+// autoconnect off until CommitJoin, so a reboot mid-change comes back on
+// the saved network.
+func (n *NetMgr) StageJoin(ctx context.Context, ssid, psk string, hidden bool) error {
+	_, _ = n.run(ctx, QueryTimeout, "connection", "down", APConnection)
+	_, _ = n.run(ctx, QueryTimeout, "connection", "delete", StagedConnection)
+	return n.connect(ctx, StagedConnection, false, ssid, psk, hidden)
+}
+
+// CommitJoin implements hal.Net: the staged profile replaces the saved one.
+func (n *NetMgr) CommitJoin(ctx context.Context) error {
+	_, _ = n.run(ctx, QueryTimeout, "connection", "delete", StationConnection)
+	if _, err := n.run(ctx, QueryTimeout, "connection", "modify", StagedConnection,
+		"connection.id", StationConnection, "connection.autoconnect", "yes"); err != nil {
+		return fmt.Errorf("wifi commit: %w", err)
+	}
+	return nil
+}
+
+// RollbackJoin implements hal.Net.
+func (n *NetMgr) RollbackJoin(ctx context.Context) error {
+	_, _ = n.run(ctx, QueryTimeout, "connection", "down", StagedConnection)
+	_, _ = n.run(ctx, QueryTimeout, "connection", "delete", StagedConnection)
+	if _, err := n.run(ctx, ConnectTimeout, "connection", "up", StationConnection); err != nil {
+		return fmt.Errorf("wifi rollback: %w", err)
+	}
+	return nil
+}
+
+// connect adds a station profile with its security spelled out and brings
+// it up.
+func (n *NetMgr) connect(ctx context.Context, name string, autoconnect bool, ssid, psk string, hidden bool) error {
+	auto := "no"
+	if autoconnect {
+		auto = "yes"
+	}
 	args := []string{
 		"connection", "add", "type", "wifi", "ifname", n.Iface,
-		"con-name", StationConnection, "autoconnect", "yes", "ssid", ssid,
+		"con-name", name, "autoconnect", auto, "ssid", ssid,
 	}
 	if hidden {
 		args = append(args, "802-11-wireless.hidden", "yes")
@@ -108,7 +150,7 @@ func (n *NetMgr) Join(ctx context.Context, ssid, psk string, hidden bool) error 
 	if _, err := n.run(ctx, QueryTimeout, args...); err != nil {
 		return fmt.Errorf("wifi join: %w", err)
 	}
-	up := []string{"connection", "up", StationConnection}
+	up := []string{"connection", "up", name}
 	if psk != "" {
 		file, err := n.secretFile(psk)
 		if err != nil {
