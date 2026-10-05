@@ -87,4 +87,58 @@ type Subscription struct {
 	TrialEnd          *time.Time
 	CurrentPeriodEnd  *time.Time
 	CancelAtPeriodEnd bool
+	// HasCard says whether renewals have a card to charge, when the
+	// provider says (payments.lk); nil when it doesn't (Stripe, whose
+	// checkout always takes one).
+	HasCard *bool
+}
+
+// The optional parts of a provider, checked with a type assertion: what
+// the platform console and the app use beyond subscribing.
+
+// PriceMaker makes the provider's price for a plan.
+type PriceMaker interface {
+	CreatePrice(ctx context.Context, p PriceSpec) (string, error)
+}
+
+// PriceSpec is a plan's price.
+type PriceSpec struct {
+	// Key makes a repeat of the same request return the same price.
+	Key             string
+	ProductName     string
+	UnitAmountCents int64
+	// Interval is "month" or "year".
+	Interval string
+}
+
+// PlanChanger moves a subscription to another price from its next period.
+type PlanChanger interface {
+	ChangePrice(ctx context.Context, subscriptionID, priceID string) error
+}
+
+// InvoiceLister lists a customer's invoices, newest first.
+type InvoiceLister interface {
+	Invoices(ctx context.Context, customerID string, limit int) ([]Invoice, error)
+}
+
+// Invoice is what the consoles and the app show of an invoice.
+type Invoice struct {
+	ID          string
+	Number      string
+	Status      string
+	TotalCents  int64
+	Currency    string
+	PeriodStart *time.Time
+	PeriodEnd   *time.Time
+	CreatedAt   time.Time
+	// URL is the provider's page for it: to read, download or pay.
+	URL string
+}
+
+// EventLister reads the provider's own log of events, for webhooks that
+// never arrived.
+type EventLister interface {
+	// EventsSince returns the events created at or after since, oldest
+	// first, each as the raw body its webhook would carry.
+	EventsSince(ctx context.Context, since time.Time) ([][]byte, error)
 }

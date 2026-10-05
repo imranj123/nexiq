@@ -274,9 +274,24 @@ A `plans.pricing` column holds `flat` or `per_screen`, and Stripe plans keep `pe
     card-first rule. It never starts dunning.
   - **Merge order:** P14 uses migration 00029, so this needs P14 merged first (goose refuses gaps). Migration 00030 (renames, `billing_events`, CHECKs) with its
   migration test. Store and job renames, and `StatusFrom(provider)`. Stripe tests still green.
-- [ ] 2. Cloud: the `paymentslk` client and `Provider` (with `CreatePrice` and `ChangePlan`), the webhook verifier with tests from a
+- [x] 2. Cloud: the `paymentslk` client and `Provider` (with `CreatePrice` and `ChangePlan`), the webhook verifier with tests from a
   fixed vector (cross-checked with the Node SDK's `verifyWebhookSignature`), and the fake's
   payments.lk events.
+  - Status: done.
+    - `billing/paymentslk`: Bearer auth and an idempotency key on every write.
+    - Retries of 429, 500, 503 and `idempotency_key_in_progress` with the same key, honouring `Retry-After`.
+    - Errors are kept as payments.lk sends them, `traceId` included.
+    - Optional provider parts: `PriceMaker`, `PlanChanger`, `InvoiceLister`, `EventLister`.
+    - The webhook verifier is checked against a vector made by `@payments-lk/node` 0.4.1.
+    - The fake plays payments.lk.
+  - **Finding:** payments.lk signs webhooks exactly as Stripe does (`t=…,v1=…`, HMAC-SHA256 of
+    `"t.body"`, 300 s), so `billing.VerifySignature` serves both.
+  - **Deviation:** `ChangePlan` is named `ChangePrice`.
+  - **Deviation:** payments.lk plans must be flat. `SetQuantity` answers `ErrPerScreen`, since its
+    API updates quantities per subscription, not per item.
+  - **Added:** a subscription reports `HasCard` (payments.lk's `cardId`). A trial reported before
+    its card is saved keeps the org `pending`, so nothing is lent without a card, whichever checkout
+    path task 5 confirms.
 - [ ] 3. Cloud: config, wiring in `assemble.go`, the webhook route and job, the `/v1/events`
   catch-up in reconcile, and `return: web|app` with the allowlist.
 - [ ] 4. Cloud: platform plan create and update make payments.lk prices, and "move subscribers" is

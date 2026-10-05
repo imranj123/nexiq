@@ -556,6 +556,10 @@ func checkPlan(p store.Plan) error {
 	if p.Pricing != billing.PerScreen && p.Pricing != billing.Flat {
 		return problem(http.StatusUnprocessableEntity, CodeValidation, "pricing is per_screen or flat.")
 	}
+	if p.Billing == billing.PaymentsLK && p.Pricing != billing.Flat {
+		return problem(http.StatusUnprocessableEntity, CodeValidation,
+			"payments.lk plans are flat: the plan's price, with its screen limit.")
+	}
 	return nil
 }
 

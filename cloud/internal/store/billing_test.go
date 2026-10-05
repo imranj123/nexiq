@@ -250,6 +250,45 @@ func TestAPendingOrganizationNeedsACardFirst(t *testing.T) {
 	}
 }
 
+// payments.lk can report a trial before its card is saved: the
+// organization stays pending until the card is there.
+func TestATrialWithoutACardStaysPending(t *testing.T) {
+	f := newTrust(t)
+	ctx := context.Background()
+	o, err := f.s.CreateOrgWith(ctx, store.NewOrg{
+		Name: "Lanka", Slug: "lankaco", Plan: "standard", BillingStatus: billing.StatusPending,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.SetBillingCustomer(ctx, o.ID, billing.PaymentsLK, "cus_lk1"); err != nil {
+		t.Fatal(err)
+	}
+	end := time.Now().Add(14 * 24 * time.Hour).UTC().Truncate(time.Second)
+	noCard, card := false, true
+	sub := &billing.Subscription{
+		ID: "sub_lk1", CustomerID: "cus_lk1", Status: "trialing", PriceID: "price_lk1", Quantity: 1,
+		UnitAmountCents: 450000, Interval: "month", TrialEnd: &end, HasCard: &noCard,
+	}
+	res, err := f.s.ApplySubscription(ctx, o.ID, billing.PaymentsLK, sub, time.Now())
+	if err != nil || !res.Applied || res.Org.Billing.Status != billing.StatusPending || res.Org.Billing.PastDueSince != nil {
+		t.Fatalf("without a card: %+v %v", res.Org.Billing, err)
+	}
+	sub.HasCard = &card
+	res, err = f.s.ApplySubscription(ctx, o.ID, billing.PaymentsLK, sub, time.Now())
+	b := res.Org.Billing
+	if err != nil || b.Status != billing.StatusTrialing || b.Provider != billing.PaymentsLK || b.SubscriptionID != "sub_lk1" ||
+		b.TrialEndsAt == nil || !b.TrialEndsAt.Equal(end) || b.MRRCents != 0 {
+		t.Fatalf("with a card: %+v %v", b, err)
+	}
+	if got, err := f.s.OrgByBillingCustomer(ctx, billing.PaymentsLK, "cus_lk1"); err != nil || got.ID != o.ID {
+		t.Fatalf("by customer: %v %v", got, err)
+	}
+	if _, err := f.s.OrgByBillingCustomer(ctx, billing.Stripe, "cus_lk1"); err == nil {
+		t.Fatal("another provider's customer matched")
+	}
+}
+
 func TestInvitationsStopAtTheSeatLimit(t *testing.T) {
 	f := newTrust(t)
 	ctx := context.Background()

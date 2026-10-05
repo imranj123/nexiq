@@ -146,6 +146,11 @@ func (s *Store) ApplySubscription(ctx context.Context, orgID, provider string, s
 		if !ok {
 			return nil
 		}
+		if status == billing.StatusTrialing && sub.HasCard != nil && !*sub.HasCard {
+			// A trial with no card behind it lends no screens: the screens
+			// are ours, so it waits for the card like a new signup.
+			status = billing.StatusPending
+		}
 		cur := o.Billing.SubscriptionID
 		if cur != "" && cur != sub.ID && status == billing.StatusCanceled {
 			// A subscription it replaced ended: not news.
