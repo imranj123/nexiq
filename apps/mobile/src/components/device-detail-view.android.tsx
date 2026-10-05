@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { relativeTime } from "@/lib/relative-time";
 import { Box, Column, Icon, ModalBottomSheet, Row, Text, type ModalBottomSheetRef } from "@expo/ui/jetpack-compose";
 import {
   background,
@@ -133,9 +134,7 @@ export function DeviceDetailView({
   const hasTelemetry = Object.keys(tel).length > 0;
   const health = deviceHealth(tel);
   const name = device.name || device.id;
-  const lastSeen = device.last_seen
-    ? new Date(device.last_seen).toLocaleString()
-    : "—";
+  const lastSeen = device.last_seen ? relativeTime(device.last_seen) : "—";
   const layout = layoutOptions.find(
     (option) => option.id === (device.layout_id ?? null),
   );
