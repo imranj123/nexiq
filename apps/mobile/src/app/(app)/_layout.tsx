@@ -30,6 +30,7 @@ export default function AppStackLayout() {
       <Stack.Screen name="device-updates/[id]" options={{ title: "Update History" }} />
       <Stack.Screen name="organization" options={{ title: "Organizations" }} />
       <Stack.Screen name="billing" options={{ title: "Billing" }} />
+      <Stack.Screen name="billing-history" options={{ title: "Bill History" }} />
       <Stack.Screen name="delete-account" options={{ title: "Delete Account" }} />
       {/* iOS: a floating card (a partial-height sheet is inset on iOS 26, with
           Liquid Glass), the way AirPods pairing appears. Android: a

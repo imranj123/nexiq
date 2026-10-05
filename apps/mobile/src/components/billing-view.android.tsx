@@ -1,7 +1,7 @@
-import { Column, Icon } from "@expo/ui/jetpack-compose";
-import { fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
+import { Box, Icon } from "@expo/ui/jetpack-compose";
+import { background, clickable, clip, Shapes, size } from "@expo/ui/jetpack-compose/modifiers";
 import { palette } from "@/theme/material";
-import { M3Banner, M3Button, M3Loading, M3Screen } from "@/components/m3";
+import { M3Banner, M3Loading, M3Screen } from "@/components/m3";
 import {
   BigValue,
   Card,
@@ -14,7 +14,15 @@ import {
   StatusPill,
   stateColors,
 } from "@/components/m3/cards.android";
-import { billingStanding, formatMoney, isSubscribed, planPrice, subscribeLabel } from "@/lib/billing";
+import {
+  addCardLabel,
+  billingDay,
+  billingStanding,
+  formatMoney,
+  invoiceLines,
+  isSubscribed,
+  planPrice,
+} from "@/lib/billing";
 import type { Billing } from "@/lib/api";
 import type { BillingViewProps } from "./billing-view-types";
 
@@ -35,24 +43,40 @@ function statusLabel(b: Billing): { label: string; color: string } {
   return { label: "Not billed", color: palette.onSurfaceVariant };
 }
 
-function day(iso?: string): string {
-  return iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" }) : "—";
+/** A round tonal button on the hero card: opens the plan on the web. */
+function OpenOnWeb({ onPress }: { onPress: () => void }) {
+  return (
+    <Box
+      modifiers={[size(48, 48), clip(Shapes.Material.Cookie4Sided), background(palette.onPrimaryContainer), clickable(onPress)]}
+      contentAlignment="center"
+    >
+      <Icon source={require("@/assets/icons/open_in_new.xml")} size={22} tint={palette.primaryContainer} />
+    </Box>
+  );
+}
+
+/** Its place in a connected run of n cards. */
+function place(i: number, n: number): "top" | "middle" | "bottom" | undefined {
+  if (n <= 1) return undefined;
+  return i === 0 ? "top" : i === n - 1 ? "bottom" : "middle";
 }
 
 /**
- * Billing for Android, in the card language: the plan on the headline card
- * with where it stands connected beneath it, usage as one connected run,
- * the plans to buy, and invoices. iOS draws the same in `ios/billing-view.tsx`.
+ * Billing for Android, in Material 3 Expressive: the current plan on the
+ * headline card with where it stands connected beneath it, then paying, then
+ * usage and the bill history. iOS draws the same in `ios/billing-view.tsx`.
  */
 export function BillingView({
   billing: b,
   invoices,
   owner,
-  canBuy,
+  canPay,
   busy,
-  onBuy,
-  onManage,
-  onOpenInvoice,
+  onAddCard,
+  onManagePayment,
+  onPayInvoice,
+  onOpenConsole,
+  onOpenHistory,
   onBack,
   message,
   onDismissMessage,
@@ -79,31 +103,66 @@ export function BillingView({
   const standing = billingStanding(b);
   const subscribed = isSubscribed(b);
   const status = statusLabel(b);
-  const buyable = !subscribed && b.plans.length > 0;
-  const usage: { label: string; used: number; limit?: number | null; icon: number }[] = [
+  const due = invoices.filter((i) => i.status === "open");
+
+  // Paying: the card first, or what's due and the card, in one connected run.
+  const pay: { key: string; title: string; caption: string; icon: number; onPress: () => void }[] = [];
+  if (owner && b.available) {
+    if (b.status === "pending") {
+      pay.push({
+        key: "card",
+        title: addCardLabel(b),
+        caption: canPay ? "Securely with payments.lk" : "On the web, in Billing",
+        icon: require("@/assets/icons/credit_card.xml"),
+        onPress: canPay ? onAddCard : onOpenConsole,
+      });
+    }
+    for (const inv of due) {
+      pay.push({
+        key: inv.id,
+        title: `Pay ${formatMoney(inv.total_cents, inv.currency)}`,
+        caption: `${inv.number || "Invoice"} · due since ${billingDay(inv.created_at)}`,
+        icon: require("@/assets/icons/receipt_long.xml"),
+        onPress: canPay ? () => onPayInvoice(inv) : onOpenConsole,
+      });
+    }
+    if (subscribed || b.status === "past_due") {
+      pay.push({
+        key: "portal",
+        title: "Manage payment",
+        caption: "Card, receipts and what's due",
+        icon: require("@/assets/icons/credit_card.xml"),
+        onPress: canPay ? onManagePayment : onOpenConsole,
+      });
+    }
+  }
+
+  const usage = [
     { label: "Screens", used: b.usage.devices, limit: b.entitlements.device_limit, icon: require("@/assets/icons/monitor.xml") },
     { label: "Seats", used: b.usage.seats, limit: b.entitlements.seat_limit, icon: require("@/assets/icons/group.xml") },
   ];
+  const latest = invoices[0];
 
   return screen(
     <>
-      {/* The plan and where it stands are one card in parts. */}
+      {/* The current plan and where it stands: one card in parts. */}
       <Card tone="hero" spacing={14} group={standing ? "top" : undefined}>
         <CardRow>
           <Grow>
-            <CardCaption tone="hero">Plan</CardCaption>
-            <BigValue value={b.plan_detail.name} size={36} tone="hero" />
+            <CardCaption tone="hero">Current plan</CardCaption>
+            <BigValue value={b.plan_detail.name} size={34} tone="hero" />
           </Grow>
-          <IconBlob icon={require("@/assets/icons/workspace_premium.xml")} shape="sunny" emphasis size={56} tone="hero" />
+          {b.console_url ? <OpenOnWeb onPress={onOpenConsole} /> : null}
         </CardRow>
         <CardRow>
           <StatusPill tone="hero" color={status.color} label={status.label} />
         </CardRow>
         <CardCaption tone="hero">
           {subscribed
-            ? `${planPrice(b.plan_detail)} · ${b.subscription.cancel_at_period_end ? "ends" : "renews"} ${day(b.subscription.current_period_end)}`
+            ? `${planPrice(b.plan_detail)} · ${b.subscription.cancel_at_period_end ? "ends" : "renews"} ${billingDay(b.subscription.current_period_end)}`
             : planPrice(b.plan_detail)}
         </CardCaption>
+        <CardCaption tone="hero">Change the plan on the web, in Billing.</CardCaption>
       </Card>
       {standing ? (
         <Card tone="tonal" group="bottom" spacing={6}>
@@ -112,9 +171,23 @@ export function BillingView({
         </Card>
       ) : null}
 
+      {pay.length ? <CardHeading title="Payment" /> : null}
+      {pay.map((row, i) => (
+        <Card key={row.key} group={place(i, pay.length)} onPress={busy ? undefined : row.onPress}>
+          <CardRow>
+            <IconBlob icon={row.icon} shape="cookie" emphasis={i === 0} size={44} />
+            <Grow>
+              <CardTitle>{row.title}</CardTitle>
+              <CardCaption>{busy === row.key ? "Opening…" : row.caption}</CardCaption>
+            </Grow>
+            <Icon source={require("@/assets/icons/open_in_new.xml")} size={20} tint={palette.onSurfaceVariant} />
+          </CardRow>
+        </Card>
+      ))}
+
       <CardHeading title="Usage" />
       {usage.map((u, i) => (
-        <Card key={u.label} group={i === 0 ? "top" : "bottom"}>
+        <Card key={u.label} group={place(i, usage.length)}>
           <CardRow>
             <IconBlob icon={u.icon} shape="circle" size={44} />
             <Grow>
@@ -125,100 +198,25 @@ export function BillingView({
         </Card>
       ))}
 
-      {owner && subscribed && b.can_manage ? (
-        <Card onPress={onManage}>
-          <CardRow>
-            <IconBlob icon={require("@/assets/icons/credit_card.xml")} shape="cookie" size={44} />
-            <Grow>
-              <CardTitle>Manage subscription</CardTitle>
-              <CardCaption>Card, plan and cancellation</CardCaption>
-            </Grow>
-            <Icon source={require("@/assets/icons/open_in_new.xml")} size={20} tint={palette.onSurfaceVariant} />
-          </CardRow>
-        </Card>
-      ) : null}
-
-      {buyable ? (
-        <>
-          <CardHeading title="Plans" count={b.plans.length} />
-          {!canBuy ? (
-            <Card tone="tonal" spacing={6}>
-              <CardTitle tone="tonal">{owner ? "Subscribe on the web" : "An owner subscribes"}</CardTitle>
-              <CardCaption tone="tonal">
-                {owner
-                  ? "Choose or change your plan in Billing on the web console."
-                  : "Owners choose the plan, here or on the web."}
-              </CardCaption>
-            </Card>
-          ) : null}
-          {b.plans.map((p, i) => (
-            <Card key={p.id} group={b.plans.length === 1 ? undefined : i === 0 ? "top" : i === b.plans.length - 1 ? "bottom" : "middle"} spacing={10}>
-              <CardRow>
-                <Grow>
-                  <CardTitle>{p.name}</CardTitle>
-                  <CardCaption>{planPrice(p)}</CardCaption>
-                </Grow>
-                {p.id === b.plan ? <StatusPill label="Current" /> : null}
-              </CardRow>
-              <CardCaption>
-                {[
-                  p.device_limit == null ? "Unlimited screens" : `Up to ${p.device_limit} screens`,
-                  p.trial_days > 0 ? `${p.trial_days}-day free trial` : "",
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </CardCaption>
-              {canBuy ? (
-                <Column modifiers={[fillMaxWidth()]}>
-                  <M3Button title={subscribeLabel(b, p)} loading={busy === p.id} onPress={() => onBuy(p)} />
-                </Column>
-              ) : null}
-            </Card>
-          ))}
-        </>
-      ) : null}
-
       {b.can_manage ? (
         <>
-          <CardHeading title="Invoices" count={invoices.length || undefined} />
-          {invoices.length === 0 ? (
-            <Card>
-              <CardCaption>No invoices yet.</CardCaption>
-            </Card>
-          ) : (
-            invoices.map((inv, i) => (
-              <Card
-                key={inv.id}
-                onPress={inv.url ? () => onOpenInvoice(inv) : undefined}
-                group={invoices.length === 1 ? undefined : i === 0 ? "top" : i === invoices.length - 1 ? "bottom" : "middle"}
-              >
-                <CardRow>
-                  <IconBlob icon={require("@/assets/icons/receipt_long.xml")} shape="circle" size={40} />
-                  <Grow>
-                    <CardTitle>{`${formatMoney(inv.total_cents, inv.currency)} · ${inv.number || "Invoice"}`}</CardTitle>
-                    <CardCaption>{`${day(inv.created_at)} · ${invoiceStatus(inv.status)}`}</CardCaption>
-                  </Grow>
-                  {inv.url ? <Icon source={require("@/assets/icons/open_in_new.xml")} size={20} tint={palette.onSurfaceVariant} /> : null}
-                </CardRow>
-              </Card>
-            ))
-          )}
+          <CardHeading title="Bills" />
+          <Card onPress={onOpenHistory}>
+            <CardRow>
+              <IconBlob icon={require("@/assets/icons/receipt_long.xml")} shape="clover" size={44} />
+              <Grow>
+                <CardTitle>Bill history</CardTitle>
+                <CardCaption>
+                  {latest
+                    ? `${invoices.length} bill${invoices.length === 1 ? "" : "s"} · latest ${invoiceLines(latest).caption}`
+                    : "No bills yet"}
+                </CardCaption>
+              </Grow>
+              <Icon source={require("@/assets/icons/chevron_right.xml")} size={24} tint={palette.onSurfaceVariant} />
+            </CardRow>
+          </Card>
         </>
       ) : null}
     </>,
   );
-}
-
-function invoiceStatus(status: string): string {
-  switch (status) {
-    case "paid":
-      return "Paid";
-    case "open":
-      return "Due";
-    case "void":
-      return "Void";
-    case "uncollectible":
-      return "Unpaid";
-  }
-  return "Draft";
 }

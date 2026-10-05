@@ -3076,6 +3076,11 @@ export interface components {
             /** @description There is a customer at the provider, so the billing portal opens. */
             can_manage: boolean;
             /**
+             * Format: uri
+             * @description The org console's billing page: where owners change the plan, the card or cancel.
+             */
+            console_url?: string;
+            /**
              * @description overdue: a banner; locked: editing refused; frozen: every change refused. Screens keep playing.
              * @enum {string}
              */

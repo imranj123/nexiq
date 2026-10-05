@@ -1,21 +1,19 @@
 import { M3Banner, M3Button, M3Loading, M3Row, M3Screen, M3Section } from "@/components/m3";
-import { billingStanding, formatMoney, isSubscribed, planPrice, subscribeLabel } from "@/lib/billing";
+import { addCardLabel, billingDay, billingStanding, formatMoney, isSubscribed, planPrice } from "@/lib/billing";
 import type { BillingViewProps } from "./billing-view-types";
-
-function day(iso?: string): string {
-  return iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" }) : "—";
-}
 
 /** Billing from the kit, for the web build. */
 export function BillingView({
   billing: b,
   invoices,
   owner,
-  canBuy,
+  canPay,
   busy,
-  onBuy,
-  onManage,
-  onOpenInvoice,
+  onAddCard,
+  onManagePayment,
+  onPayInvoice,
+  onOpenConsole,
+  onOpenHistory,
   onBack,
   message,
   onDismissMessage,
@@ -33,6 +31,7 @@ export function BillingView({
   }
   const standing = billingStanding(b);
   const subscribed = isSubscribed(b);
+  const due = invoices.filter((i) => i.status === "open");
   return (
     <M3Screen
       title="Billing"
@@ -42,9 +41,38 @@ export function BillingView({
       onRefresh={onRefresh}
       snackbar={{ message, actionLabel: "Retry", onAction: onRetry, onDismiss: onDismissMessage }}
     >
-      <M3Section label="Plan" />
-      <M3Row index={0} count={standing ? 2 : 1} title={b.plan_detail.name} meta={planPrice(b.plan_detail)} />
+      <M3Section label="Current plan" />
+      <M3Row
+        index={0}
+        count={standing ? 2 : 1}
+        title={b.plan_detail.name}
+        meta={
+          subscribed
+            ? `${planPrice(b.plan_detail)} · renews ${billingDay(b.subscription.current_period_end)}`
+            : planPrice(b.plan_detail)
+        }
+        onPress={b.console_url ? onOpenConsole : undefined}
+      />
       {standing ? <M3Row index={1} count={2} title={standing.title} meta={standing.body} /> : null}
+      {owner && b.available ? (
+        <>
+          <M3Section label="Payment" />
+          {b.status === "pending" ? (
+            <M3Button title={addCardLabel(b)} loading={busy === "card"} onPress={canPay ? onAddCard : onOpenConsole} />
+          ) : null}
+          {due.map((inv) => (
+            <M3Button
+              key={inv.id}
+              title={`Pay ${formatMoney(inv.total_cents, inv.currency)}`}
+              loading={busy === inv.id}
+              onPress={canPay ? () => onPayInvoice(inv) : onOpenConsole}
+            />
+          ))}
+          {subscribed || b.status === "past_due" ? (
+            <M3Button title="Manage payment" variant="outlined" loading={busy === "portal"} onPress={canPay ? onManagePayment : onOpenConsole} />
+          ) : null}
+        </>
+      ) : null}
       <M3Section label="Usage" />
       <M3Row
         index={0}
@@ -58,35 +86,10 @@ export function BillingView({
         title="Seats"
         meta={b.entitlements.seat_limit == null ? `${b.usage.seats} in use` : `${b.usage.seats} of ${b.entitlements.seat_limit}`}
       />
-      {owner && subscribed && b.can_manage ? (
-        <M3Button title="Manage subscription" variant="outlined" loading={busy === "portal"} onPress={onManage} />
-      ) : null}
-      {!subscribed && b.plans.length > 0 ? (
+      {b.can_manage ? (
         <>
-          <M3Section label="Plans" />
-          {b.plans.map((p, i) => (
-            <M3Row key={p.id} index={i} count={b.plans.length} title={p.name} meta={planPrice(p)} />
-          ))}
-          {canBuy
-            ? b.plans.map((p) => (
-                <M3Button key={p.id} title={`${subscribeLabel(b, p)}: ${p.name}`} loading={busy === p.id} onPress={() => onBuy(p)} />
-              ))
-            : null}
-        </>
-      ) : null}
-      {b.can_manage && invoices.length > 0 ? (
-        <>
-          <M3Section label="Invoices" />
-          {invoices.map((inv, i) => (
-            <M3Row
-              key={inv.id}
-              index={i}
-              count={invoices.length}
-              title={`${formatMoney(inv.total_cents, inv.currency)} · ${inv.number || "Invoice"}`}
-              meta={day(inv.created_at)}
-              onPress={inv.url ? () => onOpenInvoice(inv) : undefined}
-            />
-          ))}
+          <M3Section label="Bills" />
+          <M3Row index={0} count={1} title="Bill history" meta={`${invoices.length} bills`} onPress={onOpenHistory} />
         </>
       ) : null}
     </M3Screen>

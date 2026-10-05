@@ -1,12 +1,13 @@
-import { Button, ContentUnavailableView, Image, Text, VStack } from "@expo/ui/swift-ui";
+import { Button, ContentUnavailableView, Image, VStack } from "@expo/ui/swift-ui";
 import { buttonStyle, controlSize, font, foregroundStyle, frame } from "@expo/ui/swift-ui/modifiers";
+import type { SFSymbol } from "sf-symbols-typescript";
 import { palette } from "@/theme/material";
 import { M3Skeleton } from "@/components/m3";
 import type { Billing } from "@/lib/api";
-import { billingStanding, formatMoney, isSubscribed, planPrice, subscribeLabel } from "@/lib/billing";
+import { addCardLabel, billingDay, billingStanding, formatMoney, invoiceLines, isSubscribed, planPrice } from "@/lib/billing";
 import type { BillingViewProps } from "../billing-view-types";
 import { BigValue, Card, CardCaption, CardHeading, CardPage, CardRow, CardTitle, IconBubble, Spacer, StatusPill } from "./surfaces";
-import { ButtonSpinner, FILL } from "./shared";
+import { FILL } from "./shared";
 
 const ONLINE = "#34c759";
 
@@ -26,28 +27,29 @@ function statusLabel(b: Billing): { label: string; color: string } {
   return { label: "Not Billed", color: palette.onSurfaceVariant };
 }
 
-function day(iso?: string): string {
-  return iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" }) : "—";
-}
-
-function invoiceStatus(status: string): string {
-  return { paid: "Paid", open: "Due", void: "Void", uncollectible: "Unpaid" }[status] ?? "Draft";
-}
+const chevron = (name: SFSymbol = "chevron.right") => (
+  <Image
+    systemName={name}
+    modifiers={[font({ textStyle: "footnote", weight: "semibold" }), foregroundStyle({ type: "hierarchical", style: "tertiary" })]}
+  />
+);
 
 /**
- * Billing for iOS, in the card language: the plan on the headline card,
- * where it stands, usage, the plans to buy, and invoices. A purchase opens
- * the provider's page in the system's authentication sheet.
+ * Billing for iOS, in the card language: the current plan on the headline
+ * card (with the web billing page a tap away), paying, usage, and the bill
+ * history.
  */
 export function BillingView({
   billing: b,
   invoices,
   owner,
-  canBuy,
+  canPay,
   busy,
-  onBuy,
-  onManage,
-  onOpenInvoice,
+  onAddCard,
+  onManagePayment,
+  onPayInvoice,
+  onOpenConsole,
+  onOpenHistory,
   message,
   onDismissMessage,
   onRetry,
@@ -73,6 +75,38 @@ export function BillingView({
   const standing = billingStanding(b);
   const subscribed = isSubscribed(b);
   const status = statusLabel(b);
+  const due = invoices.filter((i) => i.status === "open");
+  const pay: { key: string; title: string; caption: string; symbol: SFSymbol; onPress: () => void }[] = [];
+  if (owner && b.available) {
+    if (b.status === "pending") {
+      pay.push({
+        key: "card",
+        title: addCardLabel(b),
+        caption: canPay ? "Securely with payments.lk" : "On the web, in Billing",
+        symbol: "creditcard",
+        onPress: canPay ? onAddCard : onOpenConsole,
+      });
+    }
+    for (const inv of due) {
+      pay.push({
+        key: inv.id,
+        title: `Pay ${formatMoney(inv.total_cents, inv.currency)}`,
+        caption: `${inv.number || "Invoice"} · due since ${billingDay(inv.created_at)}`,
+        symbol: "doc.text",
+        onPress: canPay ? () => onPayInvoice(inv) : onOpenConsole,
+      });
+    }
+    if (subscribed || b.status === "past_due") {
+      pay.push({
+        key: "portal",
+        title: "Manage Payment",
+        caption: "Card, receipts and what’s due",
+        symbol: "creditcard",
+        onPress: canPay ? onManagePayment : onOpenConsole,
+      });
+    }
+  }
+  const latest = invoices[0];
 
   return (
     <CardPage
@@ -85,11 +119,15 @@ export function BillingView({
       <Card tone="hero" spacing={12}>
         <CardRow>
           <VStack alignment="leading" spacing={2}>
-            <CardCaption>Plan</CardCaption>
+            <CardCaption>Current Plan</CardCaption>
             <BigValue value={b.plan_detail.name} size={34} />
           </VStack>
           <Spacer />
-          <IconBubble systemName="rosette" emphasis size={52} tone="hero" />
+          {b.console_url ? (
+            <Button onPress={onOpenConsole} modifiers={[buttonStyle("glass"), controlSize("large")]}>
+              <Image systemName="arrow.up.right" modifiers={[font({ weight: "semibold" })]} />
+            </Button>
+          ) : null}
         </CardRow>
         <CardRow>
           <StatusPill tone="hero" color={status.color} label={status.label} />
@@ -97,9 +135,10 @@ export function BillingView({
         </CardRow>
         <CardCaption>
           {subscribed
-            ? `${planPrice(b.plan_detail)} · ${b.subscription.cancel_at_period_end ? "ends" : "renews"} ${day(b.subscription.current_period_end)}`
+            ? `${planPrice(b.plan_detail)} · ${b.subscription.cancel_at_period_end ? "ends" : "renews"} ${billingDay(b.subscription.current_period_end)}`
             : planPrice(b.plan_detail)}
         </CardCaption>
+        <CardCaption>Change the plan on the web, in Billing.</CardCaption>
       </Card>
 
       {standing ? (
@@ -113,6 +152,27 @@ export function BillingView({
             <Spacer />
           </CardRow>
         </Card>
+      ) : null}
+
+      {pay.length ? (
+        <>
+          <CardHeading title="Payment" />
+          <Card>
+            {pay.map((row, i) => (
+              <Button key={row.key} onPress={busy ? undefined : row.onPress} modifiers={[buttonStyle("plain")]}>
+                <CardRow>
+                  <IconBubble systemName={row.symbol} emphasis={i === 0} size={40} />
+                  <VStack alignment="leading" spacing={2}>
+                    <CardTitle>{row.title}</CardTitle>
+                    <CardCaption>{busy === row.key ? "Opening…" : row.caption}</CardCaption>
+                  </VStack>
+                  <Spacer />
+                  {chevron("arrow.up.right")}
+                </CardRow>
+              </Button>
+            ))}
+          </Card>
+        </>
       ) : null}
 
       <CardHeading title="Usage" />
@@ -141,82 +201,23 @@ export function BillingView({
         </CardRow>
       </Card>
 
-      {owner && subscribed && b.can_manage ? (
-        <Button onPress={onManage} modifiers={[buttonStyle("glass"), controlSize("large"), frame({ maxWidth: FILL })]}>
-          {busy === "portal" ? (
-            <ButtonSpinner prominent={false} />
-          ) : (
-            <Text modifiers={[font({ weight: "semibold" }), frame({ maxWidth: FILL })]}>Manage Subscription</Text>
-          )}
-        </Button>
-      ) : null}
-
-      {!subscribed && b.plans.length > 0 ? (
-        <>
-          <CardHeading title="Plans" count={b.plans.length} />
-          {!canBuy ? (
-            <Card>
-              <CardTitle>{owner ? "Subscribe on the Web" : "An Owner Subscribes"}</CardTitle>
-              <CardCaption>
-                {owner ? "Choose or change your plan in Billing on the web console." : "Owners choose the plan, here or on the web."}
-              </CardCaption>
-            </Card>
-          ) : null}
-          {b.plans.map((p) => (
-            <Card key={p.id} spacing={10}>
-              <CardRow>
-                <VStack alignment="leading" spacing={2}>
-                  <CardTitle>{p.name}</CardTitle>
-                  <CardCaption>{planPrice(p)}</CardCaption>
-                </VStack>
-                <Spacer />
-                {p.id === b.plan ? <StatusPill label="Current" /> : null}
-              </CardRow>
-              <CardCaption>
-                {[p.device_limit == null ? "Unlimited screens" : `Up to ${p.device_limit} screens`, p.trial_days > 0 ? `${p.trial_days}-day free trial` : ""]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </CardCaption>
-              {canBuy ? (
-                <Button onPress={() => onBuy(p)} modifiers={[buttonStyle("glassProminent"), controlSize("large"), frame({ maxWidth: FILL })]}>
-                  {busy === p.id ? (
-                    <ButtonSpinner />
-                  ) : (
-                    <Text modifiers={[font({ weight: "semibold" }), frame({ maxWidth: FILL })]}>{subscribeLabel(b, p)}</Text>
-                  )}
-                </Button>
-              ) : null}
-            </Card>
-          ))}
-        </>
-      ) : null}
-
       {b.can_manage ? (
         <>
-          <CardHeading title="Invoices" count={invoices.length || undefined} />
-          <Card>
-            {invoices.length === 0 ? (
-              <CardCaption>No invoices yet.</CardCaption>
-            ) : (
-              invoices.map((inv) => (
-                <Button key={inv.id} onPress={() => onOpenInvoice(inv)} modifiers={[buttonStyle("plain")]}>
-                  <CardRow>
-                    <IconBubble systemName="doc.text" size={36} />
-                    <VStack alignment="leading" spacing={2}>
-                      <CardTitle>{`${formatMoney(inv.total_cents, inv.currency)} · ${inv.number || "Invoice"}`}</CardTitle>
-                      <CardCaption>{`${day(inv.created_at)} · ${invoiceStatus(inv.status)}`}</CardCaption>
-                    </VStack>
-                    <Spacer />
-                    {inv.url ? (
-                      <Image
-                        systemName="arrow.up.right"
-                        modifiers={[font({ textStyle: "footnote", weight: "semibold" }), foregroundStyle({ type: "hierarchical", style: "tertiary" })]}
-                      />
-                    ) : null}
-                  </CardRow>
-                </Button>
-              ))
-            )}
+          <CardHeading title="Bills" />
+          <Card onPress={onOpenHistory}>
+            <CardRow>
+              <IconBubble systemName="doc.text" size={40} />
+              <VStack alignment="leading" spacing={2}>
+                <CardTitle>Bill History</CardTitle>
+                <CardCaption>
+                  {latest
+                    ? `${invoices.length} bill${invoices.length === 1 ? "" : "s"} · latest ${invoiceLines(latest).caption}`
+                    : "No bills yet"}
+                </CardCaption>
+              </VStack>
+              <Spacer />
+              {chevron()}
+            </CardRow>
           </Card>
         </>
       ) : null}
