@@ -86,7 +86,8 @@ func TestPaymentsLKCheckoutFromTheAppStartsTheTrialWithTheCard(t *testing.T) {
 	f := newLKFixture(t)
 
 	b := f.acme(t, http.MethodGet, "/v1/billing", "")
-	if b.code != http.StatusOK || b.body["status"] != "pending" || b.body["provider"] != "paymentslk" {
+	if b.code != http.StatusOK || b.body["status"] != "pending" || b.body["provider"] != "paymentslk" ||
+		!strings.HasSuffix(b.body["console_url"].(string), "/billing") {
 		t.Fatalf("billing: %d %s", b.code, b.raw)
 	}
 	if plans, _ := b.body["plans"].([]any); len(plans) != 1 || plans[0].(map[string]any)["id"] != "lk-standard" {

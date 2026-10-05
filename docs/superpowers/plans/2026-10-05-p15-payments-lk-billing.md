@@ -365,6 +365,15 @@ A `plans.pricing` column holds `flat` or `per_screen`, and Stripe plans keep `pe
     - Four new icons, each mapped to an SF Symbol.
     - tsc 0, jest 122 pass, the palette check and eslint are clean.
   - **Open:** the device run with a sandbox key (the drill's step 6).
+  - **Changed with you (2026-10-06):** the app shows **only the current plan**. Plans are changed in
+    the org console on the web: `GET /v1/billing` gives `console_url`, and the plan card opens it.
+    - Paying stays in the app for owners, where `mobile_checkout` allows:
+      - **Add card and start trial** (checkout of the current plan);
+      - **Pay** for each open invoice;
+      - **Manage payment** (the portal).
+    - Elsewhere these open the web billing page.
+    - **Bill history** is its own page (`billing-history`), with every invoice to read, and Pay
+      on the ones due.
 - [x] 8. Deploy and docs: Helm values and schema, compose, `.env.production.example`, runbook,
   go/no-go.
   - Status: done.

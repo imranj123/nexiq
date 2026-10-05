@@ -4,13 +4,17 @@ import {
   billingCaption,
   billingNotice,
   billingStanding,
-  canBuyHere,
+  addCardLabel,
+  consoleBillingURL,
+  canPayHere,
+  invoiceLines,
+  invoiceStatus,
+  owesNow,
   checkoutDone,
   claimRefusal,
   isSubscribed,
   planPrice,
   returnScheme,
-  subscribeLabel,
   waitForBilling,
 } from "../billing";
 
@@ -86,13 +90,13 @@ describe("the card-first trial", () => {
     const b = billing();
     expect(billingNotice(b)).toMatch(/Add a card in Billing/);
     expect(billingStanding(b)?.title).toBe("Add a card to start your 14-day free trial");
-    expect(subscribeLabel(b, plan)).toBe("Start free trial");
+    expect(addCardLabel(b)).toBe("Add card and start trial");
+    expect(addCardLabel(billing({ plan_detail: { ...plan, trial_days: 0 } }))).toBe("Add card and subscribe");
     expect(isSubscribed(b)).toBe(false);
     expect(billingCaption(b)).toBe("Add a card to start your trial");
     // A checkout started but not paid is still not a subscription.
     expect(isSubscribed(billing({ subscription: { id: "sub_1", cancel_at_period_end: false } }))).toBe(false);
     expect(isSubscribed(billing({ status: "trialing", subscription: { id: "sub_1", cancel_at_period_end: false } }))).toBe(true);
-    expect(subscribeLabel(billing({ status: "canceled" }), plan)).toBe("Subscribe");
   });
 
   it("prices flat plans in rupees, and per-screen ones per screen", () => {
@@ -101,12 +105,24 @@ describe("the card-first trial", () => {
     expect(planPrice({ ...plan, pricing: "per_screen", currency: "usd", unit_amount_cents: 2000 })).toMatch(/20 per screen a month$/);
   });
 
-  it("sells only where the platform allows the app to", () => {
-    expect(canBuyHere(billing(), "android")).toBe(true);
-    expect(canBuyHere(billing(), "ios")).toBe(false);
-    expect(canBuyHere(billing({ mobile_checkout: { android: true, ios: true } }), "ios")).toBe(true);
-    expect(canBuyHere(billing({ available: false }), "android")).toBe(false);
-    expect(canBuyHere(billing(), "web")).toBe(false);
+  it("takes payments only where the platform allows the app to", () => {
+    expect(canPayHere(billing(), "android")).toBe(true);
+    expect(canPayHere(billing(), "ios")).toBe(false);
+    expect(canPayHere(billing({ mobile_checkout: { android: true, ios: true } }), "ios")).toBe(true);
+    expect(canPayHere(billing({ available: false }), "android")).toBe(false);
+    expect(canPayHere(billing(), "web")).toBe(false);
+  });
+
+  it("knows when a bill is due, and how to show one", () => {
+    const paid = { id: "in_1", number: "NX-0001", status: "paid", total_cents: 450000, currency: "lkr", created_at: "2026-10-01T00:00:00Z" };
+    expect(owesNow(billing({ status: "active" }), [paid])).toBe(false);
+    expect(owesNow(billing({ status: "active" }), [{ ...paid, status: "open" }])).toBe(true);
+    expect(owesNow(billing({ status: "past_due", dunning: "overdue" }), [])).toBe(true);
+    expect(invoiceStatus("open")).toBe("Due");
+    expect(invoiceStatus("uncollectible")).toBe("Unpaid");
+    const line = invoiceLines(paid as never);
+    expect(line.title).toMatch(/4,500.*· NX-0001$/);
+    expect(line.caption).toMatch(/· Paid$/);
   });
 
   it("explains a claim refused for billing", () => {
@@ -152,5 +168,24 @@ describe("waitForBilling", () => {
     );
     expect(res.changed).toBe(false);
     expect(n).toBe(5);
+  });
+});
+
+describe("consoleBillingURL", () => {
+  it("uses the cloud's own link, or the organization's host beside the API's", () => {
+    expect(consoleBillingURL("https://acme.nexiqcloud.com/billing", "https://api.nexiqcloud.com", "acme")).toBe(
+      "https://acme.nexiqcloud.com/billing",
+    );
+    expect(consoleBillingURL(undefined, "https://api.nexiqcloud.com", "acme")).toBe("https://acme.nexiqcloud.com/billing");
+    expect(consoleBillingURL(undefined, "https://api.staging.nexiq.app", "acme")).toBe("https://acme.staging.nexiq.app/billing");
+  });
+
+  it("is unknown for a local cloud by address, or without an organization", () => {
+    expect(consoleBillingURL(undefined, "http://127.0.0.1:8787", "acme")).toBeUndefined();
+    expect(consoleBillingURL(undefined, "https://api.nexiqcloud.com", undefined)).toBeUndefined();
+  });
+
+  it("takes no payments in the app from a cloud that predates it", () => {
+    expect(canPayHere({ ...billing(), mobile_checkout: undefined } as unknown as Billing, "android")).toBe(false);
   });
 });

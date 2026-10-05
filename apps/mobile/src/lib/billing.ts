@@ -1,4 +1,4 @@
-import type { Billing, BillingPlan } from "@/lib/api";
+import type { Billing, BillingPlan, Invoice } from "@/lib/api";
 
 /** What an organization's billing state looks like to the app. */
 export interface BillingState {
@@ -58,9 +58,14 @@ export function planPrice(p: BillingPlan): string {
   return p.pricing === "flat" ? `${amount} a ${p.interval}` : `${amount} per screen a ${p.interval}`;
 }
 
-/** The plan's button: the card-first trial, or a plain subscription. */
-export function subscribeLabel(b: Billing, p: BillingPlan): string {
-  return b.status === "pending" && p.trial_days > 0 ? "Start free trial" : "Subscribe";
+/** The add-card button: the card-first trial, or a plain subscription. */
+export function addCardLabel(b: Billing): string {
+  return b.plan_detail.trial_days > 0 ? "Add card and start trial" : "Add card and subscribe";
+}
+
+/** Whether there is a bill to pay now: dunning, or an open invoice. */
+export function owesNow(b: Billing, invoices: { status: string }[]): boolean {
+  return b.dunning !== "good" || invoices.some((i) => i.status === "open");
 }
 
 /** Whether it is subscribed (a card is behind it), not merely started. */
@@ -69,12 +74,13 @@ export function isSubscribed(b: Billing): boolean {
 }
 
 /**
- * Whether this phone may start a purchase: online payment is set up, and
- * the platform allows the app to sell here (App Store and Play rules differ;
- * staff switch it in the platform console).
+ * Whether this phone may take a payment: online payment is set up, and the
+ * platform allows the app to (App Store and Play rules differ; staff switch
+ * it in the platform console). Elsewhere payments are on the web.
  */
-export function canBuyHere(b: Billing, platform: string): boolean {
-  if (!b.available) return false;
+export function canPayHere(b: Billing, platform: string): boolean {
+  // A cloud from before P15 says nothing about the app: no payments here.
+  if (!b.available || !b.mobile_checkout) return false;
   if (platform === "ios") return b.mobile_checkout.ios;
   if (platform === "android") return b.mobile_checkout.android;
   return false;
@@ -175,4 +181,50 @@ export function billingCaption(billing: BillingState | undefined): string {
       return "Canceled";
   }
   return "Plan, payment and invoices";
+}
+
+/** An invoice's status, as people read it. */
+export function invoiceStatus(status: string): string {
+  switch (status) {
+    case "paid":
+      return "Paid";
+    case "open":
+      return "Due";
+    case "void":
+      return "Void";
+    case "uncollectible":
+      return "Unpaid";
+  }
+  return "Draft";
+}
+
+/** A date, as the billing screens show it: "5 Oct 2026". */
+export function billingDay(iso?: string): string {
+  return iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" }) : "—";
+}
+
+/** An invoice's line: "LKR 4,500 · NX-0001", then "5 Oct 2026 · Paid". */
+export function invoiceLines(inv: Invoice): { title: string; caption: string } {
+  return {
+    title: `${formatMoney(inv.total_cents, inv.currency)} · ${inv.number || "Invoice"}`,
+    caption: `${billingDay(inv.created_at)} · ${invoiceStatus(inv.status)}`,
+  };
+}
+
+/**
+ * The org console's billing page: what the cloud says (console_url), or, from
+ * a cloud that predates it, the organization's host beside the API's
+ * (api.nexiqcloud.com → acme.nexiqcloud.com). Undefined when neither is known
+ * (a local cloud by address).
+ */
+export function consoleBillingURL(consoleURL: string | undefined, apiURL: string, slug: string | undefined): string | undefined {
+  if (consoleURL) return consoleURL;
+  if (!slug) return undefined;
+  try {
+    const u = new URL(apiURL);
+    if (!u.hostname.startsWith("api.")) return undefined;
+    return `${u.protocol}//${slug}.${u.hostname.slice(4)}/billing`;
+  } catch {
+    return undefined;
+  }
 }

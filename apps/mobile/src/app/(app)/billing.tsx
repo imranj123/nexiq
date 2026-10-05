@@ -7,23 +7,23 @@ import { BillingView } from "@/components/billing-view";
 import { useRefresh } from "@/components/m3/use-refresh";
 import {
   getBilling,
+  getCloudApiUrl,
   listInvoices,
   openBillingPortal,
   startCheckout,
   type Billing,
-  type BillingPlan,
   type Invoice,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { canBuyHere, checkoutDone, returnScheme, waitForBilling } from "@/lib/billing";
+import { canPayHere, checkoutDone, consoleBillingURL, returnScheme, waitForBilling } from "@/lib/billing";
 import { useLiveRefresh } from "@/lib/live-refresh";
 import { atLeast } from "@/lib/playlist";
 
 /**
- * Billing, from More (admins and owners). A purchase opens the provider's
- * page in the system's browser sheet, which comes back to
- * <scheme>://billing/return; the subscription then arrives by webhook, so
- * the screen re-reads billing until it shows.
+ * Billing, from More (admins and owners): the current plan, what's due, and
+ * paying it. A payment opens the provider's page in the system's browser
+ * sheet, and the result arrives by webhook, so the screen re-reads billing
+ * until it shows. The plan is changed in the org console on the web.
  */
 export default function BillingScreen() {
   const router = useRouter();
@@ -36,13 +36,17 @@ export default function BillingScreen() {
   const [busy, setBusy] = useState<string>();
   const busyRef = useRef(false);
 
+  const readInvoices = useCallback(async (b: Billing) => {
+    if (b.can_manage) setInvoices(await listInvoices().catch(() => []));
+  }, []);
+
   const load = useCallback(async () => {
     if (busyRef.current) return;
     try {
       const b = await getBilling();
       setBilling(b);
       setFailed(undefined);
-      if (b.can_manage) setInvoices(await listInvoices().catch(() => []));
+      await readInvoices(b);
     } catch (err) {
       const text = err instanceof Error ? err.message : "Couldn't load billing";
       setBilling((was) => {
@@ -51,39 +55,43 @@ export default function BillingScreen() {
         return was;
       });
     }
-  }, []);
+  }, [readInvoices]);
   useLiveRefresh(load, 30_000);
   const { refreshing, onRefresh } = useRefresh(load);
 
-  /** Opens the provider's page, then waits for what it did to arrive. */
+  /** Opens a provider page, then waits for what it did to arrive. */
   const visit = useCallback(
-    async (key: string, open: () => Promise<string>) => {
+    async (key: string, open: () => Promise<string>, returns = true) => {
       if (!billing || busyRef.current) return;
       busyRef.current = true;
       setBusy(key);
       setMessage("");
       try {
         const url = await open();
-        const scheme = returnScheme(Constants.expoConfig?.scheme);
-        await WebBrowser.openAuthSessionAsync(url, `${scheme}://billing/return`);
-        const { billing: after, changed } = await waitForBilling(billing, getBilling);
+        if (returns) {
+          const scheme = returnScheme(Constants.expoConfig?.scheme);
+          await WebBrowser.openAuthSessionAsync(url, `${scheme}://billing/return`);
+        } else {
+          await WebBrowser.openBrowserAsync(url);
+        }
+        const { billing: after, changed } = await waitForBilling(billing, getBilling, { timeout: returns ? 60_000 : 20_000 });
         setBilling(after);
-        if (after.can_manage) setInvoices(await listInvoices().catch(() => []));
+        await readInvoices(after);
         if (changed) setMessage(checkoutDone(after));
       } catch (err) {
-        setMessage(err instanceof Error ? err.message : "Couldn't open billing");
+        setMessage(err instanceof Error ? err.message : "Couldn't open the payment page");
       } finally {
         busyRef.current = false;
         setBusy(undefined);
       }
     },
-    [billing],
+    [billing, readInvoices],
   );
 
-  const onBuy = (plan: BillingPlan) => void visit(plan.id, () => startCheckout(plan.id));
-  const onManage = () => void visit("portal", openBillingPortal);
-  const onOpenInvoice = (invoice: Invoice) => {
-    if (invoice.url) void WebBrowser.openBrowserAsync(invoice.url);
+  const consoleURL = consoleBillingURL(billing?.console_url, getCloudApiUrl(), me?.org?.slug);
+  const onOpenConsole = () => {
+    if (!consoleURL) return;
+    void WebBrowser.openBrowserAsync(consoleURL).then(() => void load());
   };
 
   return (
@@ -91,11 +99,15 @@ export default function BillingScreen() {
       billing={billing}
       invoices={invoices}
       owner={owner}
-      canBuy={!!billing && owner && canBuyHere(billing, Platform.OS)}
+      consoleURL={consoleURL}
+      canPay={!!billing && owner && canPayHere(billing, Platform.OS)}
       busy={busy}
-      onBuy={onBuy}
-      onManage={onManage}
-      onOpenInvoice={onOpenInvoice}
+      onAddCard={() => billing && void visit("card", () => startCheckout(billing.plan))}
+      onManagePayment={() => void visit("portal", openBillingPortal)}
+      onPayInvoice={(inv) => inv.url && void visit(inv.id, async () => inv.url!, false)}
+      onOpenInvoice={(inv) => inv.url && void WebBrowser.openBrowserAsync(inv.url)}
+      onOpenConsole={onOpenConsole}
+      onOpenHistory={() => router.push("/(app)/billing-history" as never)}
       onBack={router.back}
       message={message}
       onDismissMessage={() => setMessage("")}
