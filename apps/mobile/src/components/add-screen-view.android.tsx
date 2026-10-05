@@ -176,7 +176,7 @@ function FindStep({ ble, onOtherWay }: { ble: Ble; onOtherWay: () => void }) {
           onPress={() => void ble.find()}
         />
         <ErrorLine message={ble.error} />
-        <Link label="Set up another way" onPress={onOtherWay} />
+        <Options items={[{ label: "Set up another way", meta: "Join the screen's own setup network", icon: require("@/assets/icons/wifi.xml"), onPress: onOtherWay }]} />
       </>
     );
   }
@@ -212,7 +212,7 @@ function FindStep({ ble, onOtherWay }: { ble: Ble; onOtherWay: () => void }) {
         </Column>
       )}
       <ErrorLine message={ble.error} />
-      <Link label="Set up another way" onPress={onOtherWay} />
+      <Options items={[{ label: "Set up another way", meta: "Join the screen's own setup network", icon: require("@/assets/icons/wifi.xml"), onPress: onOtherWay }]} />
     </>
   );
 }
@@ -278,7 +278,7 @@ function ConfirmStep({
         onPress={() => void ble.reject()}
       />
       <ErrorLine message={ble.error} />
-      <Link label="Set up another way" onPress={onOtherWay} />
+      <Options items={[{ label: "Set up another way", meta: "Join the screen's own setup network", icon: require("@/assets/icons/wifi.xml"), onPress: onOtherWay }]} />
     </>
   );
 }
@@ -318,7 +318,8 @@ function ConnectStep({
     );
   }
 
-  const footer = (
+  // The other ways from here, as one connected group of rows.
+  const footer = (extra: Option[] = []) => (
     <>
       {pairing.unreachable ? (
         <M3Button
@@ -328,13 +329,20 @@ function ConnectStep({
         />
       ) : null}
       <ErrorLine message={pairing.error} />
-      <Link
-        label="Already online? Pair with code"
-        onPress={pairing.skipToPair}
+      <Options
+        items={[
+          ...extra,
+          {
+            label: "Already online? Pair with code",
+            meta: "For a screen that's on the internet already",
+            icon: require("@/assets/icons/tv_signin.xml"),
+            onPress: pairing.skipToPair,
+          },
+          ...(onBluetooth
+            ? [{ label: "Set up with Bluetooth", meta: "Find the screen close by", icon: require("@/assets/icons/bluetooth.xml"), onPress: onBluetooth }]
+            : []),
+        ]}
       />
-      {onBluetooth ? (
-        <Link label="Set up with Bluetooth" onPress={onBluetooth} />
-      ) : null}
     </>
   );
   const pin = (
@@ -383,8 +391,11 @@ function ConnectStep({
           </>
         ) : null}
         {pin}
-        {picking ? <Link label="Pick the screen from a list" onPress={() => setTyping(false)} /> : null}
-        {footer}
+        {footer(
+          picking
+            ? [{ label: "Pick the screen from a list", meta: "Screens waiting nearby", icon: require("@/assets/icons/wifi.xml"), onPress: () => setTyping(false) }]
+            : [],
+        )}
       </>
     );
   }
@@ -404,8 +415,9 @@ function ConnectStep({
             setPhase("password");
           }}
         />
-        <Link label="Type the network instead" onPress={() => setTyping(true)} />
-        {footer}
+        {footer([
+          { label: "Type the network instead", meta: "Enter what the TV shows", icon: require("@/assets/icons/text_fields.xml"), onPress: () => setTyping(true) },
+        ])}
       </>
     );
   }
@@ -438,7 +450,7 @@ function ConnectStep({
           onSubmit={() => link.psk.length >= 8 && setPhase("pin")}
         />
         <M3Button title="Continue" disabled={link.psk.length < 8} onPress={() => setPhase("pin")} />
-        {footer}
+        {footer()}
       </>
     );
   }
@@ -452,7 +464,7 @@ function ConnectStep({
       />
       {chosen}
       {pin}
-      {footer}
+      {footer()}
     </>
   );
 }
@@ -638,7 +650,16 @@ function WifiStep({
         />
       )}
       <ErrorLine message={flow.error} />
-      <Link label="Already online? Pair with code" onPress={flow.skipToPair} />
+      <Options
+        items={[
+          {
+            label: "Already online? Pair with code",
+            meta: "For a screen that's on the internet already",
+            icon: require("@/assets/icons/tv_signin.xml"),
+            onPress: flow.skipToPair,
+          },
+        ]}
+      />
     </>
   );
 }
@@ -747,6 +768,38 @@ function Heading({
       >
         {body}
       </Text>
+    </Column>
+  );
+}
+
+/** Another way to go from a step. */
+interface Option {
+  label: string;
+  meta?: string;
+  icon: number;
+  onPress: () => void;
+}
+
+/**
+ * The other ways from a step, as a connected group of rows with an icon and
+ * a chevron, the way Material lists its choices, instead of text buttons.
+ */
+function Options({ items }: { items: Option[] }) {
+  if (!items.length) return null;
+  return (
+    <Column modifiers={[fillMaxWidth(), padding(0, 8, 0, 0)]} verticalArrangement={{ spacedBy: 2 }}>
+      {items.map((item, index) => (
+        <M3Row
+          key={item.label}
+          index={index}
+          count={items.length}
+          title={item.label}
+          meta={item.meta}
+          leadingIcon={item.icon}
+          trailing={<Icon source={require("@/assets/icons/chevron_right.xml")} size={22} tint={palette.onSurfaceVariant} />}
+          onPress={item.onPress}
+        />
+      ))}
     </Column>
   );
 }
