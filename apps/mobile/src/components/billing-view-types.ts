@@ -13,6 +13,8 @@ export interface BillingViewProps {
   invoices: Invoice[];
   /** Owners pay; admins see. */
   owner: boolean;
+  /** The org console's billing page, where the plan is changed; undefined when unknown. */
+  consoleURL?: string;
   /** This phone may take a payment (canPayHere); otherwise payments are on the web. */
   canPay: boolean;
   /** "card", "portal" or an invoice id, while its page is open or its result awaited. */

@@ -70,6 +70,7 @@ export function BillingView({
   billing: b,
   invoices,
   owner,
+  consoleURL,
   canPay,
   busy,
   onAddCard,
@@ -152,7 +153,7 @@ export function BillingView({
             <CardCaption tone="hero">Current plan</CardCaption>
             <BigValue value={b.plan_detail.name} size={34} tone="hero" />
           </Grow>
-          {b.console_url ? <OpenOnWeb onPress={onOpenConsole} /> : null}
+          {consoleURL ? <OpenOnWeb onPress={onOpenConsole} /> : null}
         </CardRow>
         <CardRow>
           <StatusPill tone="hero" color={status.color} label={status.label} />
@@ -198,25 +199,24 @@ export function BillingView({
         </Card>
       ))}
 
-      {b.can_manage ? (
-        <>
-          <CardHeading title="Bills" />
-          <Card onPress={onOpenHistory}>
-            <CardRow>
-              <IconBlob icon={require("@/assets/icons/receipt_long.xml")} shape="clover" size={44} />
-              <Grow>
-                <CardTitle>Bill history</CardTitle>
-                <CardCaption>
-                  {latest
-                    ? `${invoices.length} bill${invoices.length === 1 ? "" : "s"} · latest ${invoiceLines(latest).caption}`
-                    : "No bills yet"}
-                </CardCaption>
-              </Grow>
-              <Icon source={require("@/assets/icons/chevron_right.xml")} size={24} tint={palette.onSurfaceVariant} />
-            </CardRow>
-          </Card>
-        </>
-      ) : null}
+      {/* Billing is for admins and owners: the history is theirs to see. */}
+      <>
+        <CardHeading title="Bills" />
+        <Card onPress={onOpenHistory}>
+          <CardRow>
+            <IconBlob icon={require("@/assets/icons/receipt_long.xml")} shape="clover" size={44} />
+            <Grow>
+              <CardTitle>Bill history</CardTitle>
+              <CardCaption>
+                {latest
+                  ? `${invoices.length} bill${invoices.length === 1 ? "" : "s"} · latest ${invoiceLines(latest).caption}`
+                  : "No bills yet"}
+              </CardCaption>
+            </Grow>
+            <Icon source={require("@/assets/icons/chevron_right.xml")} size={24} tint={palette.onSurfaceVariant} />
+          </CardRow>
+        </Card>
+      </>
     </>,
   );
 }

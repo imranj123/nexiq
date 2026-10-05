@@ -7,6 +7,7 @@ export function BillingView({
   billing: b,
   invoices,
   owner,
+  consoleURL,
   canPay,
   busy,
   onAddCard,
@@ -51,7 +52,7 @@ export function BillingView({
             ? `${planPrice(b.plan_detail)} · renews ${billingDay(b.subscription.current_period_end)}`
             : planPrice(b.plan_detail)
         }
-        onPress={b.console_url ? onOpenConsole : undefined}
+        onPress={consoleURL ? onOpenConsole : undefined}
       />
       {standing ? <M3Row index={1} count={2} title={standing.title} meta={standing.body} /> : null}
       {owner && b.available ? (
@@ -86,12 +87,10 @@ export function BillingView({
         title="Seats"
         meta={b.entitlements.seat_limit == null ? `${b.usage.seats} in use` : `${b.usage.seats} of ${b.entitlements.seat_limit}`}
       />
-      {b.can_manage ? (
-        <>
-          <M3Section label="Bills" />
-          <M3Row index={0} count={1} title="Bill history" meta={`${invoices.length} bills`} onPress={onOpenHistory} />
-        </>
-      ) : null}
+      <>
+        <M3Section label="Bills" />
+        <M3Row index={0} count={1} title="Bill history" meta={`${invoices.length} bills`} onPress={onOpenHistory} />
+      </>
     </M3Screen>
   );
 }

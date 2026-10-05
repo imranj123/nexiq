@@ -43,6 +43,7 @@ export function BillingView({
   billing: b,
   invoices,
   owner,
+  consoleURL,
   canPay,
   busy,
   onAddCard,
@@ -123,7 +124,7 @@ export function BillingView({
             <BigValue value={b.plan_detail.name} size={34} />
           </VStack>
           <Spacer />
-          {b.console_url ? (
+          {consoleURL ? (
             <Button onPress={onOpenConsole} modifiers={[buttonStyle("glass"), controlSize("large")]}>
               <Image systemName="arrow.up.right" modifiers={[font({ weight: "semibold" })]} />
             </Button>
@@ -201,26 +202,25 @@ export function BillingView({
         </CardRow>
       </Card>
 
-      {b.can_manage ? (
-        <>
-          <CardHeading title="Bills" />
-          <Card onPress={onOpenHistory}>
-            <CardRow>
-              <IconBubble systemName="doc.text" size={40} />
-              <VStack alignment="leading" spacing={2}>
-                <CardTitle>Bill History</CardTitle>
-                <CardCaption>
-                  {latest
-                    ? `${invoices.length} bill${invoices.length === 1 ? "" : "s"} · latest ${invoiceLines(latest).caption}`
-                    : "No bills yet"}
-                </CardCaption>
-              </VStack>
-              <Spacer />
-              {chevron()}
-            </CardRow>
-          </Card>
-        </>
-      ) : null}
+      {/* Billing is for admins and owners: the history is theirs to see. */}
+      <>
+        <CardHeading title="Bills" />
+        <Card onPress={onOpenHistory}>
+          <CardRow>
+            <IconBubble systemName="doc.text" size={40} />
+            <VStack alignment="leading" spacing={2}>
+              <CardTitle>Bill History</CardTitle>
+              <CardCaption>
+                {latest
+                  ? `${invoices.length} bill${invoices.length === 1 ? "" : "s"} · latest ${invoiceLines(latest).caption}`
+                  : "No bills yet"}
+              </CardCaption>
+            </VStack>
+            <Spacer />
+            {chevron()}
+          </CardRow>
+        </Card>
+      </>
     </CardPage>
   );
 }

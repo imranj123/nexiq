@@ -5,6 +5,7 @@ import {
   billingNotice,
   billingStanding,
   addCardLabel,
+  consoleBillingURL,
   canPayHere,
   invoiceLines,
   invoiceStatus,
@@ -167,5 +168,24 @@ describe("waitForBilling", () => {
     );
     expect(res.changed).toBe(false);
     expect(n).toBe(5);
+  });
+});
+
+describe("consoleBillingURL", () => {
+  it("uses the cloud's own link, or the organization's host beside the API's", () => {
+    expect(consoleBillingURL("https://acme.nexiqcloud.com/billing", "https://api.nexiqcloud.com", "acme")).toBe(
+      "https://acme.nexiqcloud.com/billing",
+    );
+    expect(consoleBillingURL(undefined, "https://api.nexiqcloud.com", "acme")).toBe("https://acme.nexiqcloud.com/billing");
+    expect(consoleBillingURL(undefined, "https://api.staging.nexiq.app", "acme")).toBe("https://acme.staging.nexiq.app/billing");
+  });
+
+  it("is unknown for a local cloud by address, or without an organization", () => {
+    expect(consoleBillingURL(undefined, "http://127.0.0.1:8787", "acme")).toBeUndefined();
+    expect(consoleBillingURL(undefined, "https://api.nexiqcloud.com", undefined)).toBeUndefined();
+  });
+
+  it("takes no payments in the app from a cloud that predates it", () => {
+    expect(canPayHere({ ...billing(), mobile_checkout: undefined } as unknown as Billing, "android")).toBe(false);
   });
 });
