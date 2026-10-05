@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { Box, Column, Icon, Row, Text } from "@expo/ui/jetpack-compose";
+import type { ReactElement, ReactNode } from "react";
+import { Box, Column, Icon, RNHostView, Row, Text } from "@expo/ui/jetpack-compose";
 import {
   background,
   clickable,
@@ -7,6 +7,7 @@ import {
   combinedClickable,
   fillMaxWidth,
   height,
+  matchParentSize,
   padding,
   paddingAll,
   Shapes,
@@ -15,6 +16,8 @@ import {
 } from "@expo/ui/jetpack-compose/modifiers";
 import { typeScale } from "@/constants/m3";
 import { resolvedScheme } from "@/theme/appearance";
+import { withHaptic } from "@/lib/haptics";
+import { useCountTo } from "@/lib/count-to";
 import { palette } from "@/theme/material";
 
 /**
@@ -58,6 +61,15 @@ function toneColors(tone: CardTone) {
   return { fill: palette.surfaceContainer, text: palette.onSurface };
 }
 
+/** The inner corners of cards drawn connected. */
+const INNER_CORNER = 8;
+
+function cardCorners(group: "top" | "middle" | "bottom" | undefined) {
+  const top = group === "middle" || group === "bottom" ? INNER_CORNER : CARD_CORNER;
+  const bottom = group === "middle" || group === "top" ? INNER_CORNER : CARD_CORNER;
+  return { topStart: top, topEnd: top, bottomStart: bottom, bottomEnd: bottom };
+}
+
 /**
  * A card: `hero` for the page's headline (primary container), `tonal` for a
  * callout (secondary container), `surface` for the rest. `half` takes an
@@ -70,6 +82,8 @@ export function Card({
   onLongPress,
   spacing = 12,
   half,
+  backdrop,
+  group,
 }: {
   children: ReactNode;
   tone?: CardTone;
@@ -78,18 +92,54 @@ export function Card({
   onLongPress?: () => void;
   spacing?: number;
   half?: boolean;
+  /** A React Native layer filling the card behind its content (the fleet's starlight). */
+  backdrop?: ReactElement;
+  /**
+   * Its place in a run of cards that belong together, which Material 3
+   * Expressive draws connected: large outer corners, tight inner ones, a
+   * hairline apart (the fleet's headline and what needs attention).
+   */
+  group?: "top" | "middle" | "bottom";
 }) {
   const colors = toneColors(tone);
+  const shape = Shapes.RoundedCorner(cardCorners(group));
+  if (backdrop) {
+    return (
+      <Box
+        modifiers={[
+          ...(half ? [weight(1)] : [fillMaxWidth()]),
+          clip(shape),
+          background(colors.fill),
+        ]}
+      >
+        <RNHostView modifiers={[matchParentSize()]}>{backdrop}</RNHostView>
+        <Column
+          modifiers={[
+            fillMaxWidth(),
+            ...(onLongPress
+              ? [combinedClickable({ onClick: withHaptic(onPress), onLongClick: withHaptic(onLongPress, "longPress") })]
+              : onPress
+                ? [clickable(withHaptic(onPress)!)]
+                : []),
+            paddingAll(20),
+          ]}
+          verticalArrangement={{ spacedBy: spacing }}
+        >
+          {children}
+        </Column>
+      </Box>
+    );
+  }
   return (
     <Column
       modifiers={[
         ...(half ? [weight(1)] : [fillMaxWidth()]),
-        clip(Shapes.RoundedCorner(CARD_CORNER)),
+        clip(shape),
         background(colors.fill),
         ...(onLongPress
-          ? [combinedClickable({ onClick: onPress, onLongClick: onLongPress })]
+          ? [combinedClickable({ onClick: withHaptic(onPress), onLongClick: withHaptic(onLongPress, "longPress") })]
           : onPress
-            ? [clickable(onPress)]
+            ? [clickable(withHaptic(onPress)!)]
             : []),
         paddingAll(20),
       ]}
@@ -287,12 +337,15 @@ export function CardHeading({ title, count }: { title: string; count?: number })
 export function Ticks({ total, lit, tone = "hero" }: { total: number; lit: number; tone?: CardTone }) {
   const on = tone === "hero" ? palette.primary : palette.primary;
   const off = tone === "hero" ? palette.surfaceContainerLowest : palette.surfaceContainerHighest;
+  // They light one by one, on opening and as screens come and go.
+  const shown = useCountTo(lit, 70);
   return (
     <Row modifiers={[fillMaxWidth(), height(14)]} horizontalArrangement={{ spacedBy: 5 }}>
       {Array.from({ length: Math.max(total, 1) }, (_, index) => (
         <Box
-          key={index}
-          modifiers={[weight(1), height(14), clip(Shapes.RoundedCorner(7)), background(index < lit ? on : off)]}
+          // Keyed by state: a mounted view keeps its first background here.
+          key={`${index}:${index < shown}`}
+          modifiers={[weight(1), height(14), clip(Shapes.RoundedCorner(7)), background(index < shown ? on : off)]}
         />
       ))}
     </Row>

@@ -1,6 +1,6 @@
 import { notesLines } from "@/lib/update-steps";
 import { formatBytes } from "@/components/device-format";
-import { M3Button, M3Empty, M3Loading, M3Row, M3Screen, M3Section } from "@/components/m3";
+import { M3Button, M3Empty, M3Row, M3Screen, M3Section, M3Skeleton } from "@/components/m3";
 import type { DeviceUpdateViewProps } from "@/components/device-update-view-types";
 
 /**
@@ -13,17 +13,20 @@ export function DeviceUpdateView({
   device,
   update,
   busy,
+  refreshing,
+  onRefresh,
   error,
   onBack,
   onRetry,
   onDismissError,
   onInstall,
   onUpdateFromPhone,
+  onHistory,
 }: DeviceUpdateViewProps) {
   if (loading) {
     return (
-      <M3Screen title="Software Update" onBack={onBack}>
-        <M3Loading label="Loading the update…" />
+      <M3Screen title="Software Update" onBack={onBack} refreshing={refreshing} onRefresh={onRefresh}>
+        <M3Skeleton variant="detail" />
       </M3Screen>
     );
   }
@@ -34,6 +37,8 @@ export function DeviceUpdateView({
       <M3Screen
         title="Software Update"
         onBack={onBack}
+        refreshing={refreshing}
+        onRefresh={onRefresh}
         snackbar={{ message: error, actionLabel: "Retry", onAction: onRetry, onDismiss: onDismissError }}
       >
         {error ? (
@@ -49,6 +54,7 @@ export function DeviceUpdateView({
             body={update?.version ? `This screen runs ${update.version}, the newest on its channel.` : "Nothing newer is available."}
           />
         )}
+        {device ? <HistoryRow onPress={onHistory} /> : null}
       </M3Screen>
     );
   }
@@ -66,7 +72,10 @@ export function DeviceUpdateView({
         .filter(Boolean)
         .join(" · ")}
       onBack={onBack}
-      busy={busy}
+      // The wavy bar while an update starts, and for as long as it installs.
+      busy={busy || !!installing}
+      refreshing={refreshing}
+      onRefresh={onRefresh}
       snackbar={{ message: error, actionLabel: "Retry", onAction: onRetry, onDismiss: onDismissError }}
       footer={
         <>
@@ -137,6 +146,24 @@ export function DeviceUpdateView({
         meta={`If ${rel.version} doesn't start properly, the screen returns to ${current} on its own.`}
         leadingIcon={require("@/assets/icons/history.xml")}
       />
+
+      <HistoryRow onPress={onHistory} />
     </M3Screen>
+  );
+}
+
+function HistoryRow({ onPress }: { onPress: () => void }) {
+  return (
+    <>
+      <M3Section label="History" />
+      <M3Row
+        index={0}
+        count={1}
+        title="Update history"
+        meta="Past updates and how they went"
+        leadingIcon={require("@/assets/icons/history.xml")}
+        onPress={onPress}
+      />
+    </>
   );
 }

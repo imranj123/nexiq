@@ -49,6 +49,7 @@ import {
   IconBubble,
   StatusPill,
 } from "./surfaces";
+import { M3Skeleton } from "@/components/m3";
 import { FILL } from "./shared";
 
 /** Online keeps a fixed green, never the accent; see AGENTS.md. */
@@ -79,7 +80,6 @@ export function DeviceDetailView({
   update,
   lastUpdate,
   onOpenUpdate,
-  onUpdateHistory,
   onOpenLayout,
 }: DeviceDetailViewProps) {
   const [remoteOpen, setRemoteOpen] = useState(false);
@@ -97,13 +97,7 @@ export function DeviceDetailView({
   if (loading) {
     return (
       <CardPage title="Screen">
-        <VStack
-          spacing={12}
-          modifiers={[frame({ maxWidth: FILL }), padding({ top: 80 })]}
-        >
-          <ProgressView />
-          <CardCaption>Loading screen…</CardCaption>
-        </VStack>
+        <M3Skeleton variant="cards" />
       </CardPage>
     );
   }
@@ -299,7 +293,6 @@ export function DeviceDetailView({
         <SoftwareCard
           software={software}
           onOpen={onOpenUpdate}
-          onHistory={onUpdateHistory}
         />
       ) : null}
 
@@ -369,18 +362,11 @@ function StatCard({
  * while one runs, and how the last one ended. Installing is on the update
  * sheet, which says what's new and what will happen first.
  */
-function SoftwareCard({
-  software,
-  onOpen,
-  onHistory,
-}: {
-  software: UpdateSummary;
-  onOpen: () => void;
-  onHistory: () => void;
-}) {
+/** The screen's software; tapping it opens Software Update, with its history. */
+function SoftwareCard({ software, onOpen }: { software: UpdateSummary; onOpen: () => void }) {
   const failed = software.outcome?.tone === "error";
   return (
-    <Card>
+    <Card onPress={onOpen}>
       <CardRow>
         <IconBubble
           systemName="arrow.down.circle"
@@ -477,11 +463,6 @@ function SoftwareCard({
           modifiers={[buttonStyle("glassProminent"), controlSize("large"), frame({ maxWidth: FILL })]}
         />
       ) : null}
-      <Button
-        label="Update History"
-        onPress={onHistory}
-        modifiers={[buttonStyle("glass"), controlSize("large"), frame({ maxWidth: FILL })]}
-      />
     </Card>
   );
 }

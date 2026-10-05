@@ -17,11 +17,11 @@ import {
   M3Dialog,
   M3Empty,
   M3Fab,
-  M3Loading,
   M3Meter,
   M3Picker,
   M3PromptDialog,
   M3Screen,
+  M3Skeleton,
 } from "@/components/m3";
 import {
   BigValue,
@@ -43,6 +43,7 @@ import type {
   AssignOption,
   DeviceDetailViewProps,
 } from "./device-detail-types";
+import { SheetHandle } from "@/components/m3/sheet-handle.android";
 import {
   describeUpdate,
   deviceHealth,
@@ -77,7 +78,6 @@ export function DeviceDetailView({
   update,
   lastUpdate,
   onOpenUpdate,
-  onUpdateHistory,
   onOpenLayout,
   onBack,
 }: DeviceDetailViewProps) {
@@ -100,7 +100,7 @@ export function DeviceDetailView({
   if (loading) {
     return (
       <M3Screen title="Screen" onBack={onBack}>
-        <M3Loading label="Loading screen…" />
+        <M3Skeleton variant="cards" />
       </M3Screen>
     );
   }
@@ -238,7 +238,8 @@ export function DeviceDetailView({
         </>
       }
     >
-      <Card tone="hero" spacing={16}>
+      {/* Uptime and the remote are one card in two parts, connected. */}
+      <Card tone="hero" spacing={16} group="top">
         <CardRow>
           <Grow>
             <CardCaption tone="hero">
@@ -268,7 +269,7 @@ export function DeviceDetailView({
         <CardCaption tone="hero">{`Last seen ${lastSeen}`}</CardCaption>
       </Card>
 
-      <Card onPress={() => setRemoteOpen(true)}>
+      <Card group="bottom" onPress={() => setRemoteOpen(true)}>
         <CardRow>
           <IconBlob icon={require("@/assets/icons/sensors.xml")} shape="cookie" size={44} />
           <Grow>
@@ -300,7 +301,7 @@ export function DeviceDetailView({
               }
             />
           </CardPair>
-          <Card>
+          <Card group={software ? "top" : undefined}>
             <CardRow>
               <IconBlob
                 icon={require("@/assets/icons/lan.xml")}
@@ -322,11 +323,12 @@ export function DeviceDetailView({
       ) : null}
 
       {software ? (
-        <SoftwareCard software={software} onOpen={onOpenUpdate} onHistory={onUpdateHistory} />
+        <SoftwareCard software={software} onOpen={onOpenUpdate} group={hasTelemetry ? "bottom" : undefined} />
       ) : null}
 
       <CardHeading title="Content" />
       <AssignCard
+        group="top"
         icon={require("@/assets/icons/dashboard.xml")}
         label="Layout"
         value={layout?.label ?? "Not set"}
@@ -334,8 +336,8 @@ export function DeviceDetailView({
         onChange={() => setPicking("layout")}
         emptyNote="No layouts yet — create one from Layouts."
       />
-      <Gap />
       <AssignCard
+        group="bottom"
         icon={require("@/assets/icons/playlist_add.xml")}
         label="Playlist"
         value={playlist?.label ?? "Not set"}
@@ -394,19 +396,21 @@ function StatCard({
  * while one runs, and how the last one ended. Installing is on the update
  * sheet, which says what's new and what will happen first.
  */
+/** The screen's software; tapping it opens Software Update, with its history. */
 function SoftwareCard({
   software,
   onOpen,
-  onHistory,
+  group,
 }: {
   software: UpdateSummary;
   onOpen: () => void;
-  onHistory: () => void;
+  /** Connected under the LAN address, when the screen reports one. */
+  group?: "bottom";
 }) {
   const tone = software.available ? "tonal" : "surface";
   const failed = software.outcome?.tone === "error";
   return (
-    <Card tone={tone}>
+    <Card tone={tone} group={group} onPress={onOpen}>
       <CardRow>
         <IconBlob
           icon={require("@/assets/icons/system_update.xml")}
@@ -420,6 +424,7 @@ function SoftwareCard({
           <CardTitle tone={tone}>{software.title}</CardTitle>
           <CardCaption tone={tone}>{software.caption}</CardCaption>
         </Grow>
+        <Icon source={require("@/assets/icons/chevron_right.xml")} size={22} tint={palette.onSurfaceVariant} />
       </CardRow>
       {software.steps ? (
         <Column verticalArrangement={{ spacedBy: 10 }}>
@@ -481,7 +486,6 @@ function SoftwareCard({
       {software.available ? (
         <M3Button title={failed ? "Try again" : "See what's new"} onPress={onOpen} />
       ) : null}
-      <M3Button title="Update history" variant="outlined" onPress={onHistory} />
     </Card>
   );
 }
@@ -494,6 +498,7 @@ function AssignCard({
   options,
   onChange,
   emptyNote,
+  group,
 }: {
   icon: number;
   label: string;
@@ -501,10 +506,12 @@ function AssignCard({
   options: AssignOption[];
   onChange: () => void;
   emptyNote: string;
+  /** Layout and playlist are connected: what the screen plays. */
+  group?: "top" | "bottom";
 }) {
   const empty = options.every((option) => option.id === null);
   return (
-    <Card onPress={onChange}>
+    <Card group={group} onPress={onChange}>
       <CardRow>
         <IconBlob icon={icon} shape="circle" size={44} />
         <Grow>
@@ -582,7 +589,10 @@ function RemoteSheet({
       onDismissRequest={onDismiss}
       containerColor={palette.surfaceContainerLow}
       contentColor={palette.onSurface}
+      // A plain handle (SheetHandle): Material's ripple came out square.
+      showDragHandle={false}
     >
+      <SheetHandle />
       <Column
         modifiers={[fillMaxWidth(), padding(20, 4, 20, 28)]}
         horizontalAlignment="center"

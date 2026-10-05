@@ -19,6 +19,7 @@ import {
 import { useRefresh } from "@/components/m3/use-refresh";
 import { DeviceDetailView } from "@/components/device-detail-view";
 import { useLiveRefresh } from "@/lib/live-refresh";
+import { isCached, useCached } from "@/lib/screen-cache";
 
 /** How often to follow an update that is running. */
 const UPDATE_POLL_MS = 3000;
@@ -31,12 +32,13 @@ const UPDATE_POLL_MS = 3000;
 export default function DeviceDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const [device, setDevice] = useState<Device | null>(null);
-  const [playlists, setPlaylists] = useState<Playlist[]>([]);
-  const [layouts, setLayouts] = useState<Layout[]>([]);
-  const [update, setUpdate] = useState<DeviceUpdate | null>(null);
-  const [lastUpdate, setLastUpdate] = useState<UpdateAttempt | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [device, setDevice] = useCached<Device | null>(`device:${id}`, null);
+  const [playlists, setPlaylists] = useCached<Playlist[]>("playlists", []);
+  const [layouts, setLayouts] = useCached<Layout[]>("layouts:usable", []);
+  const [update, setUpdate] = useCached<DeviceUpdate | null>(`device-update:${id}`, null);
+  const [lastUpdate, setLastUpdate] = useCached<UpdateAttempt | null>(`device-last-update:${id}`, null);
+  // Opens on what it last showed, and refreshes behind it.
+  const [loading, setLoading] = useState(() => !isCached(`device:${id}`));
   const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
 
@@ -60,7 +62,7 @@ export default function DeviceDetailScreen() {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, setDevice, setPlaylists, setLayouts, setUpdate, setLastUpdate]);
 
   const { refreshing, onRefresh } = useRefresh(load);
 
@@ -82,7 +84,7 @@ export default function DeviceDetailScreen() {
         .catch(() => {});
     }, UPDATE_POLL_MS);
     return () => clearInterval(timer);
-  }, [id, updating, load]);
+  }, [id, updating, load, setUpdate]);
 
   /** Runs one change against the cloud, holding `busy` and reporting failure. */
   async function change<T>(run: () => Promise<T>, failure: string): Promise<T | undefined> {
@@ -160,7 +162,6 @@ export default function DeviceDetailScreen() {
       update={update}
       lastUpdate={lastUpdate}
       onOpenUpdate={() => router.push(`/(app)/device-update/${id}` as never)}
-      onUpdateHistory={() => router.push(`/(app)/device-updates/${id}` as never)}
       onOpenLayout={() =>
         router.push((device?.layout_id ? `/(app)/layouts/${device.layout_id}` : "/(app)/layouts") as never)
       }

@@ -4,23 +4,25 @@ import { createLayout, duplicateLayout, listLayouts, type Layout } from "@/lib/a
 import {
   M3Empty,
   M3Fab,
-  M3Loading,
   M3Picker,
   M3Row,
   M3Screen,
   M3Section,
+  M3Skeleton,
   M3ZonePreview,
 } from "@/components/m3";
 import { useRefresh } from "@/components/m3/use-refresh";
 import { useLiveRefresh } from "@/lib/live-refresh";
+import { isCached, useCached } from "@/lib/screen-cache";
 
 /** Stands for "start from nothing" in the new-layout sheet. */
 const BLANK = "__blank__";
 
 export default function LayoutsScreen() {
   const router = useRouter();
-  const [layouts, setLayouts] = useState<Layout[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [layouts, setLayouts] = useCached<Layout[]>("layouts", []);
+  // Opens on what it last showed, and refreshes behind it.
+  const [loading, setLoading] = useState(() => !isCached("layouts"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [picking, setPicking] = useState(false);
@@ -34,7 +36,7 @@ export default function LayoutsScreen() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [setLayouts]);
 
   const { refreshing, onRefresh } = useRefresh(load);
 
@@ -138,7 +140,7 @@ export default function LayoutsScreen() {
     >
 
       {loading ? (
-        <M3Loading label="Loading layouts…" />
+        <M3Skeleton variant="rows" />
       ) : (
         <>
           <M3Section label="Default templates" />

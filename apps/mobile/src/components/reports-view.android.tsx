@@ -13,7 +13,7 @@ import {
 import type { UptimeDevice } from "@/lib/api";
 import { typeScale } from "@/constants/m3";
 import { palette } from "@/theme/material";
-import { M3Empty, M3Loading, M3Screen } from "@/components/m3";
+import { M3Empty, M3Screen, M3Skeleton } from "@/components/m3";
 import {
   BigValue,
   Card,
@@ -79,7 +79,7 @@ export function ReportsView({
       snackbar={{ message: error, actionLabel: "Retry", onAction: onRetry, onDismiss: onDismissError }}
     >
       {loading ? (
-        <M3Loading label="Loading reports…" />
+        <M3Skeleton variant="cards" />
       ) : uptime.length === 0 ? (
         <M3Empty
           title="No uptime yet"

@@ -4,7 +4,7 @@ import type { Device } from "@/lib/api";
 import { typeScale } from "@/constants/m3";
 import { palette } from "@/theme/material";
 import { VenueButton } from "@/components/venue-button";
-import { M3Banner, M3Empty, M3Screen } from "@/components/m3";
+import { M3Appear, M3Banner, M3Empty, M3Screen, M3Skeleton } from "@/components/m3";
 import {
   BigValue,
   Card,
@@ -13,7 +13,6 @@ import {
   CardPair,
   CardRow,
   CardTitle,
-  Gap,
   Grow,
   HalfFiller,
   IconBlob,
@@ -21,6 +20,9 @@ import {
   stateColors,
   Ticks,
 } from "@/components/m3/cards.android";
+import { haptics } from "@/lib/haptics";
+import { useCountTo } from "@/lib/count-to";
+import { StarField } from "@/components/star-field";
 import { FLEET_FILTERS, type FleetListProps } from "./fleet-list-types";
 
 /** A tick per screen on the headline card — enough to read at a glance. */
@@ -56,9 +58,12 @@ export function FleetList({
   updatedAt,
   notice,
   updates,
+  freshIds,
 }: FleetListProps) {
   // Nothing loaded yet and the last try failed: say that, not "0 of 0".
   const unreachable = !!error && !updatedAt;
+  // The headline climbs to its count rather than appearing at it.
+  const shownOnline = useCountTo(onlineCount, 60);
   const offline = total - onlineCount;
   const rows: Device[][] = [];
   for (let i = 0; i < devices.length; i += 2) rows.push(devices.slice(i, i + 2));
@@ -93,13 +98,21 @@ export function FleetList({
           </CardRow>
         </Card>
       ) : null}
-      {unreachable ? null : (
+      {/* The very first load, with nothing cached: the shape of the fleet. */}
+      {loading && !devices.length && !unreachable ? <M3Skeleton variant="cards" /> : null}
+      {unreachable || (loading && !devices.length) ? null : (
         <>
-          <Card tone="hero" spacing={16}>
+          <Card
+            tone="hero"
+            spacing={16}
+            backdrop={<StarField total={total} online={onlineCount} />}
+            // Connected to what needs attention, when something does.
+            group={offline > 0 ? "top" : undefined}
+          >
             <CardRow>
               <Grow>
                 <CardCaption tone="hero">Screens online</CardCaption>
-                <BigValue value={String(onlineCount)} unit={`of ${total}`} tone="hero" />
+                <BigValue value={String(shownOnline)} unit={`of ${total}`} tone="hero" />
               </Grow>
               <IconBlob icon={require("@/assets/icons/sensors.xml")} shape="cookie" emphasis size={60} />
             </CardRow>
@@ -125,7 +138,10 @@ export function FleetList({
               <FilterChip
                 key={item.key}
                 selected={filter === item.key}
-                onClick={() => onFilterChange(item.key)}
+                onClick={() => {
+                  haptics.select();
+                  onFilterChange(item.key);
+                }}
                 border={{ width: 1, color: filter === item.key ? "#00000000" : palette.outlineVariant }}
                 colors={{
                   containerColor: palette.surfaceContainerLow,
@@ -142,19 +158,25 @@ export function FleetList({
           </Row>
 
           {rows.map((row) => (
-            <CardPair key={row.map((device) => device.id).join("+")}>
-              {row.map((device) => (
-                <ScreenCard
-                  key={device.id}
-                  device={device}
-                  playlist={playlistName(device.playlist_id)}
-                  delivery={deliveryLabel?.(device)}
-                  seen={lastSeen(device.last_seen)}
-                  onPress={() => onSelect(device.id)}
-                />
-              ))}
-              {row.length === 1 ? <HalfFiller /> : null}
-            </CardPair>
+            <M3Appear
+              key={row.map((device) => device.id).join("+")}
+              // A screen just linked rises into its place; on the first load, the whole fleet does.
+              animate={row.some((device) => freshIds?.includes(device.id))}
+            >
+              <CardPair>
+                {row.map((device) => (
+                  <ScreenCard
+                    key={device.id}
+                    device={device}
+                    playlist={playlistName(device.playlist_id)}
+                    delivery={deliveryLabel?.(device)}
+                    seen={lastSeen(device.last_seen)}
+                    onPress={() => onSelect(device.id)}
+                  />
+                ))}
+                {row.length === 1 ? <HalfFiller /> : null}
+              </CardPair>
+            </M3Appear>
           ))}
 
         </>
@@ -219,8 +241,7 @@ function NeedsAttention({
         .join(", ");
   return (
     <>
-      <Gap />
-      <Card tone="tonal" onPress={only ? () => onOpen(only.id) : onShowAll}>
+      <Card tone="tonal" group="bottom" onPress={only ? () => onOpen(only.id) : onShowAll}>
         <CardRow>
           <IconBlob icon={require("@/assets/icons/warning.xml")} shape="burst" emphasis size={44} />
           <Grow>

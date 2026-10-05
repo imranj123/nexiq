@@ -4,13 +4,13 @@ import {
   M3Dialog,
   M3Empty,
   M3Fab,
-  M3Loading,
   M3Meter,
   M3Picker,
   M3PickerRow,
   M3Row,
   M3Screen,
   M3Section,
+  M3Skeleton,
   M3Stat,
   M3StatRow,
 } from "@/components/m3";
@@ -48,7 +48,6 @@ export function DeviceDetailView({
   update,
   lastUpdate,
   onOpenUpdate,
-  onUpdateHistory,
   onOpenLayout,
   onBack,
 }: DeviceDetailViewProps) {
@@ -71,7 +70,7 @@ export function DeviceDetailView({
   if (loading) {
     return (
       <M3Screen title="Screen" onBack={onBack}>
-        <M3Loading label="Loading screen…" />
+        <M3Skeleton variant="detail" />
       </M3Screen>
     );
   }
@@ -233,6 +232,7 @@ export function DeviceDetailView({
             count={1}
             title={software.title}
             meta={software.caption}
+            onPress={onOpenUpdate}
             caption={software.teaser && !software.outcome ? `New: ${software.teaser}` : undefined}
             badge={
               software.available
@@ -271,7 +271,6 @@ export function DeviceDetailView({
               onPress={onOpenUpdate}
             />
           ) : null}
-          <M3Button title="Update history" variant="outlined" onPress={onUpdateHistory} />
         </>
       ) : null}
 

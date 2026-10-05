@@ -4,10 +4,10 @@ import {
   M3Chip,
   M3ChipRow,
   M3Empty,
-  M3Loading,
   M3PromptDialog,
   M3Row,
   M3Screen,
+  M3Skeleton,
 } from "@/components/m3";
 import { formatWhen, resourceLabel, type ApprovalsViewProps } from "./approvals-view-types";
 
@@ -65,7 +65,7 @@ export function ApprovalsView({
       </M3ChipRow>
 
       {loading ? (
-        <M3Loading label="Loading approvals…" />
+        <M3Skeleton variant="rows" />
       ) : tab === "pending" ? (
         pending.length === 0 ? (
           <M3Empty

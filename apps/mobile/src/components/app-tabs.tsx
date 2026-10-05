@@ -1,5 +1,6 @@
 import { Tabs, useRouter } from "expo-router";
 import { MaterialTabBar } from "@/components/material-tab-bar";
+import { haptics } from "@/lib/haptics";
 import { palette } from "@/theme/material";
 
 /**
@@ -15,7 +16,11 @@ export function AppTabs() {
       screenOptions={{
         headerShown: false,
         sceneStyle: { backgroundColor: palette.background },
+        // Material's tab change: the new tab fades in with a short shift.
+        animation: "shift",
       }}
+      // A tick as the tab changes, as Android's own navigation bar gives.
+      screenListeners={{ tabPress: () => haptics.select() }}
     >
       <Tabs.Screen name="(fleet)" options={{ title: "Fleet" }} />
       {/* Setup is an action, not a place: it opens the Add Screen sheet over

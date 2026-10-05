@@ -1,9 +1,10 @@
 import { useCallback, useState } from "react";
 import { useRouter } from "expo-router";
-import { M3Empty, M3Loading, M3Row, M3Screen } from "@/components/m3";
+import { M3Empty, M3Row, M3Screen, M3Skeleton } from "@/components/m3";
 import { useRefresh } from "@/components/m3/use-refresh";
 import { listSchedules, type Schedule } from "@/lib/api";
 import { useLiveRefresh } from "@/lib/live-refresh";
+import { isCached, useCached } from "@/lib/screen-cache";
 
 function targetLabel(s: Schedule): string {
   const parts: string[] = [];
@@ -15,8 +16,9 @@ function targetLabel(s: Schedule): string {
 /** Read-only schedule list (Cloud authoritative). */
 export default function SchedulesScreen() {
   const router = useRouter();
-  const [rows, setRows] = useState<Schedule[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [rows, setRows] = useCached<Schedule[]>("schedules", []);
+  // Opens on what it last showed, and refreshes behind it.
+  const [loading, setLoading] = useState(() => !isCached("schedules"));
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
@@ -28,7 +30,7 @@ export default function SchedulesScreen() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [setRows]);
 
   const { refreshing, onRefresh } = useRefresh(load);
   useLiveRefresh(load, 15_000);
@@ -43,7 +45,7 @@ export default function SchedulesScreen() {
       snackbar={{ message: error, actionLabel: "Retry", onAction: load, onDismiss: () => setError("") }}
     >
       {loading ? (
-        <M3Loading label="Loading schedules…" />
+        <M3Skeleton variant="rows" />
       ) : rows.length === 0 ? (
         <M3Empty
           icon={require("@/assets/icons/widgets.xml")}

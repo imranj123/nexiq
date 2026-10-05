@@ -4,7 +4,6 @@ import {
   ContentUnavailableView,
   HStack,
   Image,
-  ProgressView,
   RoundedRectangle,
   Spacer,
   Text,
@@ -34,6 +33,7 @@ import {
   CardTitle,
   IconBubble,
 } from "./surfaces";
+import { M3Skeleton } from "@/components/m3";
 import { FILL } from "./shared";
 
 /** Bars in the chart; more screens are listed below it but not charted. */
@@ -87,10 +87,7 @@ export function ReportsView({
       snackbar={{ message: error, actionLabel: "Retry", onAction: onRetry, onDismiss: onDismissError }}
     >
       {loading ? (
-        <VStack spacing={12} modifiers={[frame({ maxWidth: FILL }), padding({ top: 80 })]}>
-          <ProgressView />
-          <CardCaption>Loading reports…</CardCaption>
-        </VStack>
+        <M3Skeleton variant="cards" />
       ) : uptime.length === 0 ? (
         <ContentUnavailableView
           title="No Uptime Yet"

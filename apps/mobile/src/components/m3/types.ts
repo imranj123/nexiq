@@ -155,8 +155,13 @@ export interface M3AppearProps {
   children: ReactNode;
   /** Animate it in when it mounts; false draws it at once. */
   animate?: boolean;
-  /** How long after mounting it starts, in ms: lets a page stagger its parts. */
-  delay?: number;
+}
+
+export interface M3SkeletonProps {
+  /** The shape of what's coming: list rows, a card page, or a headline and rows. */
+  variant?: "rows" | "cards" | "detail";
+  /** How many rows, or pairs of cards. */
+  count?: number;
 }
 
 export interface M3OfflineProps {
@@ -228,6 +233,14 @@ export interface M3ZonePreviewProps {
   onSelect?: (zoneId: string) => void;
   /** Secondary line inside each zone. */
   captionFor?: (zoneId: string) => string | undefined;
+}
+
+export interface M3ToggleProps {
+  value: boolean;
+  onChange: (value: boolean) => void;
+  disabled?: boolean;
+  /** What it turns on, for screen readers. */
+  label: string;
 }
 
 export interface M3ChipProps {

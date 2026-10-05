@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Stack } from "expo-router";
@@ -8,6 +8,7 @@ import {
   HStack,
   Host,
   Image,
+  RNHostView,
   ScrollView,
   Spacer,
   Text,
@@ -35,8 +36,6 @@ import { palette } from "@/theme/material";
 import type { M3SnackbarRequest } from "../m3/types";
 import { ScrollEdgeLink } from "../../../modules/nexiq-scroll-edge";
 import { FILL, GlassToast } from "./shared";
-import { M3Appear } from "./m3";
-import { staggered } from "../m3/stagger";
 
 /**
  * The card language of NEXIQ on iOS: soft warm cards with large continuous
@@ -112,8 +111,7 @@ export function CardPage({
           {glow ? <PageGlow /> : null}
           <ScrollView modifiers={[tint(palette.primary)]}>
             <VStack spacing={14} alignment="leading" modifiers={[padding({ horizontal: 16, top: 4, bottom: 32 })]}>
-              {/* Each card springs in after the one above it. */}
-              {staggered(children, M3Appear)}
+              {children}
             </VStack>
           </ScrollView>
         </ZStack>
@@ -185,9 +183,11 @@ export interface CardProps {
   glassTint?: string;
   onPress?: () => void;
   spacing?: number;
+  /** A React Native layer behind the card, seen through its glass (the fleet's starlight). */
+  backdrop?: ReactElement;
 }
 
-export function Card({ children, tone = "surface", glassTint, onPress, spacing = 10 }: CardProps) {
+export function Card({ children, tone = "surface", glassTint, onPress, spacing = 10, backdrop }: CardProps) {
   const colors = ink(tone === "glass" ? "surface" : tone);
   const body = (
     <VStack
@@ -209,6 +209,14 @@ export function Card({ children, tone = "surface", glassTint, onPress, spacing =
       {children}
     </VStack>
   );
+  if (backdrop) {
+    return (
+      <ZStack modifiers={[frame({ maxWidth: FILL })]}>
+        <RNHostView>{backdrop}</RNHostView>
+        {body}
+      </ZStack>
+    );
+  }
   if (!onPress) return body;
   // Plain, so the card keeps its own look and the system press dimming shows.
   return (

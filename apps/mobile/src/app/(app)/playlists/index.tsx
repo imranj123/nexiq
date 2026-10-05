@@ -8,13 +8,14 @@ import {
   M3ChipRow,
   M3Empty,
   M3Fab,
-  M3Loading,
   M3PromptDialog,
   M3Row,
   M3Screen,
+  M3Skeleton,
 } from "@/components/m3";
 import { useRefresh } from "@/components/m3/use-refresh";
 import { useLiveRefresh } from "@/lib/live-refresh";
+import { isCached, useCached } from "@/lib/screen-cache";
 
 type Filter = "all" | "draft" | "published";
 
@@ -29,8 +30,9 @@ export default function PlaylistsScreen() {
   const router = useRouter();
   const { session } = useAuth();
   const editor = atLeast(session?.role, "editor");
-  const [playlists, setPlaylists] = useState<Playlist[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [playlists, setPlaylists] = useCached<Playlist[]>("playlists", []);
+  // Opens on what it last showed, and refreshes behind it.
+  const [loading, setLoading] = useState(() => !isCached("playlists"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -45,7 +47,7 @@ export default function PlaylistsScreen() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [setPlaylists]);
 
   const { refreshing, onRefresh } = useRefresh(load);
 
@@ -105,7 +107,7 @@ export default function PlaylistsScreen() {
       </M3ChipRow>
 
       {loading ? (
-        <M3Loading label="Loading playlists…" />
+        <M3Skeleton variant="rows" />
       ) : shown.length === 0 ? (
         <M3Empty
           icon={require("@/assets/icons/playlist_play.xml")}

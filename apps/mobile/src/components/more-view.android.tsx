@@ -110,7 +110,8 @@ export function MoreView({
       ))}
 
       <CardHeading title="Settings" />
-      <Card onPress={onPickAppearance}>
+      {/* One connected run: theme, nearby, the venue and what this is. */}
+      <Card group="top" onPress={onPickAppearance}>
         <CardRow>
           <IconBlob icon={require("@/assets/icons/contrast.xml")} shape="circle" size={44} />
           <Grow>
@@ -122,8 +123,7 @@ export function MoreView({
       </Card>
       {nearby ? (
         <>
-          <Gap />
-          <Card onPress={() => nearby.onChange(!nearby.on)}>
+          <Card group="middle" onPress={() => nearby.onChange(!nearby.on)}>
             <CardRow>
               <IconBlob icon={require("@/assets/icons/bluetooth_searching.xml")} shape="circle" size={44} />
               <Grow>
@@ -135,8 +135,7 @@ export function MoreView({
           </Card>
         </>
       ) : null}
-      <Gap />
-      <Card spacing={14}>
+      <Card group="middle" spacing={14}>
         <CardRow>
           <IconBlob icon={require("@/assets/icons/apartment.xml")} shape="circle" size={44} />
           <Grow>
@@ -160,8 +159,7 @@ export function MoreView({
           </Row>
         ))}
       </Card>
-      <Gap />
-      <Card>
+      <Card group="bottom">
         <CardRow>
           <IconBlob icon={require("@/assets/icons/info.xml")} shape="circle" size={44} />
           <Grow>

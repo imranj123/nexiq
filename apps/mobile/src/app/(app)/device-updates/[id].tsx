@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { listDeviceUpdates, type UpdateAttempt } from "@/lib/api";
 import { outcome } from "@/lib/update-steps";
-import { M3Empty, M3Loading, M3Row, M3Screen } from "@/components/m3";
+import { M3Empty, M3Row, M3Screen, M3Skeleton } from "@/components/m3";
 import { useRefresh } from "@/components/m3/use-refresh";
+import { isCached, useCached } from "@/lib/screen-cache";
 
 const RUNNING: Record<string, string> = {
   offered: "Offered",
@@ -19,8 +20,9 @@ const RUNNING: Record<string, string> = {
 export default function DeviceUpdatesScreen() {
   const { id = "" } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const [attempts, setAttempts] = useState<UpdateAttempt[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [attempts, setAttempts] = useCached<UpdateAttempt[]>(`device-updates:${id}`, []);
+  // Opens on what it last showed, and refreshes behind it.
+  const [loading, setLoading] = useState(() => !isCached(`device-updates:${id}`));
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
@@ -33,7 +35,7 @@ export default function DeviceUpdatesScreen() {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, setAttempts]);
 
   const { refreshing, onRefresh } = useRefresh(load);
 
@@ -50,7 +52,7 @@ export default function DeviceUpdatesScreen() {
       snackbar={{ message: error, actionLabel: "Retry", onAction: load, onDismiss: () => setError("") }}
     >
       {loading ? (
-        <M3Loading label="Loading the history…" />
+        <M3Skeleton variant="rows" />
       ) : attempts.length === 0 ? (
         <M3Empty
           icon={require("@/assets/icons/history.xml")}

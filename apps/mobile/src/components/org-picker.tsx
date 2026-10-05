@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listMyOrgs, type AccountOrg } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { M3Button, M3Empty, M3Loading, M3Row, M3Screen } from "@/components/m3";
+import { M3Button, M3Empty, M3Row, M3Screen, M3Skeleton } from "@/components/m3";
 
 /**
  * Picks the organization the phone acts in: after signing in (where a single
@@ -77,7 +77,7 @@ export function OrgPicker({
           body="NEXIQ didn’t answer. Check your connection and try again."
         />
       ) : null}
-      {!orgs && !loadError ? <M3Loading /> : null}
+      {!orgs && !loadError ? <M3Skeleton variant="rows" count={3} /> : null}
       {orgs?.length === 0 ? (
         <M3Empty
           title="No organizations yet"

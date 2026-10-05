@@ -9,7 +9,6 @@ import {
   HStack,
   Image,
   Menu,
-  ProgressView,
   RNHostView,
   RoundedRectangle,
   Text,
@@ -20,7 +19,7 @@ import { buttonStyle, font, foregroundStyle, frame, lineLimit, padding } from "@
 import type { MediaAsset } from "@/lib/api";
 import { canRetryMedia, mediaCaption, type FolderSummary } from "@/lib/use-media-library";
 import { palette } from "@/theme/material";
-import { M3Dialog, M3PromptDialog } from "@/components/m3";
+import { M3Appear, M3Dialog, M3PromptDialog, M3Skeleton } from "@/components/m3";
 import type { ContentViewProps } from "../content-view-types";
 import { Card, CardCaption, CardHeading, CardPage, CardPair, CardTitle, IconBubble, Spacer } from "./surfaces";
 import { FILL } from "./shared";
@@ -204,10 +203,7 @@ export function ContentView({ library, folderId, onOpenFolder, onBack }: Content
       />
 
       {library.loading ? (
-        <VStack spacing={12} modifiers={[frame({ maxWidth: FILL }), padding({ top: 80 })]}>
-          <ProgressView />
-          <CardCaption>Loading media…</CardCaption>
-        </VStack>
+        <M3Skeleton variant="cards" />
       ) : null}
 
       {!picked && folderRows.length ? (
@@ -234,26 +230,32 @@ export function ContentView({ library, folderId, onOpenFolder, onBack }: Content
         <CardHeading title={folderId ? "In This Folder" : summaries.length ? "Not in a Folder" : "Media"} count={media.length} />
       ) : null}
       {rows.map((row) => (
-        <CardPair key={row.map((item) => item.id).join("+")}>
-          {row.map((item) => (
-            <MediaCard
-              key={item.id}
-              asset={item}
-              preview={previews[item.id]}
-              order={picked ? picked.indexOf(item.id) + 1 : undefined}
-              onPress={picked ? () => toggle(item.id) : undefined}
-              moveTargets={[
-                ...(folderId ? [{ id: null, name: "Content" }] : []),
-                ...folders.filter((target) => target.id !== folderId),
-              ]}
-              onMove={(target) => void library.move([item.id], target)}
-              onDelete={() => setConfirm({ kind: "asset", asset: item })}
-              onPlaylist={() => setPicked([item.id])}
-              onRetry={canRetryMedia(item) ? () => void library.retryItem(item) : undefined}
-            />
-          ))}
-          {row.length === 1 ? <HalfFiller /> : null}
-        </CardPair>
+        <M3Appear
+          key={row.map((item) => item.id).join("+")}
+          // A new upload rises into its place; on the first load, the whole grid does.
+          animate={row.some((item) => library.freshIds.includes(item.id))}
+        >
+          <CardPair>
+            {row.map((item) => (
+              <MediaCard
+                key={item.id}
+                asset={item}
+                preview={previews[item.id]}
+                order={picked ? picked.indexOf(item.id) + 1 : undefined}
+                onPress={picked ? () => toggle(item.id) : undefined}
+                moveTargets={[
+                  ...(folderId ? [{ id: null, name: "Content" }] : []),
+                  ...folders.filter((target) => target.id !== folderId),
+                ]}
+                onMove={(target) => void library.move([item.id], target)}
+                onDelete={() => setConfirm({ kind: "asset", asset: item })}
+                onPlaylist={() => setPicked([item.id])}
+                onRetry={canRetryMedia(item) ? () => void library.retryItem(item) : undefined}
+              />
+            ))}
+            {row.length === 1 ? <HalfFiller /> : null}
+          </CardPair>
+        </M3Appear>
       ))}
 
       {empty ? (

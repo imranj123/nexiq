@@ -21,10 +21,11 @@ export default function AppStackLayout() {
       <Stack.Screen name="layouts/[id]" options={{ title: "Layout" }} />
       <Stack.Screen name="device/[id]" options={{ title: "Screen" }} />
       <Stack.Screen name="update/[id]" options={{ title: "Update" }} />
-      {/* The update sheet: a page sheet on iOS, sliding up on Android. */}
+      {/* The update sheet: a page sheet on iOS; on Android a page like any
+          other, since sliding up from the bottom read as something else. */}
       <Stack.Screen
         name="device-update/[id]"
-        options={{ title: "Software Update", presentation: "modal", animation: "slide_from_bottom" }}
+        options={Platform.OS === "ios" ? { title: "Software Update", presentation: "modal" } : { title: "Software Update" }}
       />
       <Stack.Screen name="device-updates/[id]" options={{ title: "Update History" }} />
       <Stack.Screen name="organization" options={{ title: "Organizations" }} />

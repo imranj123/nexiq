@@ -1,9 +1,9 @@
 import {
   M3Empty,
-  M3Loading,
   M3Meter,
   M3Screen,
   M3Section,
+  M3Skeleton,
   M3Stat,
   M3StatRow,
 } from "@/components/m3";
@@ -41,7 +41,7 @@ export function ReportsView({
 
       <M3Section label="Uptime" />
       {loading ? (
-        <M3Loading label="Loading reports…" />
+        <M3Skeleton variant="cards" />
       ) : uptime.length === 0 ? (
         <M3Empty
           title="No uptime data"

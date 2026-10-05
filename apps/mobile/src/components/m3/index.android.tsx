@@ -22,6 +22,7 @@ import {
   Row,
   Shape,
   Snackbar,
+  Switch,
   SnackbarHost,
   type SnackbarHostRef,
   type SnackbarResult,
@@ -36,6 +37,7 @@ import {
   fillMaxSize,
   fillMaxWidth,
   height,
+  horizontalScroll,
   matchParentSize,
   padding,
   align,
@@ -58,12 +60,14 @@ import {
 } from "@expo/ui/jetpack-compose/modifiers";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useWindowDimensions } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { corner, groupedCorners, typeScale } from "@/constants/m3";
 import { resolvedScheme } from "@/theme/appearance";
 import { palette } from "@/theme/material";
 import { M3Field } from "./fields";
-import { staggered } from "./stagger";
+import { haptics, withHaptic } from "@/lib/haptics";
+import { SheetHandle } from "@/components/m3/sheet-handle.android";
 import type {
   M3BannerProps,
   M3PickerProps,
@@ -85,6 +89,8 @@ import type {
   M3EmptyProps,
   M3OfflineProps,
   M3AppearProps,
+  M3SkeletonProps,
+  M3ToggleProps,
   M3LoadingProps,
   M3MeterProps,
   M3StatProps,
@@ -295,8 +301,7 @@ export function M3Screen({
       verticalArrangement={{ spacedBy: 2 }}
     >
       {pinned ? null : headline}
-      {/* The headline stays put; everything under it rises in, in order. */}
-      {staggered(children, M3Appear)}
+      {children}
     </LazyColumn>
   );
 
@@ -308,7 +313,7 @@ export function M3Screen({
         onGloballyPositioned(trackViewport),
       ]}
       isRefreshing={!!refreshing}
-      onRefresh={onRefresh}
+      onRefresh={withHaptic(onRefresh, "refresh")}
       contentAlignment="topCenter"
       indicator={{
         color: palette.primary,
@@ -383,7 +388,7 @@ export function M3Screen({
               >
                 {onBack ? (
                   <IconButton
-                    onClick={onBack}
+                    onClick={withHaptic(onBack)}
                     colors={{ contentColor: palette.onSurface }}
                   >
                     <Icon source={ARROW_BACK} size={24} />
@@ -664,7 +669,7 @@ export function M3Row({
         fillMaxWidth(),
         clip(Shapes.RoundedCorner(groupedCorners(index, count))),
         background(palette.surfaceContainer),
-        ...(onPress ? [clickable(onPress)] : []),
+        ...(onPress ? [clickable(withHaptic(onPress)!)] : []),
         paddingAll(18),
       ]}
       verticalArrangement={{ spacedBy: 3 }}
@@ -771,32 +776,117 @@ export function M3Empty({ title, body, icon }: M3EmptyProps) {
 }
 
 /** Hidden for the first frame when it should animate, then shown. */
-function useShownAfterMount(animate: boolean, delay = 0) {
+function useShownAfterMount(animate: boolean) {
   const [shown, setShown] = useState(!animate);
   useEffect(() => {
     if (shown) return;
-    const timer = setTimeout(() => setShown(true), 16 + delay);
+    const timer = setTimeout(() => setShown(true), 16);
     return () => clearTimeout(timer);
-  }, [shown, delay]);
+  }, [shown]);
   return shown;
 }
 
 /**
- * Something new arriving in a list (a screen just linked, a page's cards on
- * first load): Compose's own enter transition, fading in as it grows into
+ * Something new arriving in a list (a screen just linked, an upload):
+ * Compose's own enter transition, fading in as it grows into
  * its place. Compose only animates a view that mounts hidden, hence the hook.
  */
-export function M3Appear({ children, animate = true, delay = 0 }: M3AppearProps) {
-  const shown = useShownAfterMount(animate, delay);
+export function M3Appear({ children, animate = true }: M3AppearProps) {
+  const shown = useShownAfterMount(animate);
   return (
     <AnimatedVisibility
       visible={shown}
-      enterTransition={EnterTransition.fadeIn()
-        .plus(EnterTransition.expandVertically())
-        .plus(EnterTransition.scaleIn({ initialScale: 0.9 }))}
+      enterTransition={EnterTransition.fadeIn().plus(EnterTransition.expandVertically())}
     >
       {children}
     </AnimatedVisibility>
+  );
+}
+
+/** How the skeleton breathes: its opacity, step by step, and back. */
+const BREATH = [1, 0.86, 0.72, 0.6, 0.52, 0.6, 0.72, 0.86];
+const BREATH_STEP_MS = 120;
+
+/**
+ * The shape of what's coming while a screen loads for the first time, in
+ * place of a spinner: grey blocks where the rows or cards will be, breathing
+ * together. Drawn in Compose, not hosted from React Native: a hosted view in
+ * a list was re-attached on the way back to a screen and crashed. The breath
+ * is driven from JS and remounts each step, since a modifier here applies
+ * only when its view mounts (AGENTS.md); it holds still for less motion.
+ */
+export function M3Skeleton({ variant = "rows", count }: M3SkeletonProps) {
+  const still = useReducedMotion();
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    if (still) return;
+    const timer = setInterval(() => setStep((s) => (s + 1) % BREATH.length), BREATH_STEP_MS);
+    return () => clearInterval(timer);
+  }, [still]);
+  const fade = alpha(still ? 0.8 : BREATH[step]);
+  const block = (h: number, r: number, w?: number) => (
+    <Box
+      modifiers={[
+        ...(w ? [width(w)] : [fillMaxWidth()]),
+        height(h),
+        clip(Shapes.RoundedCorner(r)),
+        background(palette.surfaceContainerHigh),
+        fade,
+      ]}
+    />
+  );
+  const line = (fraction: number, h = 14) => (
+    <Box modifiers={[fillMaxWidth(fraction), height(h), clip(Shapes.RoundedCorner(h / 2)), background(palette.surfaceContainerHigh), fade]} />
+  );
+  const row = (key: number) => (
+    <Row
+      key={key}
+      modifiers={[fillMaxWidth(), clip(Shapes.RoundedCorner(20)), background(palette.surfaceContainerLow), paddingAll(14)]}
+      verticalAlignment="center"
+      horizontalArrangement={{ spacedBy: 14 }}
+    >
+      {block(40, 12, 40)}
+      <Column modifiers={[weight(1)]} verticalArrangement={{ spacedBy: 8 }}>
+        {line(0.62)}
+        {line(0.38, 11)}
+      </Column>
+    </Row>
+  );
+  const card = () => (
+    <Column
+      modifiers={[weight(1), height(150), clip(Shapes.RoundedCorner(32)), background(palette.surfaceContainerLow), paddingAll(18)]}
+      verticalArrangement={{ spacedBy: 40 }}
+    >
+      {block(44, 22, 44)}
+      <Column verticalArrangement={{ spacedBy: 8 }}>
+        {line(0.7, 16)}
+        {line(0.45, 11)}
+      </Column>
+    </Column>
+  );
+  return (
+    // Keyed by the step: each breath is a fresh mount, so its alpha applies.
+    <Column key={step} modifiers={[fillMaxWidth(), padding(0, 8, 0, 8)]} verticalArrangement={{ spacedBy: 12 }}>
+      {variant === "cards" ? (
+        <>
+          {block(170, 32)}
+          {Array.from({ length: count ?? 2 }, (_, i) => (
+            <Row key={i} modifiers={[fillMaxWidth()]} horizontalArrangement={{ spacedBy: 12 }}>
+              {card()}
+              {card()}
+            </Row>
+          ))}
+        </>
+      ) : variant === "detail" ? (
+        <>
+          {block(170, 32)}
+          {line(0.4, 20)}
+          {Array.from({ length: count ?? 4 }, (_, i) => row(i))}
+        </>
+      ) : (
+        Array.from({ length: count ?? 7 }, (_, i) => row(i))
+      )}
+    </Column>
   );
 }
 
@@ -873,7 +963,7 @@ export function M3Button({
       <OutlinedButton
         modifiers={shared}
         enabled={enabled}
-        onClick={onPress}
+        onClick={withHaptic(onPress)}
         shape={Shape.Pill({})}
         colors={{
           contentColor: palette.primary,
@@ -889,7 +979,7 @@ export function M3Button({
     <Button
       modifiers={shared}
       enabled={enabled}
-      onClick={onPress}
+      onClick={withHaptic(onPress)}
       shape={Shape.Pill({})}
       colors={
         variant === "error"
@@ -1008,7 +1098,7 @@ export function M3Banner({ message, onRetry }: M3BannerProps) {
       </Text>
       {onRetry ? (
         <TextButton
-          onClick={onRetry}
+          onClick={withHaptic(onRetry)}
           colors={{ contentColor: palette.onErrorContainer }}
         >
           <Text style={typeScale.labelLarge}>Retry</Text>
@@ -1115,7 +1205,7 @@ export function M3ZonePreview({
                   ),
                   clip(Shapes.RoundedCorner(corner.extraSmall)),
                   background(isSelected ? palette.primary : tone.container),
-                  ...(onSelect ? [clickable(() => onSelect(zone.id))] : []),
+                  ...(onSelect ? [clickable(() => { haptics.select(); onSelect(zone.id); })] : []),
                   ...(zone.name ? [paddingAll(8)] : []),
                 ]}
                 verticalArrangement={{ spacedBy: 2 }}
@@ -1152,7 +1242,7 @@ export function M3Chip({ label, selected, onPress, disabled }: M3ChipProps) {
     <FilterChip
       selected={selected}
       enabled={!disabled}
-      onClick={onPress}
+      onClick={withHaptic(onPress, "select")}
       border={{
         width: 1,
         color: selected ? "#00000000" : palette.outlineVariant,
@@ -1172,10 +1262,25 @@ export function M3Chip({ label, selected, onPress, disabled }: M3ChipProps) {
 }
 
 /** Row container for a run of {@link M3Chip}. */
+/** An on/off switch at a row's end: Material's Switch, with a tick as it flips. */
+export function M3Toggle({ value, onChange, disabled }: M3ToggleProps) {
+  return (
+    <Switch
+      value={value}
+      enabled={!disabled}
+      onCheckedChange={(next) => {
+        haptics.select();
+        onChange(next);
+      }}
+    />
+  );
+}
+
 export function M3ChipRow({ children }: { children: React.ReactNode }) {
   return (
     <Row
-      modifiers={[fillMaxWidth(), padding(0, 0, 0, 12)]}
+      // Scrolls sideways when there are more chips than fit.
+      modifiers={[fillMaxWidth(), horizontalScroll(), padding(0, 0, 0, 12)]}
       horizontalArrangement={{ spacedBy: 8 }}
     >
       {children}
@@ -1347,7 +1452,7 @@ export function M3Dialog({
       ) : null}
       <AlertDialog.ConfirmButton>
         <TextButton
-          onClick={onConfirm}
+          onClick={withHaptic(onConfirm)}
           colors={{
             contentColor: destructive ? palette.error : palette.primary,
           }}
@@ -1358,7 +1463,7 @@ export function M3Dialog({
       {hideDismiss ? null : (
         <AlertDialog.DismissButton>
           <TextButton
-            onClick={onDismiss}
+            onClick={withHaptic(onDismiss)}
             colors={{ contentColor: palette.onSurfaceVariant }}
           >
             <Text style={typeScale.labelLarge}>{dismissLabel}</Text>
@@ -1423,7 +1528,7 @@ export function M3PromptDialog({
       </AlertDialog.Text>
       <AlertDialog.ConfirmButton>
         <TextButton
-          onClick={() => canConfirm && onConfirm(trimmed)}
+          onClick={() => { if (!canConfirm) return; haptics.tap(); onConfirm(trimmed); }}
           enabled={canConfirm}
           colors={{ contentColor: palette.primary }}
         >
@@ -1432,7 +1537,7 @@ export function M3PromptDialog({
       </AlertDialog.ConfirmButton>
       <AlertDialog.DismissButton>
         <TextButton
-          onClick={onDismiss}
+          onClick={withHaptic(onDismiss)}
           colors={{ contentColor: palette.onSurfaceVariant }}
         >
           <Text style={typeScale.labelLarge}>Cancel</Text>
@@ -1779,7 +1884,10 @@ export function M3Picker({
       onDismissRequest={onDismiss}
       containerColor={palette.surfaceContainerLow}
       contentColor={palette.onSurface}
+      // A plain handle (SheetHandle): Material's ripple came out square.
+      showDragHandle={false}
     >
+      <SheetHandle />
       <Column
         modifiers={[fillMaxWidth(), padding(16, 0, 16, 24), imePadding()]}
         verticalArrangement={{ spacedBy: 8 }}
@@ -1868,6 +1976,10 @@ export function M3SubmitButton({
     const startedAt = Date.now();
     try {
       await onPress();
+      haptics.success();
+    } catch (err) {
+      haptics.failure();
+      throw err;
     } finally {
       const elapsed = Date.now() - startedAt;
       if (elapsed < SUBMIT_HOLD_MS) {
@@ -1894,7 +2006,7 @@ export function M3SubmitButton({
           height(SUBMIT_HEIGHT),
           clip(Shapes.RoundedCorner(corner.full)),
           background(disabled ? palette.surfaceContainerHigh : palette.primary),
-          ...(busy || disabled ? [] : [clickable(() => void run())]),
+          ...(busy || disabled ? [] : [clickable(() => { haptics.tap(); void run(); })]),
         ]}
         contentAlignment="center"
       >
@@ -1932,7 +2044,7 @@ export function M3Fab({
   return (
     <ExtendedFloatingActionButton
       expanded={expanded}
-      onClick={onPress}
+      onClick={withHaptic(onPress)}
       containerColor={container}
     >
       <ExtendedFloatingActionButton.Icon>
@@ -1979,6 +2091,7 @@ export function M3FabMenu({ label, icon, actions }: M3FabMenuProps) {
                 clip(Shapes.RoundedCorner(corner.full)),
                 background(palette.surfaceContainerHigh),
                 clickable(() => {
+                  haptics.tap();
                   setOpen(false);
                   action.onPress();
                 }),
@@ -1998,7 +2111,7 @@ export function M3FabMenu({ label, icon, actions }: M3FabMenuProps) {
 
       <ExtendedFloatingActionButton
         expanded={!open}
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => { haptics.tap(); setOpen((current) => !current); }}
         containerColor={palette.primaryContainer}
       >
         <ExtendedFloatingActionButton.Icon>

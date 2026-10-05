@@ -3,7 +3,7 @@ import { Capsule, HStack, Image, Spacer, VStack } from "@expo/ui/swift-ui";
 import { font, foregroundStyle, frame, padding } from "@expo/ui/swift-ui/modifiers";
 import type { Device } from "@/lib/api";
 import { palette } from "@/theme/material";
-import { M3Banner, M3Empty } from "@/components/m3";
+import { M3Appear, M3Banner, M3Empty, M3Skeleton } from "@/components/m3";
 import { FLEET_FILTERS, type FleetListProps } from "../fleet-list-types";
 import {
   BigValue,
@@ -18,6 +18,9 @@ import {
   StatusPill,
   headlineTint,
 } from "./surfaces";
+import { useCountTo } from "@/lib/count-to";
+import { StarField } from "@/components/star-field";
+import { StyleSheet, View } from "react-native";
 import { FILL } from "./shared";
 
 /**
@@ -58,9 +61,12 @@ export function FleetList({
   updatedAt,
   notice,
   updates,
+  freshIds,
 }: FleetListProps) {
   // Nothing loaded yet and the last try failed: say that, not "0 of 0".
   const unreachable = !!error && !updatedAt;
+  // The headline climbs to its count rather than appearing at it.
+  const shownOnline = useCountTo(onlineCount, 60);
   const offline = total - onlineCount;
   const current = FLEET_FILTERS.find((item) => item.key === filter)?.label ?? "All";
   const rows: Device[][] = [];
@@ -114,13 +120,25 @@ export function FleetList({
           </CardRow>
         </Card>
       ) : null}
-      {unreachable ? null : (
+      {/* The very first load, with nothing cached: the shape of the fleet. */}
+      {loading && !devices.length && !unreachable ? <M3Skeleton variant="cards" /> : null}
+      {unreachable || (loading && !devices.length) ? null : (
         <>
-          <Card tone="glass" glassTint={headlineTint()} spacing={14}>
+          <Card
+                tone="glass"
+                glassTint={headlineTint()}
+                spacing={14}
+                backdrop={
+                  // Clipped to the card's corners; seen softened through its glass.
+                  <View style={styles.starlight}>
+                    <StarField total={total} online={onlineCount} />
+                  </View>
+                }
+              >
             <CardRow>
               <VStack alignment="leading" spacing={2}>
                 <CardCaption>Screens online</CardCaption>
-                <BigValue value={String(onlineCount)} unit={`of ${total}`} size={52} />
+                <BigValue value={String(shownOnline)} unit={`of ${total}`} size={52} />
               </VStack>
               <Spacer />
               <IconBubble systemName="dot.radiowaves.left.and.right" emphasis size={48} />
@@ -147,24 +165,30 @@ export function FleetList({
           <CardHeading title="Screens" count={devices.length} />
 
           {rows.map((row) => (
-            <CardPair key={row.map((device) => device.id).join("+")}>
-              {row.map((device) => (
-                <ScreenCard
-                  key={device.id}
-                  device={device}
-                  playlist={playlistName(device.playlist_id)}
-                  delivery={deliveryLabel?.(device)}
-                  seen={lastSeen(device.last_seen)}
-                  onPress={() => onSelect(device.id)}
-                />
-              ))}
-              {/* Holds the half width, so a lone last card doesn't stretch across. */}
-              {row.length === 1 ? (
-                <VStack modifiers={[frame({ maxWidth: FILL })]}>
-                  <Spacer />
-                </VStack>
-              ) : null}
-            </CardPair>
+            <M3Appear
+              key={row.map((device) => device.id).join("+")}
+              // A screen just linked rises into its place; on the first load, the whole fleet does.
+              animate={row.some((device) => freshIds?.includes(device.id))}
+            >
+              <CardPair>
+                {row.map((device) => (
+                  <ScreenCard
+                    key={device.id}
+                    device={device}
+                    playlist={playlistName(device.playlist_id)}
+                    delivery={deliveryLabel?.(device)}
+                    seen={lastSeen(device.last_seen)}
+                    onPress={() => onSelect(device.id)}
+                  />
+                ))}
+                {/* Holds the half width, so a lone last card doesn't stretch across. */}
+                {row.length === 1 ? (
+                  <VStack modifiers={[frame({ maxWidth: FILL })]}>
+                    <Spacer />
+                  </VStack>
+                ) : null}
+              </CardPair>
+            </M3Appear>
           ))}
 
         </>
@@ -287,7 +311,8 @@ function ScreenCard({
 /** One tick per screen, lit for the live ones — the fleet as a gauge. */
 function FleetTicks({ total, online }: { total: number; online: number }) {
   const count = Math.min(total, MAX_TICKS);
-  const lit = Math.round((online / total) * count);
+  // They light one by one, on opening and as screens come and go.
+  const lit = useCountTo(Math.round((online / total) * count), 70);
   return (
     <HStack spacing={5} modifiers={[frame({ maxWidth: FILL, minHeight: 26, maxHeight: 26 })]}>
       {Array.from({ length: count }, (_, index) => (
@@ -302,3 +327,8 @@ function FleetTicks({ total, online }: { total: number; online: number }) {
     </HStack>
   );
 }
+
+const styles = StyleSheet.create({
+  // The card's continuous corners, so no star sits outside them.
+  starlight: { flex: 1, borderRadius: 28, borderCurve: "continuous", overflow: "hidden" },
+});

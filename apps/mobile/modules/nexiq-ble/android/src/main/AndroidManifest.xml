@@ -6,7 +6,10 @@
   <!-- Android 11 and older ask for these instead. -->
   <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
   <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
-  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+  <!-- Location for the scan through 11; 32 rather than 30 because nexiq-wifi's
+       Wi-Fi scan needs it through 12 and the merger needs the two to agree.
+       Bluetooth asks for it only on 11 and older. -->
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="32" />
   <!-- "A NEXIQ screen is nearby", when the person asked for it. -->
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <!-- The system's device picker (CompanionDeviceManager). -->

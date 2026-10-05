@@ -26,6 +26,7 @@ import {
 import { completeOnboarding, hasCompletedOnboarding } from "@/lib/onboarding";
 import { canNotifyNearby, resumeNearbyNotifications, stopNearbyNotifications } from "@/lib/nearby";
 import { clearFleetSnapshot } from "@/components/fleet-widget";
+import { cached, clearScreenCache, remember } from "@/lib/screen-cache";
 
 /** A sign-in waiting on its second factor. */
 export type PendingSignIn =
@@ -85,13 +86,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     try {
-      setMe(await getMe());
+      const fresh = await getMe();
+      setMe(fresh);
+      remember("me", fresh);
       setOffline(false);
     } catch (err) {
-      // Unreachable: say so rather than open an empty fleet. A stale token
-      // signs out through onUnauthorized.
-      setOffline(isNetworkError(err));
-      setMe(null);
+      // Unreachable: keep what was last known, and say so where there's
+      // nothing to show. A stale token signs out through onUnauthorized.
+      const unreachable = isNetworkError(err);
+      setOffline(unreachable);
+      if (!unreachable) setMe(null);
     }
   }, []);
 
@@ -108,8 +112,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (cancelled) return;
       setSession(loaded);
       setOnboarded(seen);
-      await loadMe(loaded);
-      if (!cancelled) setReady(true);
+      // Open at once on what was last known, the way a phone app does, and
+      // ask the cloud behind it: a slow network no longer holds the launch.
+      setMe(loaded?.scope === "org" ? (cached<MeResponse>("me") ?? null) : null);
+      setReady(true);
+      void loadMe(loaded);
     })();
     return () => {
       cancelled = true;
@@ -186,6 +193,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const chooseOrg = useCallback(
     async (slug: string) => {
       clearFleetSnapshot();
+      clearScreenCache();
       await advance(await apiChooseOrg(slug));
     },
     [advance],
@@ -198,12 +206,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setPending(null);
     setRecoveryCodes(null);
     clearFleetSnapshot();
+    clearScreenCache();
   }, []);
 
   // Started without a session (signed out elsewhere, a reinstall, an expired
   // token): the widget must not keep showing the last fleet it saw.
   useEffect(() => {
-    if (ready && !session) clearFleetSnapshot();
+    if (ready && !session) {
+      clearFleetSnapshot();
+      clearScreenCache();
+    }
   }, [ready, session]);
 
   // "Screen nearby" notifications run only while someone who can add screens

@@ -16,6 +16,8 @@ import { palette } from "@/theme/material";
 import { billingNotice } from "@/lib/billing";
 import { fleetUpdates } from "@/lib/update-steps";
 import { useLiveRefresh } from "@/lib/live-refresh";
+import { isCached, useCached } from "@/lib/screen-cache";
+import { useArrivals } from "@/lib/arrivals";
 import { fleetAttentionCount, screenDeliveryStatus } from "@/lib/delivery-status";
 
 function formatLastSeen(iso: string | null): string {
@@ -35,10 +37,16 @@ function formatLastSeen(iso: string | null): string {
 export default function FleetScreen() {
   const router = useRouter();
   const { me } = useAuth();
-  const [devices, setDevices] = useState<Device[]>([]);
-  const [playlists, setPlaylists] = useState<Playlist[]>([]);
-  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Opens on the fleet it last showed, and refreshes behind it.
+  const [devices, setDevices] = useCached<Device[]>("fleet:devices", []);
+  const [playlists, setPlaylists] = useCached<Playlist[]>("fleet:playlists", []);
+  const [updatedAt, setUpdatedAt] = useCached<number | null>("fleet:updated", null);
+  const [loading, setLoading] = useState(() => !isCached("fleet:devices"));
+  // A screen that joins the fleet (just linked) animates in; the rest don't.
+  const freshIds = useArrivals(
+    devices.map((device) => device.id),
+    !loading,
+  );
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<FleetFilter>("all");
 
@@ -72,7 +80,7 @@ export default function FleetScreen() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [setDevices, setPlaylists, setUpdatedAt]);
 
   const { refreshing, onRefresh } = useRefresh(load);
 
@@ -130,6 +138,7 @@ export default function FleetScreen() {
         }}
         venue={venue}
         updatedAt={updatedAt}
+        freshIds={freshIds}
         notice={billingNotice(me?.org?.billing)}
         updates={(() => {
           const u = fleetUpdates(devices);

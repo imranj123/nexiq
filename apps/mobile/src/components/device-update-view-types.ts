@@ -6,6 +6,8 @@ export interface DeviceUpdateViewProps {
   device: Device | null;
   update: DeviceUpdate | null;
   busy: boolean;
+  refreshing: boolean;
+  onRefresh: () => void;
   error: string;
   onBack: () => void;
   onRetry: () => void;
@@ -13,4 +15,6 @@ export interface DeviceUpdateViewProps {
   onInstall: () => void;
   /** Opens carrying the update over from this phone. */
   onUpdateFromPhone: () => void;
+  /** Opens the screen's past updates. */
+  onHistory: () => void;
 }

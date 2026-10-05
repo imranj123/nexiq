@@ -21,7 +21,13 @@ type StackOptions = NonNullable<ComponentProps<typeof Stack>["screenOptions"]>;
  */
 export function stackScreenOptions(): StackOptions {
   if (Platform.OS === "android") {
-    return { headerShown: false, contentStyle: { backgroundColor: palette.background } };
+    return {
+      headerShown: false,
+      contentStyle: { backgroundColor: palette.background },
+      // In from the right and back out, as Android's own Settings goes
+      // between its pages.
+      animation: "slide_from_right",
+    };
   }
   return {
     headerShown: true,

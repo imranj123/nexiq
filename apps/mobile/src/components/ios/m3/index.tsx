@@ -38,6 +38,7 @@ import {
   Spacer,
   Text,
   TextField,
+  Toggle,
   VStack,
   ZStack,
 } from "@expo/ui/swift-ui";
@@ -50,11 +51,11 @@ import {
   foregroundStyle,
   frame,
   opacity,
-  scaleEffect,
   offset,
   animation,
   Animation,
   glassEffect,
+  labelsHidden,
   listRowBackground,
   listRowInsets,
   listRowSeparator,
@@ -80,6 +81,8 @@ import type {
   M3EmptyProps,
   M3OfflineProps,
   M3AppearProps,
+  M3SkeletonProps,
+  M3ToggleProps,
   M3FabMenuProps,
   M3FabProps,
   M3GlowProps,
@@ -103,6 +106,7 @@ import type {
 import { ScrollEdgeLink } from "../../../../modules/nexiq-scroll-edge";
 import { M3Field } from "./fields";
 import { ButtonSpinner, FILL, GlassToast, bare, secondary, tertiary, useHeldBusy } from "../shared";
+import { SkeletonBlocks } from "@/components/skeleton";
 import { symbolFor } from "../symbols";
 
 /**
@@ -1000,13 +1004,13 @@ export function M3Glow(_props: M3GlowProps) {
 }
 
 /** Hidden for the first frame when it should animate, then shown. */
-function useShownAfterMount(animate: boolean, delay = 0) {
+function useShownAfterMount(animate: boolean) {
   const [shown, setShown] = useState(!animate);
   useEffect(() => {
     if (shown) return;
-    const timer = setTimeout(() => setShown(true), 16 + delay);
+    const timer = setTimeout(() => setShown(true), 16);
     return () => clearTimeout(timer);
-  }, [shown, delay]);
+  }, [shown]);
   return shown;
 }
 
@@ -1014,19 +1018,39 @@ function useShownAfterMount(animate: boolean, delay = 0) {
  * Something new arriving in a list: it springs into place, rising and
  * fading in, the way SwiftUI inserts a row.
  */
-export function M3Appear({ children, animate = true, delay = 0 }: M3AppearProps) {
-  const shown = useShownAfterMount(animate, delay);
+export function M3Appear({ children, animate = true }: M3AppearProps) {
+  const shown = useShownAfterMount(animate);
   return (
     <VStack
       modifiers={[
         opacity(shown ? 1 : 0),
-        scaleEffect(shown ? 1 : 0.94),
-        offset({ y: shown ? 0 : 14 }),
-        animation(Animation.spring({ duration: 0.5, bounce: 0.25 }), shown),
+        offset({ y: shown ? 0 : 10 }),
+        animation(Animation.spring({ duration: 0.4, bounce: 0.15 }), shown),
       ]}
     >
       {children}
     </VStack>
+  );
+}
+
+/** An on/off switch at a row's end: the system toggle, without a label of its own. */
+export function M3Toggle({ value, onChange, disabled, label }: M3ToggleProps) {
+  return (
+    <Toggle
+      isOn={value}
+      label={label}
+      onIsOnChange={onChange}
+      modifiers={[labelsHidden(), disabledModifier(!!disabled)]}
+    />
+  );
+}
+
+/** The shape of what's coming while a screen loads for the first time. */
+export function M3Skeleton(props: M3SkeletonProps) {
+  return (
+    <RNHostView matchContents>
+      <SkeletonBlocks {...props} />
+    </RNHostView>
   );
 }
 

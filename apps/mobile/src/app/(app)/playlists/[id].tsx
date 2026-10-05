@@ -29,13 +29,14 @@ import {
   M3Dialog,
   M3Empty,
   M3FabMenu,
-  M3Loading,
   M3Picker,
   M3PromptDialog,
   M3Row,
   M3Screen,
   M3Section,
+  M3Skeleton,
 } from "@/components/m3";
+import { cached, isCached, useCached } from "@/lib/screen-cache";
 
 /** Stands for "nothing chosen" in the pickers here, which pick an action or what to add. */
 const NONE = "__none__";
@@ -73,12 +74,14 @@ export default function PlaylistEditorScreen() {
   const editor = atLeast(session?.role, "editor");
   const publisher = atLeast(session?.role, "publisher");
 
-  const [playlist, setPlaylist] = useState<Playlist | null>(null);
-  const [name, setName] = useState("");
-  const [items, setItems] = useState<PlaylistItem[]>([]);
+  // Opens on the playlist as it was last saved, and refreshes behind it. Only
+  // the saved copy is cached: the edits made here never are.
+  const [playlist, setPlaylist] = useCached<Playlist | null>(`playlist:${id}`, null);
+  const [name, setName] = useState(() => cached<Playlist>(`playlist:${id}`)?.name ?? "");
+  const [items, setItems] = useState<PlaylistItem[]>(() => cached<Playlist>(`playlist:${id}`)?.items ?? []);
   const [dirty, setDirty] = useState(false);
-  const [media, setMedia] = useState<MediaAsset[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [media, setMedia] = useCached<MediaAsset[]>("media:assets", []);
+  const [loading, setLoading] = useState(() => !isCached(`playlist:${id}`));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -87,7 +90,8 @@ export default function PlaylistEditorScreen() {
   const [confirm, setConfirm] = useState<"delete" | "leave" | null>(null);
   const [selected, setSelected] = useState(-1);
   // The version these edits build on: the one loaded, then each of ours.
-  const version = useRef<number | undefined>(undefined);
+  // A stale cached version is refused as a conflict, which reloads.
+  const version = useRef<number | undefined>(cached<Playlist>(`playlist:${id}`)?.version);
   const leave = useRef<(() => void) | null>(null);
 
   const load = useCallback(async () => {
@@ -106,7 +110,7 @@ export default function PlaylistEditorScreen() {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, setPlaylist, setMedia]);
 
   useEffect(() => {
     void load();
@@ -254,7 +258,7 @@ export default function PlaylistEditorScreen() {
   if (loading) {
     return (
       <M3Screen title="Playlist" onBack={router.back}>
-        <M3Loading label="Loading playlist…" />
+        <M3Skeleton variant="detail" />
       </M3Screen>
     );
   }

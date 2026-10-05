@@ -4,4 +4,10 @@
   <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+  <!-- Listing the screens' setup networks to pick from: nearby Wi-Fi devices on
+       Android 13+, never used for location; location on 12 and older, where a
+       Wi-Fi scan needs it. nexiq-ble declares the same limit, as the
+       manifest merger needs the two to agree. -->
+  <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation" />
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="32" />
 </manifest>
