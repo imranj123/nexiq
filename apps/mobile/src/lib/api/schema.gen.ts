@@ -905,6 +905,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/devices/{id}/wifi": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a screen to another Wi-Fi network
+         * @description The screen tries the new network beside its current one and keeps it only if it reaches the cloud on it; otherwise it goes back. Follow it in telemetry.status.net.wifi_change. 409 when the screen can't change Wi-Fi through the cloud.
+         */
+        post: operations["change-device-wifi"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/folders": {
         parameters: {
             query?: never;
@@ -3139,6 +3159,8 @@ export interface components {
             online: boolean;
             /** @description The playlist it shows, unless a layout is set. */
             playlist_id: string | null;
+            /** @description What to seal Wi-Fi credentials to for POST /v1/devices/{id}/wifi: a P-256 key, base64 DER SPKI (protocol/wifi-seal.md). Absent on screens that can't change Wi-Fi through the cloud. */
+            sealing_key?: string;
             serial?: string;
             /** @enum {string} */
             status: "unassigned" | "shipped" | "pairing" | "active" | "retired";
@@ -3385,6 +3407,8 @@ export interface components {
             /** @description The playlist it shows, unless a layout is set. */
             playlist_id: string | null;
             registered_by?: string;
+            /** @description What to seal Wi-Fi credentials to for POST /v1/devices/{id}/wifi: a P-256 key, base64 DER SPKI (protocol/wifi-seal.md). Absent on screens that can't change Wi-Fi through the cloud. */
+            sealing_key?: string;
             serial?: string;
             /** @enum {string} */
             status: "unassigned" | "shipped" | "pairing" | "active" | "retired";
@@ -3986,7 +4010,7 @@ export interface components {
         OrgBLE: {
             /** @description 32 bytes, base64. Claimed screens advertise HMAC tokens under it (protocol/ble-setup.md, "Advertising"). */
             beacon_key: string;
-            /** @description Whether the organization's screens offer Wi-Fi changes and identify over Bluetooth. */
+            /** @description Whether the organization's screens offer the remote, Wi-Fi changes and identify over Bluetooth. */
             owner_service: boolean;
         };
         OrgBillingUpdate: {
@@ -4067,6 +4091,8 @@ export interface components {
             status: "active" | "suspended";
         };
         OwnerGrantRequest: {
+            /** @description What the phone may do: remote (the remote's commands and identify) and wifi (change its network, admins only). Default remote. */
+            scopes?: ("remote" | "wifi")[];
             /** @description The screen's setup_nonce, from its Info characteristic. */
             setup_nonce: string;
         };
@@ -5040,6 +5066,12 @@ export interface components {
             name?: string;
             /** @enum {string} */
             type?: "clock" | "weather" | "rss" | "text" | "webpage" | "menu";
+        };
+        WifiChange: {
+            /** @description {ssid, psk, hidden} sealed to the screen's sealing_key (protocol/wifi-seal.md). */
+            sealed: string;
+            /** @description The network's name, for the audit log and the app; the screen uses the sealed one. */
+            ssid: string;
         };
         Workspace: {
             /** Format: date-time */
@@ -8527,6 +8559,90 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "change-device-wifi": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Any unique string, such as a UUID. Retrying the request with the same key (within a day, from the same session) returns the first response instead of doing it again. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                /** @description The screen's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WifiChange"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceCommand"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,20 +1,25 @@
 import { Modal, Pressable, Text, View } from "react-native";
 import type { RemoteAction } from "@/lib/api";
+import { viaLabel, type LinkVia } from "@/lib/use-screen-link";
 import { typeScale } from "@/constants/m3";
 import { palette } from "@/theme/material";
 
 /**
- * The phone remote, as a bottom sheet. Arrows, OK, Home and Settings are the
- * keys a keyboard sends to the display. Identify only flashes the name.
+ * The phone remote, as a bottom sheet: the web's fallback (iOS draws its own,
+ * `ios/remote-sheet.tsx`; Android's is in its device view). Arrows, OK, Home
+ * and Settings are the keys a keyboard sends to the display. Identify only
+ * flashes the name.
  */
 export function RemoteSheet({
   visible,
   note,
+  via,
   onPress,
   onDismiss,
 }: {
   visible: boolean;
   note: string;
+  via: LinkVia;
   onPress: (action: RemoteAction) => void;
   onDismiss: () => void;
 }) {
@@ -35,6 +40,7 @@ export function RemoteSheet({
       >
         <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: palette.outlineVariant }} />
         <Text style={[typeScale.titleLarge, { color: palette.onSurface }]}>Remote</Text>
+        <Text style={[typeScale.labelMedium, { color: palette.onSurfaceVariant }]}>{viaLabel(via)}</Text>
         <Text style={[typeScale.bodyMedium, { color: palette.onSurfaceVariant, textAlign: "center" }]}>
           Arrows move. OK selects. Home leaves settings.
         </Text>

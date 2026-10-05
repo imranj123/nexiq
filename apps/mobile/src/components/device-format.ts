@@ -40,6 +40,20 @@ export interface DeviceHealth {
   ssid?: string;
   address?: string;
   signal: { value: string; unit?: string; caption: string };
+  /** The last Wi-Fi change the screen reports (`net.wifi_change`, P14), for 10 minutes after. */
+  wifiChange?: WifiChange;
+}
+
+/** A Wi-Fi change, as the screen reports it. */
+export interface WifiChange {
+  state: "joining" | "checking" | "joined" | "failed";
+  ssid: string;
+  /** join_failed, no_internet or timeout. */
+  error?: string;
+  /** The network it went back to; "" when it fell back to its setup network. */
+  restored?: string;
+  /** When it happened, in ms. */
+  at: number;
 }
 
 /**
@@ -63,12 +77,25 @@ export function deviceHealth(
   const net = obj(status.net);
   const storage = obj(status.storage);
   const pct = num(net.signal);
+  const change = obj(net.wifi_change);
+  const changeState = str(change.state);
+  const changeAt = str(change.at);
   const rssi = num(t.wifi_rssi);
   return {
     uptimeSec: num(metrics.uptime_s, t.uptime_sec),
     freeMB: num(storage.free_mb, t.storage_free_mb),
     ssid: str(net.ssid),
     address: str(net.ip, t.lan_ip),
+    wifiChange:
+      changeState && changeAt && ["joining", "checking", "joined", "failed"].includes(changeState)
+        ? {
+            state: changeState as WifiChange["state"],
+            ssid: str(change.ssid) ?? "",
+            error: str(change.error),
+            restored: typeof change.restored === "string" ? change.restored : undefined,
+            at: Date.parse(changeAt),
+          }
+        : undefined,
     signal:
       pct != null
         ? { value: String(pct), unit: "%", caption: describeQuality(pct) }
