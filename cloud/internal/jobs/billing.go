@@ -270,14 +270,78 @@ func (b *Billing) SyncQuantity(ctx context.Context, orgID string) error {
 	return nil
 }
 
-// Reconcile catches up on what events may have missed: trials that ended
-// without a subscription start dunning, and subscriptions billing the wrong
-// number of screens get a sync. It also purges old events and signups.
-func (b *Billing) Reconcile(ctx context.Context, q interface {
-	SyncBilling(context.Context, string) error
-},
-) error {
+// Reconciler is what Reconcile schedules work with.
+type Reconciler interface {
+	SyncBilling(ctx context.Context, orgID string) error
+	BillingEvent(ctx context.Context, tx *store.Store, provider, eventID string) error
+}
+
+// eventOverlap re-reads a little before the cursor: an event created just
+// before the last pass may only have been listed after it.
+const eventOverlap = 10 * time.Minute
+
+// catchUp stores the events the provider logged that never arrived as
+// webhooks, and schedules them like any webhook. It returns how many were
+// new.
+func (b *Billing) catchUp(ctx context.Context, q Reconciler) (int, error) {
+	lister, ok := b.Provider.(billing.EventLister)
+	if !ok {
+		return 0, nil
+	}
+	provider := b.Provider.Name()
+	cursor, err := b.Store.BillingEventCursor(ctx, provider)
+	if err != nil {
+		return 0, err
+	}
 	now := b.now()
+	if cursor.IsZero() {
+		cursor = now.Add(-24 * time.Hour)
+	}
+	bodies, err := lister.EventsSince(ctx, cursor.Add(-eventOverlap))
+	if err != nil {
+		return 0, err
+	}
+	fresh, latest := 0, cursor
+	for _, body := range bodies {
+		e, err := b.Provider.ParseEvent(body)
+		if err != nil {
+			b.Log.WarnContext(ctx, "an event in the provider's log does not parse", "provider", provider, "err", err)
+			continue
+		}
+		err = b.Store.InTx(ctx, func(tx *store.Store) error {
+			isNew, err := tx.RecordBillingEvent(ctx, store.BillingEvent{
+				Provider: provider, ID: e.ID, Type: e.Type, Created: e.Created, Livemode: e.Livemode, Payload: body,
+			})
+			if err != nil || !isNew {
+				return err
+			}
+			fresh++
+			return q.BillingEvent(ctx, tx, provider, e.ID)
+		})
+		if err != nil {
+			return fresh, err
+		}
+		if e.Created.After(latest) && !e.Created.After(now) {
+			latest = e.Created
+		}
+	}
+	return fresh, b.Store.SetBillingEventCursor(ctx, provider, latest)
+}
+
+// Reconcile catches up on what events may have missed: webhooks the
+// provider logged but never delivered, trials that ended without a
+// subscription (dunning starts), and subscriptions billing the wrong number
+// of screens (a sync). It also purges old events and signups.
+func (b *Billing) Reconcile(ctx context.Context, q Reconciler) error {
+	now := b.now()
+	missed := 0
+	if b.Provider != nil {
+		var err error
+		if missed, err = b.catchUp(ctx, q); err != nil {
+			// The provider being down must not stop the rest.
+			b.Log.WarnContext(ctx, "read the provider's event log", "provider", b.Provider.Name(), "err", err)
+		}
+	}
 	expired, err := b.Store.ExpireTrials(ctx, now)
 	if err != nil {
 		return fmt.Errorf("expire trials: %w", err)
@@ -306,7 +370,7 @@ func (b *Billing) Reconcile(ctx context.Context, q interface {
 	if err != nil {
 		return fmt.Errorf("purge signups: %w", err)
 	}
-	b.Log.InfoContext(ctx, "billing reconciled", "trials_ended", len(expired), "quantity_syncs", len(drift),
+	b.Log.InfoContext(ctx, "billing reconciled", "missed_events", missed, "trials_ended", len(expired), "quantity_syncs", len(drift),
 		"billing_events_purged", events, "signups_purged", signups)
 	return nil
 }

@@ -131,6 +131,7 @@ list-workspaces              org viewer+
 login                        public
 logout                       public
 pause-rollout                platform platform_admin
+paymentslk-webhook           public
 publish-layout               org publisher+ unpaid:locked
 publish-menu                 org publisher+ unpaid:locked
 publish-playlist             org publisher+ unpaid:locked

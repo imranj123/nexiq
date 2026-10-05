@@ -305,7 +305,7 @@ func register(api huma.API, d Deps) {
 		billingJobs: billingJobs,
 		otaJobs:     otaJobs,
 		currency:    currency,
-		billingCfg:  d.Billing,
+		billingCfg:  withAppScheme(d.Billing),
 		meta:        d.Meta,
 		bleGrants:   d.BLEGrants,
 	}
@@ -448,3 +448,11 @@ func (s *server) authenticate(ctx huma.Context, next func(huma.Context)) {
 }
 
 func ptrInt(n int) *int { return &n }
+
+// withAppScheme fills in the mobile app's default URL scheme.
+func withAppScheme(b BillingConfig) BillingConfig {
+	if b.AppScheme == "" {
+		b.AppScheme = "nexiq"
+	}
+	return b
+}

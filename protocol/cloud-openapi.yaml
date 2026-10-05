@@ -447,6 +447,12 @@ components:
           description: A self-serve plan.
           maxLength: 40
           type: string
+        return:
+          description: "Where the customer comes back to: the org console (default) or the mobile app."
+          enum:
+            - web
+            - app
+          type: string
       required:
         - plan
       type: object
@@ -3635,6 +3641,16 @@ components:
         - devices
         - coverage_pct
       type: object
+    PortalStart:
+      additionalProperties: false
+      properties:
+        return:
+          description: "Where the portal's back link goes: the org console (default) or the mobile app."
+          enum:
+            - web
+            - app
+          type: string
+      type: object
     Problem:
       additionalProperties: false
       properties:
@@ -6750,6 +6766,62 @@ paths:
       summary: "Subscribe: start the provider's checkout"
       tags:
         - billing
+  /v1/billing/paymentslk/webhook:
+    post:
+      description: "For payments.lk only: signed with the endpoint's secret. Each event is stored once and processed in the background."
+      operationId: paymentslk-webhook
+      parameters:
+        - in: header
+          name: Payments-Signature
+          schema:
+            maxLength: 1024
+            type: string
+      requestBody:
+        content:
+          application/octet-stream:
+            schema:
+              contentMediaType: application/octet-stream
+              format: binary
+              type: string
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookReceived"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Service Unavailable
+      summary: payments.lk's webhook
+      tags:
+        - billing
   /v1/billing/portal:
     post:
       description: Payment methods, invoices, plan changes and cancellation.
@@ -6761,6 +6833,11 @@ paths:
           schema:
             maxLength: 255
             type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PortalStart"
       responses:
         "200":
           content:
@@ -6790,6 +6867,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
         "500":
           content:
             application/problem+json:

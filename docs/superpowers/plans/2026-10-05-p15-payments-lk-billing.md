@@ -292,8 +292,18 @@ A `plans.pricing` column holds `flat` or `per_screen`, and Stripe plans keep `pe
   - **Added:** a subscription reports `HasCard` (payments.lk's `cardId`). A trial reported before
     its card is saved keeps the org `pending`, so nothing is lent without a card, whichever checkout
     path task 5 confirms.
-- [ ] 3. Cloud: config, wiring in `assemble.go`, the webhook route and job, the `/v1/events`
+- [x] 3. Cloud: config, wiring in `assemble.go`, the webhook route and job, the `/v1/events`
   catch-up in reconcile, and `return: web|app` with the allowlist.
+  - Status: done.
+    - Config: `NEXIQ_BILLING_PROVIDER`, `NEXIQ_PAYMENTSLK_SECRET_KEY` / `_WEBHOOK_SECRET` / `_API_BASE`
+      and `NEXIQ_MOBILE_APP_SCHEME`. A live key is required in production, and LKR with payments.lk.
+    - `POST /v1/billing/paymentslk/webhook` uses `Payments-Signature`. Only the installation's own
+      provider's route is open; the other answers 503.
+    - Checkout and portal take `return: web|app`. App returns go to
+      `<scheme>://billing/return?checkout=done|canceled`.
+    - Reconcile reads `GET /v1/events` from a per-provider cursor, with a 10-minute overlap.
+    - API tests cover checkout from the app through the card to the trial, payment, the portal,
+      signatures and duplicates, and a renewal failure found only in the event log.
 - [ ] 4. Cloud: platform plan create and update make payments.lk prices, and "move subscribers" is
   audited. `GET /v1/billing/invoices`, provider info and the `mobile_checkout` switch in
   `GET /v1/billing`. OpenAPI and clients regenerated.

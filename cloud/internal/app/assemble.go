@@ -15,6 +15,7 @@ import (
 	"github.com/nexiq/signage/cloud/internal/api"
 	"github.com/nexiq/signage/cloud/internal/auth"
 	"github.com/nexiq/signage/cloud/internal/billing"
+	"github.com/nexiq/signage/cloud/internal/billing/paymentslk"
 	"github.com/nexiq/signage/cloud/internal/captcha"
 	"github.com/nexiq/signage/cloud/internal/config"
 	"github.com/nexiq/signage/cloud/internal/devicebus"
@@ -85,8 +86,12 @@ func assemble(_ context.Context, cfg *config.Config, log *slog.Logger, reg prome
 		}
 	}
 	var payments billing.Provider
-	if b := cfg.Billing; b.StripeSecretKey != "" {
-		payments = billing.NewClient(b.StripeSecretKey, b.StripeAPIBase)
+	webhookSecret := ""
+	switch b := cfg.Billing; b.Provider {
+	case billing.Stripe:
+		payments, webhookSecret = billing.NewClient(b.StripeSecretKey, b.StripeAPIBase), b.StripeWebhookSecret
+	case billing.PaymentsLK:
+		payments, webhookSecret = paymentslk.New(b.PaymentsLKSecretKey, b.PaymentsLKAPIBase), b.PaymentsLKWebhookSecret
 	}
 	var claimQueue *jobs.Queue
 	if has(roles, RoleGateway) || has(roles, RoleAPI) {
@@ -137,7 +142,7 @@ func assemble(_ context.Context, cfg *config.Config, log *slog.Logger, reg prome
 			Store: pg, Link: bus, Log: log, Hosts: hosts, Box: box, Mail: queue, Media: queue, Objects: objects,
 			Payments: payments, BillingJobs: queue, OTA: queue,
 			Billing: api.BillingConfig{
-				Currency: b.Currency, Tax: b.StripeTax, WebhookSecret: b.StripeWebhookSecret,
+				Currency: b.Currency, Tax: b.StripeTax, WebhookSecret: webhookSecret, AppScheme: b.AppScheme,
 				TermsVersion: b.TermsVersion, SignupClosed: !b.SignupEnabled, Captcha: check,
 			},
 			BLEGrants: bleGrants,

@@ -565,6 +565,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/billing/paymentslk/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * payments.lk's webhook
+         * @description For payments.lk only: signed with the endpoint's secret. Each event is stored once and processed in the background.
+         */
+        post: operations["paymentslk-webhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/billing/portal": {
         parameters: {
             query?: never;
@@ -3024,6 +3044,11 @@ export interface components {
         CheckoutStart: {
             /** @description A self-serve plan. */
             plan: string;
+            /**
+             * @description Where the customer comes back to: the org console (default) or the mobile app.
+             * @enum {string}
+             */
+            return?: "web" | "app";
         };
         ClaimIntent: {
             /** @description The screen it claimed (status claimed). */
@@ -4472,6 +4497,13 @@ export interface components {
             devices: number;
             /** Format: int64 */
             total_plays: number;
+        };
+        PortalStart: {
+            /**
+             * @description Where the portal's back link goes: the org console (default) or the mobile app.
+             * @enum {string}
+             */
+            return?: "web" | "app";
         };
         Problem: {
             /**
@@ -7049,6 +7081,69 @@ export interface operations {
             };
         };
     };
+    "paymentslk-webhook": {
+        parameters: {
+            query?: never;
+            header?: {
+                "Payments-Signature"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookReceived"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "create-portal-session": {
         parameters: {
             query?: never;
@@ -7059,7 +7154,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PortalStart"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -7091,6 +7190,15 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

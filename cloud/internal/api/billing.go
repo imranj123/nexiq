@@ -305,11 +305,39 @@ func (s *server) registerBilling(api huma.API) {
 		"Stripe's webhook", "billing", withMaxBody(1<<20), withErrors(http.StatusBadRequest, http.StatusServiceUnavailable),
 		withDescription("For Stripe only: signed with the endpoint's secret. Each event is stored once and processed in the background.")),
 		s.stripeWebhook)
+	huma.Register(api, operation("paymentslk-webhook", http.MethodPost, "/v1/billing/paymentslk/webhook",
+		"payments.lk's webhook", "billing", withMaxBody(1<<20), withErrors(http.StatusBadRequest, http.StatusServiceUnavailable),
+		withDescription("For payments.lk only: signed with the endpoint's secret. Each event is stored once and processed in the background.")),
+		s.paymentsLKWebhook)
+}
+
+// Where a checkout or the portal sends the customer back.
+const (
+	ReturnWeb = "web"
+	ReturnApp = "app"
+)
+
+// returnURLs are where the provider sends the customer after a checkout or
+// the portal: the org console's billing page, or the mobile app's scheme.
+// They are never taken from the caller, so the endpoint cannot be used to
+// send anyone elsewhere.
+func (s *server) returnURLs(org *store.Organization, to string) (success, cancel string) {
+	if to == ReturnApp {
+		scheme := s.billingCfg.AppScheme
+		return scheme + "://billing/return?checkout=done", scheme + "://billing/return?checkout=canceled"
+	}
+	return s.hosts.URL(org.Slug, "/billing?checkout=done"), s.hosts.URL(org.Slug, "/billing")
 }
 
 // CheckoutStart picks the plan to subscribe to.
 type CheckoutStart struct {
-	Plan string `json:"plan" maxLength:"40" doc:"A self-serve plan."`
+	Plan   string `json:"plan" maxLength:"40" doc:"A self-serve plan."`
+	Return string `json:"return,omitempty" enum:"web,app" doc:"Where the customer comes back to: the org console (default) or the mobile app."`
+}
+
+// PortalStart opens the provider's billing portal.
+type PortalStart struct {
+	Return string `json:"return,omitempty" enum:"web,app" doc:"Where the portal's back link goes: the org console (default) or the mobile app."`
 }
 
 // Redirect is where to send the browser.
@@ -387,11 +415,12 @@ func (s *server) createCheckout(ctx context.Context, in *struct{ Body CheckoutSt
 	if plan.Pricing == billing.PerScreen {
 		quantity = max(1, screens)
 	}
+	success, cancel := s.returnURLs(org, in.Body.Return)
 	ch := billing.Checkout{
 		OrgID: org.ID, CustomerID: cus, PriceID: plan.ProviderPriceID, Quantity: quantity,
 		TrialEnd:   trialCarryOver(org, time.Now()),
-		SuccessURL: s.hosts.URL(org.Slug, "/billing?checkout=done"),
-		CancelURL:  s.hosts.URL(org.Slug, "/billing"),
+		SuccessURL: success,
+		CancelURL:  cancel,
 		Tax:        s.billingCfg.Tax,
 	}
 	if org.Billing.Status == billing.StatusPending {
@@ -408,13 +437,15 @@ func (s *server) createCheckout(ctx context.Context, in *struct{ Body CheckoutSt
 		}
 	}
 	url := started.URL
-	if err := s.audit(ctx, "billing.checkout_started", "org", org.ID, map[string]any{"plan": plan.ID, "screens": screens}); err != nil {
+	if err := s.audit(ctx, "billing.checkout_started", "org", org.ID, map[string]any{
+		"plan": plan.ID, "screens": screens, "provider": s.payments.Name(), "from": orDefault(in.Body.Return, ReturnWeb),
+	}); err != nil {
 		return nil, err
 	}
 	return &bodyOut[Redirect]{Body: Redirect{URL: url}}, nil
 }
 
-func (s *server) createPortal(ctx context.Context, _ *struct{}) (*bodyOut[Redirect], error) {
+func (s *server) createPortal(ctx context.Context, in *struct{ Body *PortalStart }) (*bodyOut[Redirect], error) {
 	if err := s.needPayments(); err != nil {
 		return nil, err
 	}
@@ -425,7 +456,11 @@ func (s *server) createPortal(ctx context.Context, _ *struct{}) (*bodyOut[Redire
 	if org.Billing.CustomerID == "" || org.Billing.Provider != s.payments.Name() {
 		return nil, problem(http.StatusConflict, CodeNotSubscribed, "Subscribe first: there is nothing to manage yet.")
 	}
-	url, err := s.payments.CreatePortal(ctx, org.Billing.CustomerID, s.hosts.URL(org.Slug, "/billing"))
+	back := s.hosts.URL(org.Slug, "/billing")
+	if in.Body != nil && in.Body.Return == ReturnApp {
+		back = s.billingCfg.AppScheme + "://billing/return"
+	}
+	url, err := s.payments.CreatePortal(ctx, org.Billing.CustomerID, back)
 	if err != nil {
 		return nil, err
 	}
@@ -447,6 +482,23 @@ type WebhookReceived struct {
 // stripeWebhook takes Stripe's webhooks.
 func (s *server) stripeWebhook(ctx context.Context, in *webhookInput) (*bodyOut[WebhookReceived], error) {
 	return s.billingWebhook(ctx, billing.Stripe, "Stripe-Signature", in.Signature, in.RawBody)
+}
+
+type paymentsLKWebhookInput struct {
+	Signature string `header:"Payments-Signature" maxLength:"1024"`
+	RawBody   []byte
+}
+
+// paymentsLKWebhook takes payments.lk's webhooks.
+func (s *server) paymentsLKWebhook(ctx context.Context, in *paymentsLKWebhookInput) (*bodyOut[WebhookReceived], error) {
+	return s.billingWebhook(ctx, billing.PaymentsLK, "Payments-Signature", in.Signature, in.RawBody)
+}
+
+func orDefault(v, def string) string {
+	if v == "" {
+		return def
+	}
+	return v
 }
 
 // billingWebhook stores a provider's signed event once and queues it, in

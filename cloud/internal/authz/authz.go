@@ -174,7 +174,7 @@ func init() {
 	// Billing: admins see it, owners pay. Stripe signs its webhook.
 	add(org(admin), "get-billing")
 	add(org(owner), "create-checkout-session", "create-portal-session")
-	add(public(), "stripe-webhook")
+	add(public(), "stripe-webhook", "paymentslk-webhook")
 	// Self-serve signup on app.
 	add(public(), "list-signup-plans", "check-signup-slug", "signup", "verify-signup")
 	add(org(admin), "create-workspace", "update-workspace", "delete-workspace")
