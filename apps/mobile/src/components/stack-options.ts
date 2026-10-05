@@ -24,11 +24,9 @@ export function stackScreenOptions(): StackOptions {
     return {
       headerShown: false,
       contentStyle: { backgroundColor: palette.background },
-      // A cross-fade in place. Compose draws a screen a frame or two after it's
-      // attached, so a slide showed a blank page (and, going back, a blank
-      // strip) at the edge, and rising from the bottom read as a sheet; a fade
-      // starts clear and goes nowhere.
-      animation: "fade",
+      // In from the right and back out, as Android's own Settings goes
+      // between its pages.
+      animation: "slide_from_right",
     };
   }
   return {
