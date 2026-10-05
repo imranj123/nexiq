@@ -525,6 +525,32 @@ export async function getOrgBle(): Promise<OrgBle> {
   return unwrap(client.GET("/v1/org/ble"));
 }
 
+/** What an owner grant lets the phone do over Bluetooth: the remote, or changing Wi-Fi (admins). */
+export type OwnerScope = "remote" | "wifi";
+
+/**
+ * A grant to reach a screen of this organization over Bluetooth (its owner
+ * service), bound to the setup_nonce it shows now: good for one connection.
+ */
+export async function createOwnerGrant(id: string, setupNonce: string, scopes: OwnerScope[]): Promise<BleGrant> {
+  return unwrap(client.POST("/v1/devices/{id}/owner-grants", { ...byId(id), body: { setup_nonce: setupNonce, scopes } }));
+}
+
+/**
+ * Changes a screen's Wi-Fi through the cloud: `sealed` is from sealWifi, so
+ * only the screen can read the password; `ssid` is for the audit log. The
+ * outcome shows in its telemetry (`net.wifi_change`).
+ */
+export async function changeDeviceWifi(id: string, ssid: string, sealed: string): Promise<void> {
+  await unwrap(client.POST("/v1/devices/{id}/wifi", { ...byId(id), body: { ssid, sealed } }));
+}
+
+/** The key a screen's Wi-Fi is sealed to, when its software can take Wi-Fi through the cloud. */
+export function sealingKey(device: Device): string | null {
+  const key = device.sealing_key;
+  return key && device.capabilities?.includes("wifi") ? key : null;
+}
+
 export async function claimDevice(pairingCode: string, name?: string): Promise<ClaimResult> {
   const device = await unwrap(
     client.POST("/v1/devices/claim", { body: { pairing_code: pairingCode, name } }),
@@ -571,23 +597,27 @@ function remoteKey(action: RemoteAction): action is RemoteKey {
   );
 }
 
+/** The device command a remote press is, as the cloud and Bluetooth both take it. */
+export function remoteCommand(action: RemoteAction): Schemas["CommandCreate"] {
+  return action === "sleep"
+    ? { name: "display_power", args: { on: false } }
+    : action === "wake"
+      ? { name: "display_power", args: { on: true } }
+      : action === "identify"
+        ? { name: "identify", args: { seconds: 4 } }
+        : action === "restart"
+          ? { name: "reboot" }
+          : remoteKey(action)
+            ? { name: "key", args: { key: action } }
+            : { name: "refresh" };
+}
+
 /**
  * Queues one remote command. Resolves to "sent" when the screen already has
  * it, otherwise "queued" (it is offline, and the command waits).
  */
 export async function commandDevice(id: string, action: RemoteAction): Promise<"sent" | "queued"> {
-  const body: Schemas["CommandCreate"] =
-    action === "sleep"
-      ? { name: "display_power", args: { on: false } }
-      : action === "wake"
-        ? { name: "display_power", args: { on: true } }
-        : action === "identify"
-          ? { name: "identify", args: { seconds: 4 } }
-          : action === "restart"
-            ? { name: "reboot" }
-            : remoteKey(action)
-              ? { name: "key", args: { key: action } }
-              : { name: "refresh" };
+  const body = remoteCommand(action);
   const cmd = await unwrap(client.POST("/v1/devices/{id}/commands", { ...byId(id), body }));
   return cmd.status === "sent" || cmd.status === "succeeded" ? "sent" : "queued";
 }

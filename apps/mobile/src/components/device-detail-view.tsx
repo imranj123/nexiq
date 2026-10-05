@@ -45,6 +45,8 @@ export function DeviceDetailView({
   onAssign,
   onReboot,
   onRemote,
+  onRemoteOpen,
+  remoteVia,
   update,
   lastUpdate,
   onOpenUpdate,
@@ -58,6 +60,11 @@ export function DeviceDetailView({
   const [remoteOpen, setRemoteOpen] = useState(false);
   const [remoteNote, setRemoteNote] = useState("");
   const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const openRemote = (open: boolean) => {
+    setRemoteOpen(open);
+    onRemoteOpen(open);
+  };
 
   async function remote(action: RemoteAction) {
     const result = await onRemote(action);
@@ -151,7 +158,8 @@ export function DeviceDetailView({
             visible={remoteOpen}
             note={remoteNote}
             onPress={(action) => void remote(action)}
-            onDismiss={() => setRemoteOpen(false)}
+            via={remoteVia}
+            onDismiss={() => openRemote(false)}
           />
         </>
       }
@@ -275,7 +283,7 @@ export function DeviceDetailView({
       ) : null}
 
       <M3Section label="Remote" />
-      <M3Button title="Open remote" onPress={() => setRemoteOpen(true)} />
+      <M3Button title="Open remote" onPress={() => openRemote(true)} />
 
       <M3Section label="Name" />
       <M3Field

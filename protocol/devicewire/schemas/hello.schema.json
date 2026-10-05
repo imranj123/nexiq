@@ -66,6 +66,11 @@
       "type": "string",
       "minLength": 16,
       "maxLength": 128
+    },
+    "sealing_key": {
+      "type": "string",
+      "description": "The screen's P-256 sealing key for Wi-Fi credentials relayed by the cloud, base64 DER SPKI (protocol/wifi-seal.md).",
+      "maxLength": 256
     }
   },
   "required": [

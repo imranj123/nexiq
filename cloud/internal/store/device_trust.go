@@ -93,6 +93,8 @@ type Enrollment struct {
 	// can do ("ota" for updates).
 	Compatible   string
 	Capabilities []string
+	// SealingKey is its Wi-Fi sealing key (base64 DER SPKI), or "".
+	SealingKey string
 }
 
 // EnrollDevice returns the device whose key this is, first recording it
@@ -112,10 +114,11 @@ func (s *Store) EnrollDevice(ctx context.Context, e Enrollment, policy string) (
 		}
 		if _, err := s.db.Exec(ctx,
 			`INSERT INTO devices (id, public_key, model, board, status, enrolled_at, timezone, versions, slot, last_seen,
-			                      compatible, capabilities)
-			 VALUES ($1, $2, $3, $3, $4, now(), $5, $6, $7, now(), $8, $9)
+			                      compatible, capabilities, sealing_key)
+			 VALUES ($1, $2, $3, $3, $4, now(), $5, $6, $7, now(), $8, $9, $10)
 			 ON CONFLICT (id) DO NOTHING`,
-			id, e.PublicKey, e.Board, DeviceUnassigned, e.Timezone, versions, e.Slot, e.Compatible, nonNilStrings(e.Capabilities)); err != nil {
+			id, e.PublicKey, e.Board, DeviceUnassigned, e.Timezone, versions, e.Slot, e.Compatible, nonNilStrings(e.Capabilities),
+			e.SealingKey); err != nil {
 			return nil, err
 		}
 		return s.DeviceTrustByID(ctx, id)
@@ -135,9 +138,9 @@ func (s *Store) EnrollDevice(ctx context.Context, e Enrollment, policy string) (
 		   board = CASE WHEN $3 = '' THEN board ELSE $3 END,
 		   model = CASE WHEN model = '' THEN $3 ELSE model END,
 		   timezone = CASE WHEN $4 = '' THEN timezone ELSE $4 END,
-		   versions = $5, slot = $6, compatible = $7, capabilities = $8
+		   versions = $5, slot = $6, compatible = $7, capabilities = $8, sealing_key = $9
 		 WHERE id = $1`,
-		id, e.PublicKey, e.Board, e.Timezone, versions, e.Slot, e.Compatible, nonNilStrings(e.Capabilities)); err != nil {
+		id, e.PublicKey, e.Board, e.Timezone, versions, e.Slot, e.Compatible, nonNilStrings(e.Capabilities), e.SealingKey); err != nil {
 		return nil, err
 	}
 	d.PublicKey = e.PublicKey

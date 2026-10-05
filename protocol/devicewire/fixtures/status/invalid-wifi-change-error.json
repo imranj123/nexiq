@@ -1,0 +1,36 @@
+{
+  "v": 1,
+  "id": "01J8ZQ4X3N5VX2E7M9K0AB00W3",
+  "type": "status",
+  "ts": "2026-09-26T10:00:00.000Z",
+  "payload": {
+    "net": {
+      "interface": "wlan0",
+      "ssid": "Acme Guest",
+      "signal": 71,
+      "ip": "10.0.4.17",
+      "wifi_change": {
+        "state": "failed",
+        "ssid": "Venue-5G",
+        "error": "wrong_password",
+        "restored": "Venue-Old",
+        "at": "2026-10-05T10:01:00Z"
+      }
+    },
+    "display": {
+      "on": true,
+      "width": 1920,
+      "height": 1080
+    },
+    "ntp_synced": true,
+    "storage": {
+      "free_mb": 22013,
+      "total_mb": 29440
+    },
+    "playing": {
+      "kind": "playlist",
+      "ref": "pl_lobby",
+      "item_id": "it_3"
+    }
+  }
+}

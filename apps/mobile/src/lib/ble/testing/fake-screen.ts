@@ -18,7 +18,7 @@ import {
   Sealer,
   toBase64,
 } from "../protocol";
-import type { ScreenInfo, Transport } from "../session";
+import type { ScreenInfo, Transport, WifiEvent } from "../session";
 
 const SPKI_P256 = Uint8Array.from(Buffer.from("3059301306072a8648ce3d020106082a8648ce3d030107034200", "hex"));
 const utf8 = new TextEncoder();
@@ -35,7 +35,20 @@ export interface FakeScreenOptions {
   mtu?: number;
   /** Replaces or adds operations. Throw a {code, detail} to refuse. */
   ops?: Record<string, Handler>;
+  /**
+   * A claimed screen's owner service (protocol/ble-setup.md, Owner
+   * operations): grant only. `legacy` is a P13 screen: no `ops` in Info, a
+   * `wifi` that answers once joined, and no `command`.
+   */
+  owner?: { legacy?: boolean };
+  /** The scopes the accepted grant carries (`scp`); undefined: none, allow all. */
+  scopes?: string[];
+  /** How a Wi-Fi change ends; joined by default. */
+  wifiOutcome?: (ssid: string, psk: string) => Omit<WifiEvent, "ssid">;
 }
+
+const OWNER_OPS = ["info", "networks", "status", "ota_status", "wifi", "wifi_status", "identify", "command"];
+const COMMANDS = ["key", "display_power", "identify", "refresh", "reboot"];
 
 export class FakeScreen {
   readonly secret = p256.utils.randomSecretKey();
@@ -56,6 +69,10 @@ export class FakeScreen {
   private seal?: Sealer;
   private open?: Opener;
   connected = false;
+  /** Commands run over the owner service, in order. */
+  commands: { name: string; args?: unknown }[] = [];
+  /** The latest Wi-Fi event, for wifi_status. */
+  wifi: WifiEvent = { state: "idle" };
 
   constructor(readonly o: FakeScreenOptions = {}) {}
 
@@ -66,19 +83,24 @@ export class FakeScreen {
       public_key: toBase64(this.spki),
       name: this.o.name ?? "Lobby",
       version: "2026.10.0",
-      claimed: this.o.claimed ?? false,
+      claimed: this.o.owner ? true : (this.o.claimed ?? false),
       setup_nonce: this.nonce,
-      services: ["setup"],
+      services: [this.service],
+      ...(this.o.owner && !this.o.owner.legacy ? { ops: OWNER_OPS } : {}),
     };
   }
 
+  get service(): "setup" | "owner" {
+    return this.o.owner ? "owner" : "setup";
+  }
+
   /** A connection to it, as the radio gives one. */
-  transport(): Transport & { service: "setup" } {
+  transport(): Transport & { service: "setup" | "owner" } {
     this.connected = true;
     const mtu = this.o.mtu ?? 185;
     return {
       mtu,
-      service: "setup",
+      service: this.service,
       read: async () => utf8.encode(JSON.stringify(this.info())),
       write: async (char, value) => {
         // A GATT write returns before the notification it causes.
@@ -101,6 +123,11 @@ export class FakeScreen {
   /** Pushes a status event, as the screen does when provisioning moves. */
   status(body: Record<string, unknown>) {
     this.reply({ ok: true, event: "status", body });
+  }
+
+  /** Pushes any event. */
+  event(name: string, body: unknown) {
+    this.reply({ ok: true, event: name, body });
   }
 
   /** Drops the link, as walking out of range does. */
@@ -173,6 +200,7 @@ export class FakeScreen {
         }
         return refuse("grant_refused", "That grant isn't for this screen, or it has been used.");
       case "confirm":
+        if (this.o.owner) return refuse("unexpected", "Nothing to confirm.");
         this.authorized = true;
         return this.reply({ id: req.id, ok: true });
       case "reject":
@@ -188,7 +216,54 @@ export class FakeScreen {
           body: { networks: [{ ssid: "Guest", signal: 40, security: "WPA2" }, { ssid: "Venue", signal: 80, security: "WPA2" }] },
         });
       case "provision":
+        if (this.o.owner) break;
         return this.reply({ id: req.id, ok: true, body: { state: "connecting" } });
+    }
+    if (this.o.owner) {
+      const legacy = !!this.o.owner.legacy;
+      const scoped = (scope: string) => !this.o.scopes || this.o.scopes.includes(scope);
+      switch (req.op) {
+        case "wifi": {
+          if (!scoped("wifi")) return refuse("forbidden", "This grant doesn't allow changing Wi-Fi.");
+          const body = req.body as { ssid: string; psk?: string };
+          const outcome = this.o.wifiOutcome?.(body.ssid, body.psk ?? "") ?? { state: "joined" as const };
+          if (legacy) {
+            if (outcome.state === "failed") return refuse("join_failed", "The screen couldn't join that network.");
+            return this.reply({ id: req.id, ok: true, body: { ok: true } });
+          }
+          if (this.wifi.state === "joining" || this.wifi.state === "checking") return refuse("busy", "A change is already running.");
+          this.reply({ id: req.id, ok: true, body: { accepted: true } });
+          const steps: WifiEvent[] = [
+            { state: "joining", ssid: body.ssid },
+            { state: "checking", ssid: body.ssid },
+            { ...outcome, ssid: body.ssid },
+          ];
+          const next = () => {
+            const e = steps.shift();
+            if (!e || !this.connected) return;
+            this.wifi = e;
+            this.event("wifi", e);
+            setTimeout(next, 0);
+          };
+          setTimeout(next, 0);
+          return;
+        }
+        case "wifi_status":
+          if (legacy) break;
+          return this.reply({ id: req.id, ok: true, body: this.wifi });
+        case "identify":
+          if (!scoped("remote")) return refuse("forbidden", "This grant doesn't allow the remote.");
+          this.commands.push({ name: "identify" });
+          return this.reply({ id: req.id, ok: true, body: { ok: true } });
+        case "command": {
+          if (legacy) break;
+          if (!scoped("remote")) return refuse("forbidden", "This grant doesn't allow the remote.");
+          const c = req.body as { name: string; args?: unknown };
+          if (!COMMANDS.includes(c.name)) return refuse("forbidden", `${c.name} isn't allowed over Bluetooth.`);
+          this.commands.push(c);
+          return this.reply({ id: req.id, ok: true, body: {} });
+        }
+      }
     }
     refuse("unknown_op", `This screen doesn't know ${req.op}.`);
   }

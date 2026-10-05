@@ -15,6 +15,7 @@ import (
 
 	"github.com/nexiq/signage/daemon/internal/hal"
 	"github.com/nexiq/signage/daemon/internal/setup"
+	"github.com/nexiq/signage/protocol/devicewire"
 )
 
 // Limits.
@@ -60,11 +61,29 @@ type Identity interface {
 type Owner interface {
 	// Org is the organization the screen belongs to.
 	Org() string
-	// ChangeWifi joins a network and keeps it.
-	ChangeWifi(ctx context.Context, w setup.Wifi) error
+	// ChangeWifi starts moving the screen to a network; WifiStatus follows
+	// it. The old network stays until the new one proves itself.
+	ChangeWifi(w setup.Wifi) error
+	// WifiStatus is the last change of network, or nil.
+	WifiStatus() *devicewire.WifiChange
 	// Identify flashes the screen.
 	Identify() error
+	// Command runs a device command (one of RemoteCommands) for user, as
+	// the cloud's command message would. after runs once the reply is sent.
+	Command(name string, args json.RawMessage, user string) (result json.RawMessage, after func(), err error)
 }
+
+// RemoteCommands are the device commands the owner service runs.
+var RemoteCommands = map[string]bool{
+	devicewire.CommandKey: true, devicewire.CommandDisplayPower: true, devicewire.CommandIdentify: true,
+	devicewire.CommandRefresh: true, devicewire.CommandReboot: true,
+}
+
+// Operations each service answers once the phone is authorized (Info's ops).
+var (
+	setupOps = []string{"info", "networks", "status", "ota_status", "provision"}
+	ownerOps = []string{"info", "networks", "status", "ota_status", "wifi", "wifi_status", "identify", "command"}
+)
 
 // Options configure a Server.
 type Options struct {
@@ -178,6 +197,8 @@ type InfoDoc struct {
 	Claimed    bool     `json:"claimed"`
 	SetupNonce string   `json:"setup_nonce"`
 	Services   []string `json:"services"`
+	// Ops are the operations an authorized phone may ask for (P14).
+	Ops []string `json:"ops,omitempty"`
 }
 
 func (s *Server) info(owner bool) []byte {
@@ -185,13 +206,13 @@ func (s *Server) info(owner bool) []byte {
 	s.mu.Lock()
 	nonce := s.nonce
 	s.mu.Unlock()
-	svc := GrantSetup
+	svc, ops := GrantSetup, setupOps
 	if owner {
-		svc = GrantOwner
+		svc, ops = GrantOwner, ownerOps
 	}
 	b, _ := json.Marshal(InfoDoc{
 		V: Version, DeviceID: s.o.Identity.ID(), PublicKey: base64.StdEncoding.EncodeToString(s.o.Identity.PublicDER()),
-		Name: in.Name, Model: in.Board, Version: in.Version, Claimed: in.Claimed, SetupNonce: nonce, Services: []string{svc},
+		Name: in.Name, Model: in.Board, Version: in.Version, Claimed: in.Claimed, SetupNonce: nonce, Services: []string{svc}, Ops: ops,
 	})
 	return b
 }
@@ -261,6 +282,9 @@ type session struct {
 	confirmBy  time.Time
 	sendMu     sync.Mutex
 	lastStatus string
+	// grant is the owner grant the phone presented.
+	grant    *Grant
+	lastWifi devicewire.WifiChange
 }
 
 func (s *Server) serve(c hal.BLEConn, owner bool) {
@@ -478,9 +502,11 @@ func (ss *session) request(req Request) error {
 		s.mu.Lock()
 		want.Nonce = s.nonce
 		s.mu.Unlock()
-		if _, err := VerifyGrant(body.Grant, s.o.Keys, want); err != nil {
+		g, err := VerifyGrant(body.Grant, s.o.Keys, want)
+		if err != nil {
 			return ss.refuse(req.ID, "grant_refused", "That grant isn't for this screen, or it has been used.")
 		}
+		ss.grant = g
 		s.mu.Lock()
 		s.rotate()
 		s.failures = 0
@@ -501,7 +527,7 @@ func (ss *session) request(req Request) error {
 	if !ss.authorized {
 		return ss.refuse(req.ID, "unauthorized", "Confirm the code on the screen, or present a grant, first.")
 	}
-	body, err := ss.op(req)
+	body, after, err := ss.op(req)
 	if err != nil {
 		var op *setup.OpError
 		if errors.As(err, &op) {
@@ -509,35 +535,45 @@ func (ss *session) request(req Request) error {
 		}
 		return ss.refuse(req.ID, "failed", err.Error())
 	}
-	return ss.reply(Reply{ID: req.ID, OK: true, Body: body})
+	err = ss.reply(Reply{ID: req.ID, OK: true, Body: body})
+	if after != nil {
+		after()
+	}
+	return err
 }
 
 func (ss *session) authorize(id int64) error {
 	ss.authorized = true
+	if o := ss.s.o.Owner; ss.owner && o != nil {
+		// Only changes from now on are news; wifi_status has the last one.
+		if c := o.WifiStatus(); c != nil {
+			ss.lastWifi = *c
+		}
+	}
 	if !ss.owner {
 		ss.s.o.Events(Event{Phase: PhaseAuthorized, Phone: ss.phone})
 	}
 	return ss.reply(Reply{ID: id, OK: true})
 }
 
-func (ss *session) op(req Request) (any, error) {
+func (ss *session) op(req Request) (any, func(), error) {
 	s := ss.s
 	b := s.o.Backend
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	switch req.Op {
 	case "info":
-		return b.Info(), nil
+		return b.Info(), nil, nil
 	case "networks":
 		nets, err := setup.Networks(ctx, b)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		return map[string]any{"networks": nets}, nil
+		return map[string]any{"networks": nets}, nil, nil
 	case "status":
-		return b.Status(), nil
+		return b.Status(), nil, nil
 	case "ota_status":
-		return s.o.OTAStatus(), nil
+		return s.o.OTAStatus(), nil, nil
 	case "provision":
 		if ss.owner {
 			break
@@ -546,39 +582,86 @@ func (ss *session) op(req Request) (any, error) {
 		dec := json.NewDecoder(strings.NewReader(string(req.Body)))
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(&r); err != nil {
-			return nil, &setup.OpError{Status: http.StatusBadRequest, Code: "bad_request", Detail: "The request is not valid JSON of the expected shape."}
+			return nil, nil, &setup.OpError{Status: http.StatusBadRequest, Code: "bad_request", Detail: "The request is not valid JSON of the expected shape."}
 		}
 		st, err := setup.Provision(b, r)
 		if err == nil {
 			ss.lastStatus = st.State
 		}
-		return st, err
+		return st, nil, err
 	case "wifi":
 		if !ss.owner || s.o.Owner == nil {
 			break
 		}
+		if !ss.grant.Allows(ScopeWifi) {
+			return nil, nil, errForbidden
+		}
 		var w setup.Wifi
 		if err := json.Unmarshal(req.Body, &w); err != nil {
-			return nil, &setup.OpError{Status: http.StatusBadRequest, Code: "bad_request", Detail: "Send {\"ssid\": …, \"psk\": …}."}
+			return nil, nil, &setup.OpError{Status: http.StatusBadRequest, Code: "bad_request", Detail: "Send {\"ssid\": …, \"psk\": …}."}
 		}
 		if code, detail := setup.Validate(setup.Request{Wifi: &w}); code != "" {
-			return nil, &setup.OpError{Status: http.StatusUnprocessableEntity, Code: code, Detail: detail}
+			return nil, nil, &setup.OpError{Status: http.StatusUnprocessableEntity, Code: code, Detail: detail}
 		}
-		return map[string]bool{"ok": true}, s.o.Owner.ChangeWifi(ctx, w)
+		if err := s.o.Owner.ChangeWifi(w); err != nil {
+			return nil, nil, err
+		}
+		return map[string]bool{"accepted": true}, nil, nil
+	case "wifi_status":
+		if !ss.owner || s.o.Owner == nil {
+			break
+		}
+		if c := s.o.Owner.WifiStatus(); c != nil {
+			return c, nil, nil
+		}
+		return map[string]string{"state": "idle"}, nil, nil
 	case "identify":
 		if !ss.owner || s.o.Owner == nil {
 			break
 		}
-		return map[string]bool{"ok": true}, s.o.Owner.Identify()
+		if !ss.grant.Allows(ScopeRemote) {
+			return nil, nil, errForbidden
+		}
+		return map[string]bool{"ok": true}, nil, s.o.Owner.Identify()
+	case "command":
+		if !ss.owner || s.o.Owner == nil {
+			break
+		}
+		var c struct {
+			Name string          `json:"name"`
+			Args json.RawMessage `json:"args"`
+		}
+		if err := json.Unmarshal(req.Body, &c); err != nil {
+			return nil, nil, &setup.OpError{Status: http.StatusBadRequest, Code: "bad_request", Detail: "Send {\"name\": …, \"args\": …}."}
+		}
+		if !ss.grant.Allows(ScopeRemote) || !RemoteCommands[c.Name] {
+			return nil, nil, errForbidden
+		}
+		res, after, err := s.o.Owner.Command(c.Name, c.Args, ss.grant.User)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(res) == 0 {
+			res = json.RawMessage(`{}`)
+		}
+		return res, after, nil
 	}
-	return nil, &setup.OpError{Status: http.StatusNotFound, Code: "unknown_op", Detail: "This screen doesn't know " + req.Op + "."}
+	return nil, nil, &setup.OpError{Status: http.StatusNotFound, Code: "unknown_op", Detail: "This screen doesn't know " + req.Op + "."}
 }
+
+var errForbidden = &setup.OpError{Status: http.StatusForbidden, Code: "forbidden", Detail: "This phone's grant doesn't allow that."}
 
 // pushStatus sends a status event when provisioning moves, so a phone
 // doesn't have to poll.
 func (ss *session) pushStatus() {
 	if !ss.authorized || ss.seal == nil {
 		return
+	}
+	if o := ss.s.o.Owner; ss.owner && o != nil {
+		if c := o.WifiStatus(); c != nil && *c != ss.lastWifi {
+			ss.lastWifi = *c
+			_ = ss.reply(Reply{OK: true, Event: "wifi", Body: c})
+		}
 	}
 	st := ss.s.o.Backend.Status()
 	if st.State == ss.lastStatus {

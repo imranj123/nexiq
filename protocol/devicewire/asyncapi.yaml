@@ -12,7 +12,7 @@ info:
     handshake with welcome, within 10 seconds of the upgrade.
 servers:
   production:
-    host: devices.nexiq.app
+    host: devices.nexiqcloud.com
     protocol: wss
     pathname: /v1/connect
 channels:

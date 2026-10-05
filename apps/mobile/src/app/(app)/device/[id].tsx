@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
-  commandDevice,
   getDevice,
   getDeviceUpdate,
   listDeviceUpdates,
@@ -20,6 +19,11 @@ import { useRefresh } from "@/components/m3/use-refresh";
 import { DeviceDetailView } from "@/components/device-detail-view";
 import { useLiveRefresh } from "@/lib/live-refresh";
 import { isCached, useCached } from "@/lib/screen-cache";
+import { useAuth } from "@/lib/auth";
+import { useScreenLink } from "@/lib/use-screen-link";
+
+/** Roles that may change a screen's Wi-Fi (the cloud checks the same). */
+const CAN_CHANGE_WIFI = new Set(["owner", "admin"]);
 
 /** How often to follow an update that is running. */
 const UPDATE_POLL_MS = 3000;
@@ -41,6 +45,8 @@ export default function DeviceDetailScreen() {
   const [loading, setLoading] = useState(() => !isCached(`device:${id}`));
   const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
+  const { me } = useAuth();
+  const link = useScreenLink(id, !!device?.online);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -117,8 +123,7 @@ export default function DeviceDetailScreen() {
     // Not `change`: a remote press must not put the whole page into a busy
     // state, or the pad locks between arrows.
     try {
-      const result = await commandDevice(id, action);
-      return result === "queued" && device?.online ? "sent" : result;
+      return await link.send(action);
     } catch (err) {
       setError(err instanceof Error ? err.message : "The screen didn't take that");
       return null;
@@ -159,6 +164,13 @@ export default function DeviceDetailScreen() {
       onAssign={assign}
       onReboot={reboot}
       onRemote={remote}
+      onRemoteOpen={(open) => (open ? link.open() : link.close())}
+      remoteVia={link.via}
+      onChangeWifi={
+        me?.role && CAN_CHANGE_WIFI.has(me.role)
+          ? () => router.push({ pathname: "/(app)/device-wifi/[id]", params: { id } })
+          : undefined
+      }
       update={update}
       lastUpdate={lastUpdate}
       onOpenUpdate={() => router.push(`/(app)/device-update/${id}` as never)}

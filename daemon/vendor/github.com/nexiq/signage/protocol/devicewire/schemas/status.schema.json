@@ -26,6 +26,44 @@
         "ip": {
           "type": "string",
           "maxLength": 64
+        },
+        "wifi_change": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The last Wi-Fi change, kept for 10 minutes (protocol/wifi-seal.md).",
+          "properties": {
+            "state": {
+              "enum": [
+                "joining",
+                "checking",
+                "joined",
+                "failed"
+              ]
+            },
+            "ssid": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "error": {
+              "enum": [
+                "join_failed",
+                "no_internet",
+                "timeout"
+              ]
+            },
+            "restored": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "at": {
+              "$ref": "defs.schema.json#/$defs/timestamp"
+            }
+          },
+          "required": [
+            "state",
+            "ssid",
+            "at"
+          ]
         }
       },
       "required": []

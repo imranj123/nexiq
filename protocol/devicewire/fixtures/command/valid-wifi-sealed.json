@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "id": "01J8ZQ4X3N5VX2E7M9K0AB00W1",
+  "type": "command",
+  "ts": "2026-10-05T10:00:00.000Z",
+  "payload": {
+    "command_id": "cmd_02",
+    "name": "wifi",
+    "args": {
+      "sealed": "v1.BNZak5d8qj0bCBhS_1ennkZfFmBXcwS66tUF3TpIWJzzUBheiVNy32Ih6joTdVfkc_3bZ1XwW9UHw8Uz_OnJEoU.AAECAwQFBgcICQoL.LoU3wLo6_FzQ98H35TW--sRuxrgMzY1aly8dROK9GIvX_Ep_CPhBEJ6Ng0hDj9WYExGlG2-JOJ8KAVkrAqdstyHSn9ecW6yo"
+    },
+    "expires_at": "2026-10-05T10:05:00Z"
+  }
+}

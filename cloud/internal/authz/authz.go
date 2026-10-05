@@ -158,7 +158,7 @@ func init() {
 	// bring them in and let them go.
 	add(org(publisher), "update-device", "reboot-device", "command-device")
 	add(org(admin), "claim-device", "delete-device", "create-claim-intent", "get-claim-intent",
-		"clear-device-clone-suspicion")
+		"clear-device-clone-suspicion", "change-device-wifi")
 
 	// The team.
 	add(org(viewer), "get-org")

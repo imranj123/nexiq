@@ -2,6 +2,24 @@ import { Platform } from "react-native";
 import { Stack } from "expo-router";
 import { stackScreenOptions } from "@/components/stack-options";
 
+/** A setup card: floating on iOS, a Material bottom sheet over the app on Android. */
+function sheetOptions() {
+  return Platform.OS === "ios"
+    ? {
+        presentation: "formSheet" as const,
+        headerShown: false,
+        sheetAllowedDetents: [0.72],
+        sheetGrabberVisible: false,
+        contentStyle: { backgroundColor: "transparent" },
+      }
+    : {
+        presentation: "transparentModal" as const,
+        animation: "none" as const,
+        headerShown: false,
+        contentStyle: { backgroundColor: "transparent" },
+      };
+}
+
 export default function AppStackLayout() {
   return (
     <Stack screenOptions={stackScreenOptions()}>
@@ -30,28 +48,12 @@ export default function AppStackLayout() {
       <Stack.Screen name="device-updates/[id]" options={{ title: "Update History" }} />
       <Stack.Screen name="organization" options={{ title: "Organizations" }} />
       <Stack.Screen name="delete-account" options={{ title: "Delete Account" }} />
+      {/* Changing a screen's Wi-Fi: the same card as adding one. */}
+      <Stack.Screen name="device-wifi/[id]" options={sheetOptions()} />
       {/* iOS: a floating card (a partial-height sheet is inset on iOS 26, with
           Liquid Glass), the way AirPods pairing appears. Android: a
           transparent modal that draws a Material bottom sheet over the app. */}
-      <Stack.Screen
-        name="add-screen"
-        options={
-          Platform.OS === "ios"
-            ? {
-                presentation: "formSheet",
-                headerShown: false,
-                sheetAllowedDetents: [0.72],
-                sheetGrabberVisible: false,
-                contentStyle: { backgroundColor: "transparent" },
-              }
-            : {
-                presentation: "transparentModal",
-                animation: "none",
-                headerShown: false,
-                contentStyle: { backgroundColor: "transparent" },
-              }
-        }
-      />
+      <Stack.Screen name="add-screen" options={sheetOptions()} />
     </Stack>
   );
 }

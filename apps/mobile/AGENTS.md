@@ -754,6 +754,23 @@ really on screen.
 - **Driving the person's phone over adb:** read the screen first
   (`adb shell uiautomator dump`), and don't tap while they're using it. Screenshots are fine.
 
+## Bluetooth to a screen you own (P14)
+
+The remote and Change Wi-Fi reach a claimed screen over its owner service (`protocol/ble-setup.md`,
+"Owner operations"): `src/lib/ble/owner.ts` finds it, `use-screen-link.ts` drives the remote, and
+`use-wifi-change.ts` drives Change Wi-Fi.
+
+- **Never make a person wait on Bluetooth.** The remote sends through the cloud until the screen is
+  found. A press over Bluetooth waits 3 s, then the cloud carries it.
+- **A screen serves one phone at a time.** Let the session go when the sheet closes, and after a
+  minute idle.
+- **Ask for the Bluetooth permission only on an explicit action** (setting a screen up, or Change
+  Wi-Fi). The remote never asks; it uses Bluetooth only if the app already may.
+- **Older screens.** No `ops` in Info means a P13 screen: no remote over Bluetooth, and a `wifi`
+  that answers only once it has joined.
+- **Sealing.** Wi-Fi through the cloud is sealed with `ble/seal.ts`, which must reproduce
+  `protocol/wifi-seal/vectors.json` byte for byte (`hidden` only when true).
+
 ## Before saying it works
 
 ```bash

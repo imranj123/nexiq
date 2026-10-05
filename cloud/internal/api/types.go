@@ -146,6 +146,14 @@ type Device struct {
 	AppliedManifestVersion int64   `json:"applied_manifest_version" doc:"The manifest version it last reported applying."`
 	ManifestStatus         string  `json:"manifest_status,omitempty" enum:"applied,partial,failed" doc:"How that went: partial when some media could not be fetched."`
 	CloneSuspectedAt       *string `json:"clone_suspected_at,omitempty" format:"date-time" doc:"Set when two units presented this screen's key: check the unit, then clear it."`
+	SealingKey             string  `json:"sealing_key,omitempty" doc:"What to seal Wi-Fi credentials to for POST /v1/devices/{id}/wifi: a P-256 key, base64 DER SPKI (protocol/wifi-seal.md). Absent on screens that can't change Wi-Fi through the cloud."`
+}
+
+// WifiChange moves a screen to another network through the cloud. The
+// password travels sealed to the screen, so the cloud can't read it.
+type WifiChange struct {
+	SSID   string `json:"ssid" minLength:"1" maxLength:"32" doc:"The network's name, for the audit log and the app; the screen uses the sealed one."`
+	Sealed string `json:"sealed" minLength:"10" maxLength:"1024" pattern:"^v1\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$" doc:"{ssid, psk, hidden} sealed to the screen's sealing_key (protocol/wifi-seal.md)."`
 }
 
 // DeviceListParams filter GET /v1/devices.

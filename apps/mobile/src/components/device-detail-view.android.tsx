@@ -39,6 +39,7 @@ import {
   type BlobShape,
 } from "@/components/m3/cards.android";
 import type { RemoteAction } from "@/lib/api";
+import { viaLabel, type LinkVia } from "@/lib/use-screen-link";
 import type {
   AssignOption,
   DeviceDetailViewProps,
@@ -75,6 +76,9 @@ export function DeviceDetailView({
   onAssign,
   onReboot,
   onRemote,
+  onRemoteOpen,
+  remoteVia,
+  onChangeWifi,
   update,
   lastUpdate,
   onOpenUpdate,
@@ -88,6 +92,11 @@ export function DeviceDetailView({
   const [remoteOpen, setRemoteOpen] = useState(false);
   const [remoteNote, setRemoteNote] = useState("");
   const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const openRemote = (open: boolean) => {
+    setRemoteOpen(open);
+    onRemoteOpen(open);
+  };
 
   async function remote(action: Parameters<typeof onRemote>[0]) {
     const result = await onRemote(action);
@@ -186,8 +195,9 @@ export function DeviceDetailView({
           <RemoteSheet
             open={remoteOpen}
             note={remoteNote}
+            via={remoteVia}
             onPress={(action) => void remote(action)}
-            onDismiss={() => setRemoteOpen(false)}
+            onDismiss={() => openRemote(false)}
           />
         </>
       }
@@ -238,7 +248,7 @@ export function DeviceDetailView({
         </>
       }
     >
-      {/* Uptime and the remote are one card in two parts, connected. */}
+      {/* Uptime, the remote and Wi-Fi are one card in parts, connected. */}
       <Card tone="hero" spacing={16} group="top">
         <CardRow>
           <Grow>
@@ -269,7 +279,7 @@ export function DeviceDetailView({
         <CardCaption tone="hero">{`Last seen ${lastSeen}`}</CardCaption>
       </Card>
 
-      <Card group="bottom" onPress={() => setRemoteOpen(true)}>
+      <Card group={onChangeWifi ? "middle" : "bottom"} onPress={() => openRemote(true)}>
         <CardRow>
           <IconBlob icon={require("@/assets/icons/sensors.xml")} shape="cookie" size={44} />
           <Grow>
@@ -278,6 +288,18 @@ export function DeviceDetailView({
           </Grow>
         </CardRow>
       </Card>
+
+      {onChangeWifi ? (
+        <Card group="bottom" onPress={onChangeWifi}>
+          <CardRow>
+            <IconBlob icon={require("@/assets/icons/wifi.xml")} shape="sunny" size={44} />
+            <Grow>
+              <CardTitle>Wi-Fi</CardTitle>
+              <CardCaption>{health.ssid ? `On ${health.ssid} · Change` : "Change the network"}</CardCaption>
+            </Grow>
+          </CardRow>
+        </Card>
+      ) : null}
 
       {hasTelemetry ? (
         <>
@@ -573,11 +595,13 @@ const PAD = 72;
 function RemoteSheet({
   open,
   note,
+  via,
   onPress,
   onDismiss,
 }: {
   open: boolean;
   note: string;
+  via: LinkVia;
   onPress: (action: RemoteAction) => void;
   onDismiss: () => void;
 }) {
@@ -601,6 +625,16 @@ function RemoteSheet({
         <Text style={typeScale.titleLarge} color={palette.onSurface}>
           Remote
         </Text>
+        <Row verticalAlignment="center" horizontalArrangement={{ spacedBy: 6 }}>
+          <Icon
+            source={via === "nearby" ? require("@/assets/icons/bluetooth.xml") : require("@/assets/icons/wifi.xml")}
+            size={16}
+            tint={via === "nearby" ? palette.primary : palette.onSurfaceVariant}
+          />
+          <Text style={typeScale.labelMedium} color={via === "nearby" ? palette.primary : palette.onSurfaceVariant}>
+            {viaLabel(via)}
+          </Text>
+        </Row>
         <Text style={typeScale.bodyMedium} color={palette.onSurfaceVariant}>
           Arrows move. OK selects. Home leaves settings.
         </Text>

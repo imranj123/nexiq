@@ -38,6 +38,11 @@ export interface ScreenInfo {
   claimed: boolean;
   setup_nonce: string;
   services: string[];
+  /**
+   * The operations the service answers once authorized (P14). Absent on an
+   * older screen: then the owner service's `wifi` replies only once joined.
+   */
+  ops?: string[];
 }
 
 /** An operation the screen refused, with its stable code. */
@@ -59,6 +64,16 @@ export interface StatusEvent {
 }
 
 const HANDSHAKE_TIMEOUT_MS = 15_000;
+/** A Wi-Fi event: the screen moving to a new network (owner service, P14). */
+export interface WifiEvent {
+  state: "idle" | "joining" | "checking" | "joined" | "failed";
+  ssid?: string;
+  /** join_failed, no_internet or timeout. */
+  error?: string;
+  /** The network it went back to; "" when it fell back to its setup network. */
+  restored?: string;
+}
+
 /** The screen gives an operation 30 s (joining Wi-Fi can take most of it). */
 const CALL_TIMEOUT_MS = 35_000;
 const utf8 = new TextEncoder();
@@ -91,7 +106,7 @@ export class Session {
   private readonly open: Opener;
   private readonly replies = new Assembler();
   private readonly pending = new Map<number, { resolve: (b: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
-  private readonly listeners = new Set<(e: StatusEvent) => void>();
+  private readonly listeners = new Set<{ event: string; fn: (body: unknown) => void }>();
   private readonly dropped = new Set<() => void>();
   private nextId = 1;
   private closed = false;
@@ -187,8 +202,11 @@ export class Session {
     }
   }
 
-  /** Sends one operation; resolves with its body, or rejects with a BleError. */
-  async call<T = unknown>(op: string, body?: unknown): Promise<T> {
+  /**
+   * Sends one operation; resolves with its body, or rejects with a BleError.
+   * `timeoutMs` shortens the wait for operations a person is waiting on.
+   */
+  async call<T = unknown>(op: string, body?: unknown, { timeoutMs = CALL_TIMEOUT_MS }: { timeoutMs?: number } = {}): Promise<T> {
     if (this.closed) throw lost();
     const id = this.nextId++;
     const plain = utf8.encode(JSON.stringify(body === undefined ? { id, op } : { id, op, body }));
@@ -196,7 +214,7 @@ export class Session {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new BleError("timeout", "The screen stopped answering."));
-      }, CALL_TIMEOUT_MS);
+      }, timeoutMs);
       this.pending.set(id, { resolve: resolve as (b: unknown) => void, reject, timer });
     });
     try {
@@ -209,8 +227,24 @@ export class Session {
 
   /** Status events, as provisioning moves. Returns an unsubscribe. */
   onStatus(listener: (e: StatusEvent) => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    return this.onEvent("status", (b) => listener(b as StatusEvent));
+  }
+
+  /** Events of one name (`status`, `wifi`), with their bodies. Returns an unsubscribe. */
+  onEvent(event: string, listener: (body: unknown) => void): () => void {
+    const entry = { event, fn: listener };
+    this.listeners.add(entry);
+    return () => this.listeners.delete(entry);
+  }
+
+  /** Whether the screen says it answers op (an older screen doesn't list any). */
+  supports(op: string): boolean {
+    return !!this.info.ops?.includes(op);
+  }
+
+  /** Whether the connection is still up. */
+  get alive(): boolean {
+    return !this.closed;
   }
 
   /** Called once if the connection drops. */
@@ -242,8 +276,8 @@ export class Session {
       this.fail(new BleError("tampered", "The connection to the screen wasn't secure, so it was closed."));
       return;
     }
-    if (m.event === "status") {
-      for (const l of this.listeners) l(m.body as StatusEvent);
+    if (m.event) {
+      for (const l of [...this.listeners]) if (l.event === m.event) l.fn(m.body);
       return;
     }
     const p = m.id == null ? undefined : this.pending.get(m.id);

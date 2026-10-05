@@ -11,7 +11,10 @@ package devicegw
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -380,7 +383,7 @@ func (h *Hub) serve(ctx context.Context, conn *websocket.Conn, host string) {
 func (h *Hub) admit(ctx context.Context, hello *devicewire.Hello, spki []byte) (*store.DeviceTrust, string, int64, error) {
 	trust, err := h.store.EnrollDevice(ctx, store.Enrollment{
 		PublicKey: spki, Board: hello.Board, Timezone: hello.Timezone, Versions: hello.Versions, Slot: hello.Slot,
-		Compatible: hello.Compatible, Capabilities: hello.Capabilities,
+		Compatible: hello.Compatible, Capabilities: hello.Capabilities, SealingKey: sealingKey(hello),
 	}, h.enroll)
 	switch {
 	case errors.Is(err, store.ErrRetired):
@@ -670,4 +673,24 @@ func (h *Hub) Drain(ctx context.Context, window time.Duration) {
 	if err := h.bus.Close(cctx); err != nil {
 		h.log.WarnContext(ctx, "unregister gateway", "err", err)
 	}
+}
+
+// sealingKey is hello's Wi-Fi sealing key when it is a P-256 public key
+// (anything else is dropped: the phone would seal to it).
+func sealingKey(h *devicewire.Hello) string {
+	if h.SealingKey == "" {
+		return ""
+	}
+	der, err := base64.StdEncoding.DecodeString(h.SealingKey)
+	if err != nil {
+		return ""
+	}
+	pub, err := x509.ParsePKIXPublicKey(der)
+	if err != nil {
+		return ""
+	}
+	if k, ok := pub.(*ecdsa.PublicKey); !ok || k.Curve != elliptic.P256() {
+		return ""
+	}
+	return h.SealingKey
 }

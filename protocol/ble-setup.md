@@ -70,13 +70,17 @@ order on one ATT bearer, so a screen turns Enhanced ATT off: BlueZ `[GATT] Chann
 ```json
 {"v": 1, "device_id": "…20 chars…", "public_key": "<base64 DER SPKI>", "name": "Lobby",
  "model": "rpi4", "version": "2026.10.0", "claimed": false, "setup_nonce": "<base64 16 bytes>",
- "services": ["setup"]}
+ "services": ["setup"], "ops": ["info", "networks", "status", "ota_status", "provision"]}
 ```
 
 The phone checks `device_id == DeviceID(public_key)`, the id derivation in `protocol/devicewire`.
 `setup_nonce` is random: new on each boot, and replaced whenever a grant is accepted. Every grant
 binds to it, so a grant is good for one connection to one screen, even on a screen whose clock is
 wrong.
+
+`ops` (added in P14; absent on older screens) lists the operations the service answers once the
+phone is authorized. A phone that finds `command` there knows `wifi` is asynchronous (below). Without
+`ops`, it assumes the P13 owner service: synchronous `wifi`, and `identify`.
 
 ## Handshake (Handshake characteristic)
 
@@ -159,6 +163,65 @@ The screen sends a `status` event whenever provisioning moves: `joining`, `joine
 `claimed`, `failed` with an error code. A phone doesn't have to poll. Sideloading stays on the Wi-Fi
 setup network, because BLE is too slow for bundles.
 
+## Owner operations (P14)
+
+Additive: a screen without them answers `unknown_op`, and the phone falls back to the cloud.
+
+**`wifi` is asynchronous.** The request is unchanged, `{ssid, psk, hidden?}`. The screen checks it,
+replies `{"accepted": true}` at once, and then switches in the background:
+
+1. It brings the new network up beside the old profile; it doesn't replace it.
+2. It keeps it only if its cloud link comes back within 45 s. A network that joins but has no
+   internet, or holds a captive portal, counts as a failure.
+3. Otherwise it brings the old network back. If that fails too, it raises the setup network, as a
+   failed setup does.
+
+Progress comes as `wifi` events:
+
+```json
+{"ok": true, "event": "wifi", "body": {"state": "joining", "ssid": "Venue-5G"}}
+{"ok": true, "event": "wifi", "body": {"state": "checking", "ssid": "Venue-5G"}}
+{"ok": true, "event": "wifi", "body": {"state": "joined", "ssid": "Venue-5G"}}
+{"ok": true, "event": "wifi", "body": {"state": "failed", "ssid": "Venue-5G", "error": "no_internet", "restored": "Venue-Old"}}
+```
+
+- `error` is one of:
+  - `join_failed`: the network refused the screen, usually a wrong password;
+  - `no_internet`: it joined but couldn't reach the cloud;
+  - `timeout`.
+- `restored` is the network the screen went back to. It is `""` when the screen fell back to the
+  setup network instead.
+- On a Pi 3 or Zero 2 W, Wi-Fi and Bluetooth share one radio, so the connection may drop mid-switch.
+  A phone that reconnects asks `wifi_status`, which returns the latest event body, or
+  `{"state": "idle"}`. Otherwise it follows the screen through the cloud.
+- A second `wifi` while a switch runs answers `busy`.
+- A screen without `ops` replies `{"ok": true}` only once it has joined, the P13 behaviour.
+
+**`command` `{name, args}`** runs a device command exactly as the cloud's `command` message does
+(`protocol/devicewire`), with the same arguments. The allowed names are `key`, `display_power`,
+`identify`, `refresh` and `reboot`; any other name answers `forbidden`.
+
+- The reply body is the command result's `result`, or `{}`.
+- A failure answers the error code `failed`, with the device's message as its `detail`.
+- `reboot` replies first, then acts.
+
+When it is online, the screen records each command other than `key` and `identify` with the cloud
+as an `event` (`ble_command`, with `ctx` `{name, user}`, where `user` is the grant's `sub`). That
+leaves an audit trail without a record for every key press.
+
+| op | Body | Service |
+|---|---|---|
+| `wifi_status` | none | owner |
+| `command` | `{name, args}` | owner |
+
+**Grant scopes.** Owner grants may carry `"scp"`, a list of scopes:
+
+- `wifi` allows `wifi`;
+- `remote` allows `command` and `identify`.
+
+A grant with `scp` that lacks the scope an operation needs answers `forbidden`. A grant without
+`scp`, from a cloud older than P14, allows everything, as before.
+
 ## Grants
 
 `token = base64url(payload) "." base64url(Ed25519(payload))`, without padding.
@@ -169,6 +232,9 @@ The payload is JSON:
 {"v": 1, "kid": "prod-2026", "typ": "setup", "dev": "<device id>", "dn": "<setup_nonce>",
  "org": "<org id>", "sub": "<user id>", "exp": 1790000000}
 ```
+
+Owner grants may add `"scp": ["remote", "wifi"]` (see Owner operations). The cloud grants `wifi`
+only to admins.
 
 The device accepts a grant when all of these hold:
 

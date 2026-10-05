@@ -79,3 +79,9 @@ export type IosSetupHubViewMatches = AssertNever<
 export type IosAddScreenViewMatches = AssertNever<
   SameExports<typeof import("@/components/add-screen-view"), typeof import("@/components/ios/add-screen-view")>
 >;
+export type IosWifiChangeViewMatches = AssertNever<
+  SameExports<typeof import("@/components/wifi-change-view"), typeof import("@/components/ios/wifi-change-view")>
+>;
+export type IosRemoteSheetMatches = AssertNever<
+  SameExports<typeof import("@/components/remote-sheet"), typeof import("@/components/ios/remote-sheet")>
+>;

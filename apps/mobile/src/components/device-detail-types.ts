@@ -1,4 +1,5 @@
 import type { Device, DeviceUpdate, RemoteAction, UpdateAttempt } from "@/lib/api";
+import type { LinkVia } from "@/lib/use-screen-link";
 
 /** One assignable choice; `null` is a real choice ("None" clears it). */
 export interface AssignOption {
@@ -36,6 +37,12 @@ export interface DeviceDetailViewProps {
    * the screen already has the command. Does not mark the page busy.
    */
   onRemote: (action: RemoteAction) => Promise<"sent" | "queued" | null>;
+  /** The remote opened or closed: while open, the phone looks for the screen over Bluetooth. */
+  onRemoteOpen: (open: boolean) => void;
+  /** How remote presses travel: over Bluetooth when the screen is close. */
+  remoteVia: LinkVia;
+  /** Opens the Change Wi-Fi sheet; absent for people who may not (admins only). */
+  onChangeWifi?: () => void;
   /** The screen's software; `null` until loaded or when the cloud can't say. */
   update: DeviceUpdate | null;
   /** Its most recent update attempt, for how it ended. */

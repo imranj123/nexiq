@@ -3,6 +3,7 @@ accept-invite                public
 approve-approval             org publisher+ unpaid:locked
 assign-inventory-device      platform platform_admin
 cancel-rollout               platform platform_admin
+change-device-wifi           org admin+
 change-org-slug              platform platform_admin
 change-password              session
 check-signup-slug            public

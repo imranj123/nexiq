@@ -20,7 +20,11 @@ type Net struct {
 	apPSK    string
 	// Refuse, when set, is the error Join returns (a wrong passphrase).
 	Refuse error
-	Joins  []string
+	// RefuseRestore, when set, is the error RollbackJoin returns.
+	RefuseRestore error
+	Joins         []string
+	saved         string
+	staged        bool
 }
 
 // NewNet returns a network with a few networks in range, joined to joined
@@ -50,6 +54,44 @@ func (n *Net) Join(_ context.Context, ssid, _ string, _ bool) error {
 		return n.Refuse
 	}
 	n.joined, n.apSSID = ssid, ""
+	return nil
+}
+
+// StageJoin implements hal.Net.
+func (n *Net) StageJoin(_ context.Context, ssid, _ string, _ bool) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.Joins = append(n.Joins, ssid)
+	if !n.staged {
+		n.saved = n.joined
+	}
+	n.staged = true
+	if n.Refuse != nil {
+		n.joined = ""
+		return n.Refuse
+	}
+	n.joined, n.apSSID = ssid, ""
+	return nil
+}
+
+// CommitJoin implements hal.Net.
+func (n *Net) CommitJoin(context.Context) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.staged = false
+	return nil
+}
+
+// RollbackJoin implements hal.Net.
+func (n *Net) RollbackJoin(context.Context) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.staged = false
+	if n.RefuseRestore != nil {
+		n.joined = ""
+		return n.RefuseRestore
+	}
+	n.joined = n.saved
 	return nil
 }
 

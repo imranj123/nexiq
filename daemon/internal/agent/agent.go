@@ -28,6 +28,7 @@ import (
 	"github.com/nexiq/signage/daemon/internal/setup"
 	"github.com/nexiq/signage/daemon/internal/state"
 	"github.com/nexiq/signage/daemon/internal/sysinfo"
+	"github.com/nexiq/signage/daemon/internal/wifiseal"
 	"github.com/nexiq/signage/protocol/devicewire"
 )
 
@@ -97,6 +98,9 @@ type Options struct {
 	// ConfirmAfter is how long nexiqd runs before it confirms an updated
 	// slot (30 s); see health.go.
 	ConfirmAfter time.Duration
+	// WifiCheck is how long a change of network waits for the cloud on the
+	// new network before it goes back to the old one (45 s).
+	WifiCheck time.Duration
 	// Link backoffs; see link.Options.
 	MinBackoff, MaxBackoff time.Duration
 }
@@ -114,6 +118,7 @@ func (o *Options) defaults() {
 	def(&o.Retry, 30*time.Second)
 	def(&o.Tick, 5*time.Second)
 	def(&o.ConfirmAfter, 30*time.Second)
+	def(&o.WifiCheck, 45*time.Second)
 	if o.PlayerURL == "" {
 		o.PlayerURL = "http://127.0.0.1:8090"
 	}
@@ -195,6 +200,10 @@ type Agent struct {
 	provision     setup.Status
 	provisionBusy bool
 	ble           *playerapi.BLE
+
+	sealing    *wifiseal.Key // nil: no Wi-Fi changes through the cloud
+	wifiBusy   bool
+	wifiChange *devicewire.WifiChange
 }
 
 // syncWant is a manifest fetch waiting to happen.
@@ -223,6 +232,10 @@ func New(o Options) (*Agent, error) {
 		a.log.Error("device state was unreadable; starting from defaults", "err", err)
 	} else if err != nil {
 		return nil, err
+	}
+	if a.sealing, err = wifiseal.LoadOrCreate(o.DataDir); err != nil {
+		a.log.Error("no sealing key: Wi-Fi changes only over Bluetooth", "err", err)
+		a.sealing = nil
 	}
 	if a.manifests, err = manifest.Open(o.DataDir); err != nil {
 		return nil, err

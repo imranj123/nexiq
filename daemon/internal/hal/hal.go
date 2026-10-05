@@ -32,6 +32,12 @@ type Net interface {
 	// Join connects to a network (psk "" for an open one) and keeps it for
 	// later boots.
 	Join(ctx context.Context, ssid, psk string, hidden bool) error
+	// StageJoin connects to a network beside the saved one, which it keeps:
+	// a change of network that CommitJoin keeps, or RollbackJoin undoes by
+	// bringing the saved network back.
+	StageJoin(ctx context.Context, ssid, psk string, hidden bool) error
+	CommitJoin(ctx context.Context) error
+	RollbackJoin(ctx context.Context) error
 	// Connected is the SSID the screen is on, or "".
 	Connected(ctx context.Context) (string, error)
 	// Link is the network the screen is on, for its status: the SSID and
