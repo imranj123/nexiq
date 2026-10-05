@@ -407,6 +407,12 @@ NEXIQ_TRUSTED_PROXIES: {{ join "," . | quote }}
 {{- end }}
 {{- with .Values.billing }}
 NEXIQ_BILLING_CURRENCY: {{ .currency | quote }}
+{{- with .provider }}
+NEXIQ_BILLING_PROVIDER: {{ . | quote }}
+{{- end }}
+{{- with .appScheme }}
+NEXIQ_MOBILE_APP_SCHEME: {{ . | quote }}
+{{- end }}
 NEXIQ_STRIPE_TAX: {{ .stripeTax | toString | quote }}
 NEXIQ_SIGNUP_ENABLED: {{ .signup.enabled | toString | quote }}
 {{- with .signup.turnstileSiteKey }}

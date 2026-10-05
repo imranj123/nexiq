@@ -23,6 +23,7 @@ export function FleetList({
   onRetry,
   onDismissError,
   notice,
+  onNotice,
   updates,
   updatedAt,
 }: FleetListProps) {
@@ -46,7 +47,7 @@ export function FleetList({
         onDismiss: onDismissError,
       }}
     >
-      {notice ? <M3Banner message={notice} /> : null}
+      {notice ? <M3Banner message={notice} onRetry={onNotice} actionLabel="Billing" /> : null}
       {updates ? (
         <M3Row
           index={0}

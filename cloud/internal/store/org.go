@@ -16,19 +16,20 @@ const uniqueViolation = "23505"
 
 const orgColumns = `id, name, slug, status, plan, mfa_required, suspension_reason, deleted_at, created_at, updated_at, features,
 	device_limit, seat_limit, storage_quota_bytes, plan_features,
-	billing_status, stripe_customer_id, stripe_subscription_id, stripe_item_id, trial_ends_at, current_period_end,
+	billing_status, billing_provider, billing_customer_id, billing_subscription_id, billing_item_id, trial_ends_at,
+	current_period_end,
 	cancel_at_period_end, past_due_since, billed_quantity, mrr_cents, billing_note, billing_synced_at`
 
 // scanOrg reads orgColumns, then extra.
 func scanOrg(row rowScanner, extra ...any) (*Organization, error) {
 	o := &Organization{}
-	var reason, customer, sub, item *string
+	var reason, provider, customer, sub, item *string
 	b := &o.Billing
 	dest := []any{
 		&o.ID, &o.Name, &o.Slug, &o.Status, &o.Plan, &o.MFARequired, &reason, &o.DeletedAt,
 		&o.CreatedAt, &o.UpdatedAt, &o.Features,
 		&o.Entitlements.DeviceLimit, &o.Entitlements.SeatLimit, &o.Entitlements.StorageBytes, &o.Entitlements.Features,
-		&b.Status, &customer, &sub, &item, &b.TrialEndsAt, &b.CurrentPeriodEnd,
+		&b.Status, &provider, &customer, &sub, &item, &b.TrialEndsAt, &b.CurrentPeriodEnd,
 		&b.CancelAtPeriodEnd, &b.PastDueSince, &b.BilledQuantity, &b.MRRCents, &b.Note, &b.SyncedAt,
 	}
 	err := row.Scan(append(dest, extra...)...)
@@ -39,7 +40,7 @@ func scanOrg(row rowScanner, extra ...any) (*Organization, error) {
 		return nil, err
 	}
 	o.SuspensionReason = deref(reason)
-	b.StripeCustomerID, b.StripeSubscriptionID, b.StripeItemID = deref(customer), deref(sub), deref(item)
+	b.Provider, b.CustomerID, b.SubscriptionID, b.ItemID = deref(provider), deref(customer), deref(sub), deref(item)
 	return o, nil
 }
 

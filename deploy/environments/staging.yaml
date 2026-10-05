@@ -25,6 +25,11 @@ secrets:
         remoteRef: {key: nexiq/staging/data-key, property: key}
       # Billing and signup (docs/runbooks/billing.md), once the keys exist in the
       # secret manager; then set billing.signup below.
+      # - secretKey: NEXIQ_PAYMENTSLK_SECRET_KEY
+      #   remoteRef: {key: nexiq/staging/paymentslk, property: secret-key}
+      # - secretKey: NEXIQ_PAYMENTSLK_WEBHOOK_SECRET
+      #   remoteRef: {key: nexiq/staging/paymentslk, property: webhook-secret}
+      # Or Stripe:
       # - secretKey: NEXIQ_STRIPE_SECRET_KEY
       #   remoteRef: {key: nexiq/staging/stripe, property: secret-key}
       # - secretKey: NEXIQ_STRIPE_WEBHOOK_SECRET

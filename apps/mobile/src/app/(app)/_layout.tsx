@@ -47,6 +47,7 @@ export default function AppStackLayout() {
       />
       <Stack.Screen name="device-updates/[id]" options={{ title: "Update History" }} />
       <Stack.Screen name="organization" options={{ title: "Organizations" }} />
+      <Stack.Screen name="billing" options={{ title: "Billing" }} />
       <Stack.Screen name="delete-account" options={{ title: "Delete Account" }} />
       {/* Changing a screen's Wi-Fi: the same card as adding one. */}
       <Stack.Screen name="device-wifi/[id]" options={sheetOptions()} />

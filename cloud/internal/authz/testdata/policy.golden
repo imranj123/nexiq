@@ -65,6 +65,7 @@ export-account               account
 find-workspaces              public
 forgot-password              public
 get-billing                  org admin+
+get-billing-settings         platform platform_admin,platform_support
 get-claim-intent             org admin+
 get-device                   org viewer+
 get-device-update            org viewer+
@@ -97,6 +98,7 @@ import-menu-csv              org editor+ unpaid:locked
 invite-staff                 platform platform_admin
 list-activity                org viewer+
 list-approvals               org viewer+
+list-billing-invoices        org admin+
 list-device-commands         org viewer+
 list-device-updates          org viewer+
 list-devices                 org viewer+
@@ -131,7 +133,9 @@ list-widgets                 org viewer+
 list-workspaces              org viewer+
 login                        public
 logout                       public
+move-plan-subscribers        platform platform_admin
 pause-rollout                platform platform_admin
+paymentslk-webhook           public
 publish-layout               org publisher+ unpaid:locked
 publish-menu                 org publisher+ unpaid:locked
 publish-playlist             org publisher+ unpaid:locked
@@ -166,6 +170,7 @@ stripe-webhook               public
 suspend-org                  platform platform_admin
 sync-shopify                 org editor+ unpaid:locked
 unassign-inventory-device    platform platform_admin
+update-billing-settings      platform platform_admin
 update-device                org publisher+ unpaid:frozen
 update-device-os             org publisher+
 update-folder                org editor+ unpaid:locked

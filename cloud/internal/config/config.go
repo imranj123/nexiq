@@ -143,8 +143,20 @@ type Mobile struct {
 	MinAndroid, LatestAndroid, AndroidStoreURL string
 }
 
-// Billing configures Stripe and self-serve signup.
+// Billing configures the payment provider and self-serve signup.
 type Billing struct {
+	// Provider is who takes payments: stripe or paymentslk. Empty means
+	// Stripe when its key is set, and no online payment otherwise.
+	Provider string
+	// PaymentsLKSecretKey (sk_test_… or sk_live_…) turns payments.lk on.
+	PaymentsLKSecretKey string
+	// PaymentsLKWebhookSecret (whsec_…) checks its webhook signatures.
+	PaymentsLKWebhookSecret string
+	// PaymentsLKAPIBase is payments.lk's API, or a double in development.
+	PaymentsLKAPIBase string
+	// AppScheme is the mobile app's URL scheme, which checkouts started in
+	// the app return to (nexiq; nexiq-dev for development builds).
+	AppScheme string
 	// StripeSecretKey is a secret (sk_…) or restricted (rk_…) key; empty
 	// turns checkout and the portal off.
 	StripeSecretKey string
@@ -267,15 +279,20 @@ func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (*C
 		r.fail("NEXIQ_S3_BUCKET is required outside development (the media bucket)")
 	}
 	cfg.Billing = Billing{
-		StripeSecretKey:     r.secret("NEXIQ_STRIPE_SECRET_KEY"),
-		StripeWebhookSecret: r.secret("NEXIQ_STRIPE_WEBHOOK_SECRET"),
-		StripeAPIBase:       strings.TrimSuffix(r.str("NEXIQ_STRIPE_API_BASE", "https://api.stripe.com"), "/"),
-		StripeTax:           r.boolean("NEXIQ_STRIPE_TAX", false),
-		Currency:            strings.ToLower(r.str("NEXIQ_BILLING_CURRENCY", "usd")),
-		TurnstileSiteKey:    r.str("NEXIQ_TURNSTILE_SITE_KEY", ""),
-		TurnstileSecret:     r.secret("NEXIQ_TURNSTILE_SECRET"),
-		TermsVersion:        r.str("NEXIQ_TERMS_VERSION", "2026-09-01"),
-		SignupEnabled:       r.boolean("NEXIQ_SIGNUP_ENABLED", true),
+		Provider:                strings.ToLower(r.str("NEXIQ_BILLING_PROVIDER", "")),
+		PaymentsLKSecretKey:     r.secret("NEXIQ_PAYMENTSLK_SECRET_KEY"),
+		PaymentsLKWebhookSecret: r.secret("NEXIQ_PAYMENTSLK_WEBHOOK_SECRET"),
+		PaymentsLKAPIBase:       strings.TrimSuffix(r.str("NEXIQ_PAYMENTSLK_API_BASE", "https://api.payments.lk"), "/"),
+		AppScheme:               r.str("NEXIQ_MOBILE_APP_SCHEME", "nexiq"),
+		StripeSecretKey:         r.secret("NEXIQ_STRIPE_SECRET_KEY"),
+		StripeWebhookSecret:     r.secret("NEXIQ_STRIPE_WEBHOOK_SECRET"),
+		StripeAPIBase:           strings.TrimSuffix(r.str("NEXIQ_STRIPE_API_BASE", "https://api.stripe.com"), "/"),
+		StripeTax:               r.boolean("NEXIQ_STRIPE_TAX", false),
+		Currency:                strings.ToLower(r.str("NEXIQ_BILLING_CURRENCY", "usd")),
+		TurnstileSiteKey:        r.str("NEXIQ_TURNSTILE_SITE_KEY", ""),
+		TurnstileSecret:         r.secret("NEXIQ_TURNSTILE_SECRET"),
+		TermsVersion:            r.str("NEXIQ_TERMS_VERSION", "2026-09-01"),
+		SignupEnabled:           r.boolean("NEXIQ_SIGNUP_ENABLED", true),
 	}
 	if b := cfg.Billing; len(b.Currency) != 3 || strings.Trim(b.Currency, "abcdefghijklmnopqrstuvwxyz") != "" {
 		r.fail("NEXIQ_BILLING_CURRENCY must be a three-letter currency code such as usd, not %q", b.Currency)
@@ -296,6 +313,39 @@ func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (*C
 		if !strings.HasPrefix(b.StripeAPIBase, "https://") && !dev {
 			r.fail("NEXIQ_STRIPE_API_BASE must be https outside development")
 		}
+	}
+	if b := &cfg.Billing; b.Provider == "" && b.StripeSecretKey != "" {
+		b.Provider = "stripe"
+	}
+	switch b := cfg.Billing; b.Provider {
+	case "", "stripe":
+		if b.Provider == "stripe" && b.StripeSecretKey == "" {
+			r.fail("NEXIQ_BILLING_PROVIDER=stripe needs NEXIQ_STRIPE_SECRET_KEY")
+		}
+	case "paymentslk":
+		if !strings.HasPrefix(b.PaymentsLKSecretKey, "sk_test_") && !strings.HasPrefix(b.PaymentsLKSecretKey, "sk_live_") {
+			r.fail("NEXIQ_PAYMENTSLK_SECRET_KEY must be a payments.lk secret key (sk_test_… or sk_live_…)")
+		}
+		if !strings.HasPrefix(b.PaymentsLKWebhookSecret, "whsec_") {
+			r.fail("NEXIQ_PAYMENTSLK_WEBHOOK_SECRET (whsec_…) is required with payments.lk: without it no subscription change arrives")
+		}
+		if env == Production && !strings.HasPrefix(b.PaymentsLKSecretKey, "sk_live_") {
+			r.fail("NEXIQ_PAYMENTSLK_SECRET_KEY must be a live key in production")
+		}
+		if env != Production && strings.HasPrefix(b.PaymentsLKSecretKey, "sk_live_") {
+			r.fail("NEXIQ_PAYMENTSLK_SECRET_KEY must be a test key outside production")
+		}
+		if !strings.HasPrefix(b.PaymentsLKAPIBase, "https://") && !dev {
+			r.fail("NEXIQ_PAYMENTSLK_API_BASE must be https outside development")
+		}
+		if b.Currency != "lkr" {
+			r.fail("payments.lk bills in LKR only: set NEXIQ_BILLING_CURRENCY=lkr, not %q", b.Currency)
+		}
+	default:
+		r.fail("NEXIQ_BILLING_PROVIDER must be stripe or paymentslk, not %q", b.Provider)
+	}
+	if s := cfg.Billing.AppScheme; s == "" || strings.Trim(strings.ToLower(s), "abcdefghijklmnopqrstuvwxyz0123456789+.-") != "" {
+		r.fail("NEXIQ_MOBILE_APP_SCHEME must be a URL scheme such as nexiq, not %q", s)
 	}
 	if (cfg.Billing.TurnstileSecret == "") != (cfg.Billing.TurnstileSiteKey == "") {
 		r.fail("set both NEXIQ_TURNSTILE_SITE_KEY and NEXIQ_TURNSTILE_SECRET, or neither")

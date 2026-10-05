@@ -67,6 +67,7 @@ export const standardPlan = {
   description: "For a shop or a small chain.",
   billing: "stripe" as const,
   self_serve: true,
+  pricing: "per_screen" as const,
   unit_amount_cents: 2000,
   currency: "usd",
   interval: "month" as const,
@@ -99,6 +100,7 @@ export const billingView = {
   plans: [standardPlan, { ...standardPlan, id: "pro", name: "Pro", unit_amount_cents: 3500 }],
   can_manage: false,
   available: true,
+  mobile_checkout: { android: true, ios: false },
 };
 
 /** An organization that is paid up (or not billed). */
@@ -193,6 +195,10 @@ export const defaults = [
   api("get", "/v1/platform/rollouts", []),
   api("get", "/v1/signup/plans", [standardPlan]),
   api("get", "/v1/platform/plans", [{ ...standardPlan, organizations: 3 }]),
+  api("get", "/v1/platform/billing-settings", {
+    trial_screens: 1,
+    mobile_checkout: { android: true, ios: false },
+  }),
   api("get", "/v1/account/sessions", []),
   api("get", "/v1/reports/fleet", { claimed: 0, online: 0, history: [] }),
   api("get", "/v1/reports/plays", {

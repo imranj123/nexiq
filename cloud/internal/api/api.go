@@ -54,9 +54,9 @@ type Deps struct {
 	// Media enqueues work for the media worker. Nil drops it, for tests
 	// that do not look.
 	Media MediaJobs
-	// Stripe bills self-serve organizations. Nil turns checkout and the
-	// portal off (503); trials and manual plans work without it.
-	Stripe billing.Provider
+	// Payments bills self-serve organizations: Stripe or payments.lk. Nil
+	// turns checkout and the portal off (503); manual plans work without it.
+	Payments billing.Provider
 	// BillingJobs schedules subscription syncs. Nil drops them.
 	BillingJobs BillingJobs
 	// OTA schedules reading uploaded OS bundles back. Nil drops it.
@@ -77,9 +77,13 @@ type BillingConfig struct {
 	Currency string
 	// Tax turns on Stripe Tax in checkout.
 	Tax bool
-	// WebhookSecret checks Stripe's webhook signatures. Empty refuses
-	// every webhook.
+	// WebhookSecret checks the provider's webhook signatures. Empty
+	// refuses every webhook.
 	WebhookSecret string
+	// AppScheme is the mobile app's URL scheme (nexiq, or nexiq-dev in
+	// development builds): checkouts started in the app return to
+	// <scheme>://billing/return.
+	AppScheme string
 	// TermsVersion is the version of the terms signup accepts.
 	TermsVersion string
 	// Captcha checks signup's Turnstile token. Nil accepts any.
@@ -124,8 +128,8 @@ type server struct {
 	// objects is the media bucket; nil without one.
 	objects *storage.Store
 	media   MediaJobs
-	// stripe is nil without Stripe.
-	stripe      billing.Provider
+	// payments is nil without a payment provider.
+	payments    billing.Provider
 	billingJobs BillingJobs
 	meta        MetaConfig
 	bleGrants   *blegrant.Signer
@@ -297,11 +301,11 @@ func register(api huma.API, d Deps) {
 		push:    NewPusher(d.Store, d.Link),
 		log:     log,
 
-		stripe:      d.Stripe,
+		payments:    d.Payments,
 		billingJobs: billingJobs,
 		otaJobs:     otaJobs,
 		currency:    currency,
-		billingCfg:  d.Billing,
+		billingCfg:  withAppScheme(d.Billing),
 		meta:        d.Meta,
 		bleGrants:   d.BLEGrants,
 	}
@@ -315,6 +319,7 @@ func register(api huma.API, d Deps) {
 	s.registerPlatform(api)
 	s.registerPlans(api)
 	s.registerBilling(api)
+	s.registerBillingExtras(api)
 	s.registerSignup(api)
 	s.registerOTA(api)
 	s.registerDevices(api)
@@ -444,3 +449,11 @@ func (s *server) authenticate(ctx huma.Context, next func(huma.Context)) {
 }
 
 func ptrInt(n int) *int { return &n }
+
+// withAppScheme fills in the mobile app's default URL scheme.
+func withAppScheme(b BillingConfig) BillingConfig {
+	if b.AppScheme == "" {
+		b.AppScheme = "nexiq"
+	}
+	return b
+}

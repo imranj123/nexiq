@@ -14,6 +14,7 @@ import { FleetList } from "@/components/fleet-list";
 import type { FleetFilter } from "@/components/fleet-list-types";
 import { palette } from "@/theme/material";
 import { billingNotice } from "@/lib/billing";
+import { atLeast } from "@/lib/playlist";
 import { fleetUpdates } from "@/lib/update-steps";
 import { useLiveRefresh } from "@/lib/live-refresh";
 import { isCached, useCached } from "@/lib/screen-cache";
@@ -140,6 +141,7 @@ export default function FleetScreen() {
         updatedAt={updatedAt}
         freshIds={freshIds}
         notice={billingNotice(me?.org?.billing)}
+        onNotice={atLeast(me?.role, "admin") ? () => router.push("/(app)/billing" as never) : undefined}
         updates={(() => {
           const u = fleetUpdates(devices);
           return u

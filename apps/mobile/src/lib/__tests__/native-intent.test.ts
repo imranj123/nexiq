@@ -14,6 +14,12 @@ describe("redirectSystemPath", () => {
     expect(go("nexiq://add-screen?ble=4F2A")).toBe("/add-screen?ble=4F2A");
   });
 
+  it("brings a checkout or the billing portal back to Billing", () => {
+    expect(go("nexiq://billing/return?checkout=done")).toBe("/billing");
+    expect(go("nexiq-dev://billing/return?checkout=canceled")).toBe("/billing");
+    expect(go("nexiq://billing/return")).toBe("/billing");
+  });
+
   it("leaves anything else alone", () => {
     expect(go("nexiq://setup")).toBe("nexiq://setup");
     expect(go("/device/abc")).toBe("/device/abc");

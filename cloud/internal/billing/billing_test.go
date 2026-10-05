@@ -46,11 +46,11 @@ func TestStatusFromStripe(t *testing.T) {
 		"past_due": billing.StatusPastDue, "unpaid": billing.StatusPastDue, "paused": billing.StatusPastDue,
 		"canceled": billing.StatusCanceled, "incomplete_expired": billing.StatusCanceled,
 	} {
-		if got, ok := billing.StatusFromStripe(in); !ok || got != want {
+		if got, ok := billing.StatusFrom(in); !ok || got != want {
 			t.Errorf("%s: %q %v", in, got, ok)
 		}
 	}
-	if _, ok := billing.StatusFromStripe("incomplete"); ok {
+	if _, ok := billing.StatusFrom("incomplete"); ok {
 		t.Error("incomplete must leave the organization as it was")
 	}
 }

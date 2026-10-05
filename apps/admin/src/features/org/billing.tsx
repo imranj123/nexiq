@@ -1,6 +1,7 @@
 import {
   CreditCard,
   ExternalLink,
+  FileText,
   Loader2,
   Monitor,
   PartyPopper,
@@ -21,14 +22,22 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatBytes, formatDate, formatLimit, formatMoney } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { useMe } from "@/lib/session";
-import { useBilling, type Billing } from "./queries";
+import { useBilling, useInvoices, type Billing } from "./queries";
 
 type Plan = Schemas["PlanView"];
 
 /** What a plan costs, as a line under its name. */
 function planPrice(p: Plan): string {
   if (p.billing === "manual") return "Contracted";
-  return `${formatMoney(p.unit_amount_cents, p.currency)} per screen a ${p.interval}`;
+  const amount = formatMoney(p.unit_amount_cents, p.currency);
+  return p.pricing === "flat"
+    ? `${amount} a ${p.interval}`
+    : `${amount} per screen a ${p.interval}`;
+}
+
+/** A plan's price unit, after the amount on its card. */
+function priceUnit(p: Plan): string {
+  return p.pricing === "flat" ? `/ ${p.interval}` : `per screen / ${p.interval}`;
 }
 
 function Meter({
@@ -95,6 +104,31 @@ function Standing({ b }: { b: Billing }): ReactNode {
         </Alert>
       );
   }
+  if (b.status === "pending") {
+    const days = b.plan_detail.trial_days;
+    return (
+      <Alert variant="info">
+        <CreditCard />
+        <AlertTitle>Add a card to start{days > 0 ? ` your ${days}-day free trial` : ""}</AlertTitle>
+        <AlertDescription>
+          Screens can be added once a card is on file. You won't be charged
+          {days > 0 ? " until the trial ends" : " until you subscribe"}, and you can cancel before
+          then.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (b.status === "trialing" && b.subscription.id && b.trial_ends_at) {
+    return (
+      <Alert variant="info">
+        <AlertTitle>Trial until {formatDate(b.trial_ends_at)}</AlertTitle>
+        <AlertDescription>
+          The trial runs up to {b.entitlements.device_limit} screens. Your card is charged when it
+          ends, and the plan's full allowance starts then.
+        </AlertDescription>
+      </Alert>
+    );
+  }
   if (b.status === "trialing" && !b.subscription.id && b.trial_ends_at) {
     return (
       <Alert variant="info">
@@ -110,6 +144,7 @@ function Standing({ b }: { b: Billing }): ReactNode {
 }
 
 function statusLabel(b: Billing): string {
+  if (b.status === "pending") return "Card needed";
   if (b.status === "trialing" && b.trial_ends_at)
     return `Trial until ${formatDate(b.trial_ends_at)}`;
   if (b.subscription.cancel_at_period_end && b.subscription.current_period_end)
@@ -143,18 +178,19 @@ export function BillingPage() {
   const portal = () => go("portal", () => unwrap(client.POST("/v1/billing/portal")));
 
   const b = billing.data;
-  const subscribed = !!b?.subscription.id && b.status !== "canceled";
+  const subscribed = !!b?.subscription.id && b.status !== "canceled" && b.status !== "pending";
+  const invoices = useInvoices(!!b?.can_manage);
   return (
     <div className="grid gap-6">
       <PageHeader
         title="Billing"
-        description="Your plan, what it allows and what you use. You pay per screen in service."
+        description="Your plan, what it allows and what you use."
         actions={
           owner &&
           b?.can_manage && (
             <Button variant="outline" onClick={portal} disabled={!!busy}>
               {busy === "portal" ? <Loader2 className="animate-spin" /> : <ExternalLink />}
-              Invoices and payment
+              Manage payment
             </Button>
           )
         }
@@ -162,7 +198,11 @@ export function BillingPage() {
       {returning && !subscribed && (
         <Alert variant="info">
           <PartyPopper />
-          <AlertTitle>Thanks! Setting up your subscription…</AlertTitle>
+          <AlertTitle>
+            {b?.status === "pending"
+              ? "Thanks! Starting your trial…"
+              : "Thanks! Setting up your subscription…"}
+          </AlertTitle>
           <AlertDescription>It shows here in a moment.</AlertDescription>
         </Alert>
       )}
@@ -188,8 +228,12 @@ export function BillingPage() {
               <CardContent className="grid gap-3 text-sm">
                 {subscribed ? (
                   <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-                    <dt className="text-muted-foreground">Screens billed</dt>
-                    <dd>{b.subscription.quantity ?? "—"}</dd>
+                    {b.plan_detail.pricing === "per_screen" && (
+                      <>
+                        <dt className="text-muted-foreground">Screens billed</dt>
+                        <dd>{b.subscription.quantity ?? "—"}</dd>
+                      </>
+                    )}
                     <dt className="text-muted-foreground">
                       {b.subscription.cancel_at_period_end ? "Ends" : "Renews"}
                     </dt>
@@ -212,7 +256,9 @@ export function BillingPage() {
                     <button type="button" className="text-primary hover:underline" onClick={portal}>
                       the billing portal
                     </button>
-                    . Adding or removing screens updates the bill by itself.
+                    .
+                    {b.plan_detail.pricing === "per_screen" &&
+                      " Adding or removing screens updates the bill by itself."}
                   </p>
                 )}
               </CardContent>
@@ -275,11 +321,12 @@ export function BillingPage() {
                         {formatMoney(p.unit_amount_cents, p.currency)}
                         <span className="text-sm font-normal text-muted-foreground">
                           {" "}
-                          per screen / {p.interval}
+                          {priceUnit(p)}
                         </span>
                       </div>
                       <ul className="grid gap-1 text-muted-foreground">
                         <li>Up to {formatLimit(p.device_limit)} screens</li>
+                        {p.trial_days > 0 && <li>{p.trial_days}-day free trial</li>}
                         <li>{formatLimit(p.seat_limit)} seats</li>
                         <li>{formatLimit(p.storage_bytes, (n) => formatBytes(n))} of media</li>
                       </ul>
@@ -290,7 +337,9 @@ export function BillingPage() {
                           disabled={!b.available || !!busy}
                         >
                           {busy === p.id && <Loader2 className="animate-spin" />}
-                          Subscribe
+                          {b.status === "pending" && p.trial_days > 0
+                            ? "Start free trial"
+                            : "Subscribe"}
                         </Button>
                       )}
                     </CardContent>
@@ -299,8 +348,54 @@ export function BillingPage() {
               </div>
             </section>
           )}
+          {b.can_manage && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <FileText className="size-4 text-muted-foreground" aria-hidden="true" /> Invoices
+                </CardTitle>
+                <CardDescription>From {providerName(b.provider)}, newest first.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {invoices.isPending ? (
+                  <Skeleton className="h-20" />
+                ) : invoices.isError ? (
+                  <p className="text-sm text-muted-foreground">
+                    Invoices can't be read right now. Try again shortly.
+                  </p>
+                ) : !invoices.data?.items.length ? (
+                  <p className="text-sm text-muted-foreground">No invoices yet.</p>
+                ) : (
+                  <ul className="divide-y text-sm">
+                    {invoices.data.items.map((inv) => (
+                      <li key={inv.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
+                        <span className="font-medium">{inv.number || inv.id}</span>
+                        <span className="text-muted-foreground">{formatDate(inv.created_at)}</span>
+                        <span>{formatMoney(inv.total_cents, inv.currency)}</span>
+                        <StatusBadge status={inv.status} />
+                        {inv.url && (
+                          <a
+                            className="ml-auto inline-flex items-center gap-1 text-primary hover:underline"
+                            href={inv.url}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            View <ExternalLink className="size-3" aria-hidden="true" />
+                          </a>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+          )}
         </>
       )}
     </div>
   );
+}
+
+function providerName(p: Billing["provider"]): string {
+  return p === "paymentslk" ? "payments.lk" : p === "stripe" ? "Stripe" : "the payment provider";
 }

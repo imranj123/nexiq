@@ -60,6 +60,7 @@ export function FleetList({
   venue,
   updatedAt,
   notice,
+  onNotice,
   updates,
   freshIds,
 }: FleetListProps) {
@@ -104,7 +105,7 @@ export function FleetList({
     >
       {notice ? (
         <Card tone="glass" spacing={8}>
-          <M3Banner message={notice} />
+          <M3Banner message={notice} onRetry={onNotice} actionLabel="Billing" />
         </Card>
       ) : null}
       {updates ? (

@@ -202,7 +202,7 @@ export function SignupPage() {
   return (
     <AuthLayout
       title="Create your organization"
-      description="Start a free trial. No card needed until you subscribe."
+      description="Start a free trial. Add a card when you add your first screen; nothing is charged until the trial ends."
       footer={
         <span>
           Already have an account?{" "}
@@ -293,7 +293,8 @@ export function SignupPage() {
                   <RadioGroupItem id={`signup-plan-${p.id}`} value={p.id} className="mt-0.5" />
                   <span className="grid gap-0.5 text-sm">
                     <span className="font-medium">
-                      {p.name} · {formatMoney(p.unit_amount_cents, p.currency)} per screen /{" "}
+                      {p.name} · {formatMoney(p.unit_amount_cents, p.currency)}
+                      {p.pricing === "flat" ? " / " : " per screen / "}
                       {p.interval}
                     </span>
                     <span className="text-muted-foreground">

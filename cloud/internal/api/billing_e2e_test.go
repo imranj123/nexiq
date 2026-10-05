@@ -14,6 +14,7 @@ import (
 	"github.com/nexiq/signage/cloud/internal/httpx"
 	"github.com/nexiq/signage/cloud/internal/jobs"
 	"github.com/nexiq/signage/cloud/internal/mail"
+	"github.com/nexiq/signage/cloud/internal/store"
 	"github.com/nexiq/signage/cloud/internal/tenancy"
 )
 
@@ -29,7 +30,7 @@ func TestSignupCheckoutClaimThreeScreensBillsThree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	std.StripePriceID = priceStandard
+	std.ProviderPriceID = priceStandard
 	if _, err := s.UpdatePlan(ctx, *std); err != nil {
 		t.Fatal(err)
 	}
@@ -37,15 +38,15 @@ func TestSignupCheckoutClaimThreeScreensBillsThree(t *testing.T) {
 	m := &recMail{}
 	h := httpx.Chain(api.New(api.Deps{
 		Store: s, Box: testBox(), Mail: m, Hosts: tenancy.Resolver{Base: base, Scheme: "https"},
-		Stripe: stripe, BillingJobs: queued,
+		Payments: stripe, BillingJobs: queued,
 		Billing: api.BillingConfig{TermsVersion: termsVersion, Captcha: fakeCaptcha{}, WebhookSecret: billingtest.Secret},
 	}), httpx.RequestIDs())
-	worker := &jobs.Billing{Store: s, Stripe: stripe, Log: slog.New(slog.DiscardHandler)}
+	worker := &jobs.Billing{Store: s, Provider: stripe, Log: slog.New(slog.DiscardHandler)}
 	work := func() {
 		t.Helper()
 		syncs, events := queued.take()
 		for _, id := range events {
-			if err := worker.ProcessEvent(ctx, id); err != nil {
+			if err := worker.ProcessEvent(ctx, billing.Stripe, id); err != nil {
 				t.Fatalf("event: %v", err)
 			}
 		}
@@ -74,13 +75,24 @@ func TestSignupCheckoutClaimThreeScreensBillsThree(t *testing.T) {
 		t.Fatalf("signed in as %v", sess)
 	}
 
-	// 3. Subscribe: Checkout, paid by the customer, confirmed by webhook.
+	// 3. No screen before a card: the claim sends the owner to checkout.
+	if err := s.SetSetting(ctx, store.SettingTrialScreens, 3, ""); err != nil {
+		t.Fatal(err)
+	}
+	_, first, _ := pendingDevice(t, s)
+	if r := tenant.do(http.MethodPost, "/v1/devices/claim", `{"pairing_code":"`+first+`"}`); r.code != http.StatusPaymentRequired ||
+		r.problem(t) != "card_required" {
+		t.Fatalf("a claim before the card: %d %s", r.code, r.raw)
+	}
+
+	// 4. Checkout takes the card and starts the plan's trial; the webhook
+	// confirms it.
 	co := tenant.do(http.MethodPost, "/v1/billing/checkout", `{"plan":"standard"}`)
 	if co.code != http.StatusOK {
 		t.Fatalf("checkout: %d %s", co.code, co.raw)
 	}
-	if params := stripe.LastCheckout().Params; params.TrialEnd == nil || params.Quantity != 1 {
-		t.Fatalf("checkout carries the trial and bills one screen: %+v", params)
+	if params := stripe.LastCheckout().Params; params.TrialDays != 14 || params.Quantity != 1 {
+		t.Fatalf("checkout starts the trial and bills one screen: %+v", params)
 	}
 	sub, event := stripe.CompleteCheckout(stripe.LastCheckout().ID)
 	req := httptest.NewRequest(http.MethodPost, "/v1/billing/stripe/webhook", strings.NewReader(string(event)))
@@ -92,8 +104,11 @@ func TestSignupCheckoutClaimThreeScreensBillsThree(t *testing.T) {
 	}
 	work()
 
-	// 4. Claim three screens by the codes they show.
-	for range 3 {
+	// 5. Claim the trial's three screens by the codes they show.
+	if r := tenant.do(http.MethodPost, "/v1/devices/claim", `{"pairing_code":"`+first+`"}`); r.code != http.StatusOK {
+		t.Fatalf("claim: %d %s", r.code, r.raw)
+	}
+	for range 2 {
 		_, code, _ := pendingDevice(t, s)
 		if r := tenant.do(http.MethodPost, "/v1/devices/claim", `{"pairing_code":"`+code+`"}`); r.code != http.StatusOK {
 			t.Fatalf("claim: %d %s", r.code, r.raw)
@@ -101,7 +116,7 @@ func TestSignupCheckoutClaimThreeScreensBillsThree(t *testing.T) {
 	}
 	work()
 
-	// 5. Stripe bills three screens, and the organization says so.
+	// 6. Stripe bills three screens, and the organization says so.
 	got, err := stripe.Subscription(ctx, sub.ID)
 	if err != nil || got.Quantity != 3 {
 		t.Fatalf("Stripe quantity: %+v %v", got, err)
@@ -113,10 +128,23 @@ func TestSignupCheckoutClaimThreeScreensBillsThree(t *testing.T) {
 		b.body["status"] != billing.StatusTrialing {
 		t.Fatalf("billing: %d %s", b.code, b.raw)
 	}
-	// The trial's three-screen cap is gone: a fourth claims.
+	// 7. The trial's cap holds while it runs, and goes when it is paid.
 	_, code, _ := pendingDevice(t, s)
+	if r := tenant.do(http.MethodPost, "/v1/devices/claim", `{"pairing_code":"`+code+`"}`); r.code != http.StatusPaymentRequired ||
+		r.problem(t) != "plan_limit" {
+		t.Fatalf("a fourth screen in the trial: %d %s", r.code, r.raw)
+	}
+	paid := stripe.Update(sub.ID, func(sub *billing.Subscription) { sub.Status, sub.TrialEnd = "active", nil })
+	req = httptest.NewRequest(http.MethodPost, "/v1/billing/stripe/webhook", strings.NewReader(string(paid)))
+	req.Host = "api." + base
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Stripe-Signature", billingtest.Signed(paid))
+	if r := serve(t, h, req); r.code != http.StatusOK {
+		t.Fatalf("webhook: %d %s", r.code, r.raw)
+	}
+	work()
 	if r := tenant.do(http.MethodPost, "/v1/devices/claim", `{"pairing_code":"`+code+`"}`); r.code != http.StatusOK {
-		t.Fatalf("fourth screen: %d %s", r.code, r.raw)
+		t.Fatalf("fourth screen once paying: %d %s", r.code, r.raw)
 	}
 	work()
 	if got, _ := stripe.Subscription(ctx, sub.ID); got.Quantity != 4 {

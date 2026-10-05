@@ -113,8 +113,8 @@ func TestClientAgainstStripeMock(t *testing.T) {
 		OrgID: "org_1", CustomerID: cus, PriceID: "price_123", Quantity: 3, TrialEnd: &trial,
 		SuccessURL: "https://acme.nexiq.test/billing?checkout=success", CancelURL: "https://acme.nexiq.test/billing", Tax: true,
 	})
-	if err != nil || u == "" {
-		t.Fatalf("checkout: %q %v", u, err)
+	if err != nil || u.URL == "" {
+		t.Fatalf("checkout: %+v %v", u, err)
 	}
 	if p, err := c.CreatePortal(ctx, cus, "https://acme.nexiq.test/billing"); err != nil || p == "" {
 		t.Fatalf("portal: %q %v", p, err)

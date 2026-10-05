@@ -73,6 +73,9 @@ export type IosOnboardingViewMatches = AssertNever<
 export type IosMoreViewMatches = AssertNever<
   SameExports<typeof import("@/components/more-view"), typeof import("@/components/ios/more-view")>
 >;
+export type IosBillingViewMatches = AssertNever<
+  SameExports<typeof import("@/components/billing-view"), typeof import("@/components/ios/billing-view")>
+>;
 export type IosSetupHubViewMatches = AssertNever<
   SameExports<typeof import("@/components/setup-hub-view"), typeof import("@/components/ios/setup-hub-view")>
 >;

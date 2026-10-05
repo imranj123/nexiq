@@ -555,10 +555,50 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Subscribe: start a Stripe Checkout
-         * @description Open the returned URL. Stripe asks for payment details; the subscription bills one unit per claimed screen. A trial still running carries over.
+         * Subscribe: start the provider's checkout
+         * @description Open the returned URL. The provider asks for payment details. A per-screen plan bills one unit per claimed screen, a flat one the plan. An organization waiting for a card starts its trial there.
          */
         post: operations["create-checkout-session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/billing/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The organization's invoices
+         * @description Newest first, from the provider; each links to the provider's page for it.
+         */
+        get: operations["list-billing-invoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/billing/paymentslk/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * payments.lk's webhook
+         * @description For payments.lk only: signed with the endpoint's secret. Each event is stored once and processed in the background.
+         */
+        post: operations["paymentslk-webhook"];
         delete?: never;
         options?: never;
         head?: never;
@@ -575,7 +615,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Manage the subscription in Stripe's portal
+         * Manage the subscription in the provider's portal
          * @description Payment methods, invoices, plan changes and cancellation.
          */
         post: operations["create-portal-session"];
@@ -1789,6 +1829,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/platform/billing-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The platform's billing settings */
+        get: operations["get-billing-settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change the platform's billing settings */
+        patch: operations["update-billing-settings"];
+        trace?: never;
+    };
     "/v1/platform/devices/{id}/updates": {
         parameters: {
             query?: never;
@@ -2106,6 +2164,26 @@ export interface paths {
          * @description Organizations already on the plan keep the limits they were given; apply the plan to one again to update it.
          */
         patch: operations["update-plan"];
+        trace?: never;
+    };
+    "/v1/platform/plans/{id}/move-subscribers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a plan's subscribers to its current price
+         * @description After its amount changed: each running subscription pays the new price from its next period, with nothing prorated.
+         */
+        post: operations["move-plan-subscribers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/platform/rollouts": {
@@ -2977,6 +3055,20 @@ export interface components {
             /** @description Present it to the screen in the grant operation (protocol/ble-setup.md). */
             grant: string;
         };
+        BillingSettings: {
+            /** @description Where the mobile app may start a purchase; elsewhere it shows the plan and points to the web. */
+            mobile_checkout: components["schemas"]["MobileCheckout"];
+            /**
+             * Format: int64
+             * @description Screens a trial may claim.
+             */
+            trial_screens: number;
+        };
+        BillingSettingsUpdate: {
+            mobile_checkout?: components["schemas"]["MobileCheckout"];
+            /** Format: int64 */
+            trial_screens?: number;
+        };
         BillingSummary: {
             /**
              * @description overdue: a banner; locked: editing refused; frozen: every change refused. Screens keep playing.
@@ -2990,15 +3082,18 @@ export interface components {
             /** Format: date-time */
             past_due_since?: string;
             plan: string;
-            /** @enum {string} */
-            status: "none" | "trialing" | "active" | "past_due" | "canceled";
+            /**
+             * @description pending: a card is needed before the trial starts and any screen can be claimed.
+             * @enum {string}
+             */
+            status: "none" | "pending" | "trialing" | "active" | "past_due" | "canceled";
             /** Format: date-time */
             trial_ends_at?: string;
         };
         BillingView: {
-            /** @description Stripe is configured on this installation. */
+            /** @description Online payment is set up on this installation. */
             available: boolean;
-            /** @description There is a Stripe customer, so the billing portal opens. */
+            /** @description There is a customer at the provider, so the billing portal opens. */
             can_manage: boolean;
             /**
              * @description overdue: a banner; locked: editing refused; frozen: every change refused. Screens keep playing.
@@ -3010,6 +3105,8 @@ export interface components {
             freezes_at?: string;
             /** Format: date-time */
             locks_at?: string;
+            /** @description Where the mobile app may buy a plan; elsewhere it shows the plan and points to the web. */
+            mobile_checkout: components["schemas"]["MobileCheckout"];
             /** Format: int64 */
             mrr_cents: number;
             /** @description Staff's note (platform console). */
@@ -3020,8 +3117,16 @@ export interface components {
             plan_detail: components["schemas"]["PlanView"];
             /** @description Self-serve plans it can move to. */
             plans: components["schemas"]["PlanView"][];
-            /** @enum {string} */
-            status: "none" | "trialing" | "active" | "past_due" | "canceled";
+            /**
+             * @description Who takes the payments here.
+             * @enum {string}
+             */
+            provider?: "stripe" | "paymentslk";
+            /**
+             * @description pending: a card is needed before the trial starts and any screen can be claimed.
+             * @enum {string}
+             */
+            status: "none" | "pending" | "trialing" | "active" | "past_due" | "canceled";
             subscription: components["schemas"]["Subscription"];
             /** Format: date-time */
             trial_ends_at?: string;
@@ -3033,6 +3138,11 @@ export interface components {
         CheckoutStart: {
             /** @description A self-serve plan. */
             plan: string;
+            /**
+             * @description Where the customer comes back to: the org console (default) or the mobile app.
+             * @enum {string}
+             */
+            return?: "web" | "app";
         };
         ClaimIntent: {
             /** @description The screen it claimed (status claimed). */
@@ -3476,6 +3586,26 @@ export interface components {
             /** @enum {string} */
             role?: "owner" | "admin" | "publisher" | "editor" | "viewer";
             workspace_ids?: string[];
+        };
+        InvoiceView: {
+            /** Format: date-time */
+            created_at: string;
+            currency: string;
+            id: string;
+            number?: string;
+            /** Format: date-time */
+            period_end?: string;
+            /** Format: date-time */
+            period_start?: string;
+            /** @description draft, open, paid, void or uncollectible. */
+            status: string;
+            /** Format: int64 */
+            total_cents: number;
+            /** @description The provider's page for it: to read, download or pay. */
+            url?: string;
+        };
+        InvoicesOutputBody: {
+            items: components["schemas"]["InvoiceView"][];
         };
         Layout: {
             /** Format: date-time */
@@ -3941,6 +4071,10 @@ export interface components {
             api_version: string;
             mobile: components["schemas"]["MobileMeta"];
         };
+        MobileCheckout: {
+            android: boolean;
+            ios: boolean;
+        };
         MobileMeta: {
             android: components["schemas"]["MobileRelease"];
             ios: components["schemas"]["MobileRelease"];
@@ -3952,6 +4086,19 @@ export interface components {
             minimum?: string;
             /** @description Where to update it. */
             store_url?: string;
+        };
+        MoveFailed: {
+            detail: string;
+            org_id: string;
+        };
+        MoveResult: {
+            /** @description Those the provider refused; moving again retries them. */
+            failed: components["schemas"]["MoveFailed"][];
+            /**
+             * Format: int64
+             * @description Subscriptions now on the plan's current price, from their next period.
+             */
+            moved: number;
         };
         OSRelease: {
             /** @enum {string} */
@@ -4215,7 +4362,7 @@ export interface components {
         };
         PlanCreate: {
             /** @enum {string} */
-            billing: "stripe" | "manual";
+            billing: "stripe" | "paymentslk" | "manual";
             /** @description Defaults to the billing currency. */
             currency?: string;
             description?: string;
@@ -4227,6 +4374,13 @@ export interface components {
             /** @enum {string} */
             interval?: "month" | "year";
             name: string;
+            /**
+             * @description Defaults to flat for payments.lk plans, per_screen for Stripe ones.
+             * @enum {string}
+             */
+            pricing?: "per_screen" | "flat";
+            /** @description Stripe: the price to sell it with. payments.lk prices are made by the cloud. */
+            provider_price_id?: string;
             /** Format: int64 */
             seat_limit?: number;
             self_serve?: boolean;
@@ -4234,7 +4388,6 @@ export interface components {
             sort?: number;
             /** Format: int64 */
             storage_bytes?: number;
-            stripe_price_id?: string;
             /** Format: int64 */
             trial_days?: number;
             /** Format: int64 */
@@ -4254,6 +4407,9 @@ export interface components {
             /** @enum {string} */
             interval?: "month" | "year";
             name?: string;
+            /** @enum {string} */
+            pricing?: "per_screen" | "flat";
+            provider_price_id?: string | null;
             /**
              * Format: int64
              * @description null: unlimited.
@@ -4267,7 +4423,6 @@ export interface components {
              * @description null: unlimited.
              */
             storage_bytes?: number | null;
-            stripe_price_id?: string | null;
             /** Format: int64 */
             trial_days?: number;
             /** Format: int64 */
@@ -4275,8 +4430,11 @@ export interface components {
         };
         PlanView: {
             archived: boolean;
-            /** @enum {string} */
-            billing: "stripe" | "manual";
+            /**
+             * @description The provider it is sold through, or manual (sales-led).
+             * @enum {string}
+             */
+            billing: "stripe" | "paymentslk" | "manual";
             currency: string;
             description: string;
             /**
@@ -4295,6 +4453,13 @@ export interface components {
              */
             organizations?: number;
             /**
+             * @description per_screen bills each claimed screen; flat bills the plan, and device_limit caps the screens.
+             * @enum {string}
+             */
+            pricing: "per_screen" | "flat";
+            /** @description The provider's price (platform console only). */
+            provider_price_id?: string;
+            /**
              * Format: int64
              * @description Members and open invitations; null is unlimited.
              */
@@ -4308,13 +4473,11 @@ export interface components {
              * @description Media storage; null is unlimited.
              */
             storage_bytes: number | null;
-            /** @description Platform console only. */
-            stripe_price_id?: string;
             /** Format: int64 */
             trial_days: number;
             /**
              * Format: int64
-             * @description Per screen per interval, in the currency's minor unit.
+             * @description Per interval (per screen for per_screen plans), in the currency's minor unit.
              */
             unit_amount_cents: number;
         };
@@ -4471,6 +4634,13 @@ export interface components {
             devices: number;
             /** Format: int64 */
             total_plays: number;
+        };
+        PortalStart: {
+            /**
+             * @description Where the portal's back link goes: the org console (default) or the mobile app.
+             * @enum {string}
+             */
+            return?: "web" | "app";
         };
         Problem: {
             /**
@@ -7054,6 +7224,125 @@ export interface operations {
             };
         };
     };
+    "list-billing-invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoicesOutputBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "paymentslk-webhook": {
+        parameters: {
+            query?: never;
+            header?: {
+                "Payments-Signature"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookReceived"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "create-portal-session": {
         parameters: {
             query?: never;
@@ -7064,7 +7353,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PortalStart"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -7096,6 +7389,15 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13028,6 +13330,115 @@ export interface operations {
             };
         };
     };
+    "get-billing-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingSettings"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "update-billing-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillingSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingSettings"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "list-platform-device-updates": {
         parameters: {
             query?: never;
@@ -14649,6 +15060,95 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "move-plan-subscribers": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Any unique string, such as a UUID. Retrying the request with the same key (within a day, from the same session) returns the first response instead of doing it again. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoveResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

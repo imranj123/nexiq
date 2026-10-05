@@ -49,6 +49,7 @@ export function MoreView({
   appearance,
   onPickAppearance,
   nearby,
+  billing,
   sheet,
   onOpen,
   signingOut,
@@ -167,6 +168,23 @@ export function MoreView({
           </Fragment>
         ))}
       </Card>
+
+      {billing ? (
+        <Card tone="glass" onPress={billing.onOpen}>
+          <CardRow>
+            <IconBubble systemName="creditcard.fill" size={40} />
+            <VStack alignment="leading" spacing={2}>
+              <CardTitle>Billing</CardTitle>
+              <CardCaption>{billing.caption}</CardCaption>
+            </VStack>
+            <Spacer />
+            <Image
+              systemName="chevron.right"
+              modifiers={[font({ textStyle: "footnote", weight: "semibold" }), foregroundStyle({ type: "hierarchical", style: "tertiary" })]}
+            />
+          </CardRow>
+        </Card>
+      ) : null}
 
       <Card tone="glass">
         <CardRow>

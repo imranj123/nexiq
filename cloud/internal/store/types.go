@@ -102,21 +102,25 @@ type Entitlements struct {
 	Features     []string `json:"features"`
 }
 
-// OrgBilling is an organization's billing state: for Stripe plans a cache
-// of its subscription, for manual ones what staff set.
+// OrgBilling is an organization's billing state: for self-serve plans a
+// cache of its subscription at its provider, for manual ones what staff
+// set.
 type OrgBilling struct {
-	Status               string     `json:"status"`
-	StripeCustomerID     string     `json:"stripe_customer_id,omitempty"`
-	StripeSubscriptionID string     `json:"stripe_subscription_id,omitempty"`
-	StripeItemID         string     `json:"stripe_item_id,omitempty"`
-	TrialEndsAt          *time.Time `json:"trial_ends_at,omitempty"`
-	CurrentPeriodEnd     *time.Time `json:"current_period_end,omitempty"`
-	CancelAtPeriodEnd    bool       `json:"cancel_at_period_end"`
-	PastDueSince         *time.Time `json:"past_due_since,omitempty"`
-	BilledQuantity       *int       `json:"billed_quantity,omitempty"`
-	MRRCents             int64      `json:"mrr_cents"`
-	Note                 string     `json:"note,omitempty"`
-	SyncedAt             *time.Time `json:"synced_at,omitempty"`
+	Status string `json:"status"`
+	// Provider is the provider its customer and subscription are at
+	// (billing.Stripe, billing.PaymentsLK), or "".
+	Provider          string     `json:"provider,omitempty"`
+	CustomerID        string     `json:"customer_id,omitempty"`
+	SubscriptionID    string     `json:"subscription_id,omitempty"`
+	ItemID            string     `json:"item_id,omitempty"`
+	TrialEndsAt       *time.Time `json:"trial_ends_at,omitempty"`
+	CurrentPeriodEnd  *time.Time `json:"current_period_end,omitempty"`
+	CancelAtPeriodEnd bool       `json:"cancel_at_period_end"`
+	PastDueSince      *time.Time `json:"past_due_since,omitempty"`
+	BilledQuantity    *int       `json:"billed_quantity,omitempty"`
+	MRRCents          int64      `json:"mrr_cents"`
+	Note              string     `json:"note,omitempty"`
+	SyncedAt          *time.Time `json:"synced_at,omitempty"`
 }
 
 // Dunning is how far into dunning the organization is now.
@@ -125,13 +129,17 @@ func (o *Organization) Dunning(now time.Time) billing.Dunning {
 }
 
 // EffectiveDeviceLimit is how many screens it may have now: its plan's
-// limit, capped during a trial that has no subscription yet. nil is
-// unlimited.
-func (o *Organization) EffectiveDeviceLimit() *int {
+// limit, none until a card is on file (pending), and at most trialScreens
+// during a trial. nil is unlimited.
+func (o *Organization) EffectiveDeviceLimit(trialScreens int) *int {
 	limit := o.Entitlements.DeviceLimit
-	if o.Billing.Status == billing.StatusTrialing && o.Billing.StripeSubscriptionID == "" {
-		if limit == nil || *limit > billing.TrialScreens {
-			n := billing.TrialScreens
+	switch o.Billing.Status {
+	case billing.StatusPending:
+		zero := 0
+		return &zero
+	case billing.StatusTrialing:
+		if limit == nil || *limit > trialScreens {
+			n := trialScreens
 			return &n
 		}
 	}

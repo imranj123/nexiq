@@ -141,6 +141,9 @@ function billingNotice(
         text: "Payment is late, so changes are paused. Screens keep playing.",
       };
   }
+  if (billing.status === "pending") {
+    return { tone: "warning", text: "Add a card to start your free trial and add screens." };
+  }
   if (billing.status === "trialing" && billing.trial_ends_at) {
     const left = Math.ceil((new Date(billing.trial_ends_at).getTime() - now) / DAY);
     if (left <= 3)
@@ -155,7 +158,7 @@ function billingNotice(
   return null;
 }
 
-/** Across the top while payment is late or the trial is ending. */
+/** Across the top while a card is needed, payment is late or the trial is ending. */
 export function BillingBanner(): ReactNode {
   const { data: me } = useMe();
   const notice = billingNotice(me?.org?.billing);
