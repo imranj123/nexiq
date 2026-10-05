@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/base64"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/nexiq/signage/cloud/internal/authz"
 	"github.com/nexiq/signage/cloud/internal/blegrant"
 	"github.com/nexiq/signage/cloud/internal/store"
 )
@@ -23,7 +25,8 @@ type SetupGrantRequest struct {
 
 // OwnerGrantRequest asks to reach a screen the organization owns over Bluetooth.
 type OwnerGrantRequest struct {
-	SetupNonce string `json:"setup_nonce" maxLength:"64" doc:"The screen's setup_nonce, from its Info characteristic."`
+	SetupNonce string   `json:"setup_nonce" maxLength:"64" doc:"The screen's setup_nonce, from its Info characteristic."`
+	Scopes     []string `json:"scopes,omitempty" maxItems:"2" enum:"remote,wifi" doc:"What the phone may do: remote (the remote's commands and identify) and wifi (change its network, admins only). Default remote."`
 }
 
 // BLEGrant lets a phone into one screen over Bluetooth, once.
@@ -35,7 +38,7 @@ type BLEGrant struct {
 // OrgBLE is what the organization's phones need to recognize its screens.
 type OrgBLE struct {
 	BeaconKey    string `json:"beacon_key" doc:"32 bytes, base64. Claimed screens advertise HMAC tokens under it (protocol/ble-setup.md, \"Advertising\")."`
-	OwnerService bool   `json:"owner_service" doc:"Whether the organization's screens offer Wi-Fi changes and identify over Bluetooth."`
+	OwnerService bool   `json:"owner_service" doc:"Whether the organization's screens offer the remote, Wi-Fi changes and identify over Bluetooth."`
 }
 
 type ownerGrantInput struct {
@@ -69,7 +72,7 @@ func validNonce(n string) bool {
 	return err == nil && len(b) == 16
 }
 
-func (s *server) issue(ctx context.Context, kind string, d *store.Device, nonce string) (*bodyOut[BLEGrant], error) {
+func (s *server) issue(ctx context.Context, kind string, d *store.Device, nonce string, scopes []string) (*bodyOut[BLEGrant], error) {
 	signer, err := s.grantSigner()
 	if err != nil {
 		return nil, err
@@ -81,12 +84,16 @@ func (s *server) issue(ctx context.Context, kind string, d *store.Device, nonce 
 	}
 	exp := time.Now().Add(blegrant.TTL).UTC().Truncate(time.Second)
 	tok, err := signer.Sign(blegrant.Grant{
-		Type: kind, Device: d.ID, Nonce: nonce, Org: c.OrgID(), User: c.User().ID, Expires: exp.Unix(),
+		Type: kind, Device: d.ID, Nonce: nonce, Org: c.OrgID(), User: c.User().ID, Expires: exp.Unix(), Scopes: scopes,
 	})
 	if err != nil {
 		return nil, err
 	}
-	if err := s.audit(ctx, "device.ble_"+kind+"_granted", "device", d.ID, nil); err != nil {
+	var detail map[string]any
+	if scopes != nil {
+		detail = map[string]any{"scopes": scopes}
+	}
+	if err := s.audit(ctx, "device.ble_"+kind+"_granted", "device", d.ID, detail); err != nil {
 		return nil, err
 	}
 	return &bodyOut[BLEGrant]{Body: BLEGrant{Grant: tok, ExpiresAt: exp}}, nil
@@ -102,12 +109,16 @@ func (s *server) createSetupGrant(ctx context.Context, in *struct{ Body SetupGra
 	if err != nil || d.OrgID != caller(ctx).OrgID() || d.Status != store.DeviceShipped {
 		return nil, problem(http.StatusNotFound, CodeNotFound, "That screen isn't waiting to join this organization; confirm the code on it instead.")
 	}
-	return s.issue(ctx, blegrant.Setup, d, in.Body.SetupNonce)
+	return s.issue(ctx, blegrant.Setup, d, in.Body.SetupNonce, nil)
 }
 
 func (s *server) createOwnerGrant(ctx context.Context, in *ownerGrantInput) (*bodyOut[BLEGrant], error) {
 	if !validNonce(in.Body.SetupNonce) {
 		return nil, problem(http.StatusUnprocessableEntity, CodeValidation, "setup_nonce is the screen's 16-byte nonce, base64.")
+	}
+	scopes, err := ownerScopes(ctx, in.Body.Scopes)
+	if err != nil {
+		return nil, err
 	}
 	orgID := caller(ctx).OrgID()
 	d, err := s.store.DeviceByID(ctx, orgID, in.ID)
@@ -119,7 +130,25 @@ func (s *server) createOwnerGrant(ctx context.Context, in *ownerGrantInput) (*bo
 	} else if !owner {
 		return nil, problem(http.StatusConflict, CodeConflict, "This organization has Bluetooth access to its screens turned off.")
 	}
-	return s.issue(ctx, blegrant.Owner, d, in.Body.SetupNonce)
+	return s.issue(ctx, blegrant.Owner, d, in.Body.SetupNonce, scopes)
+}
+
+// ownerScopes are the scopes an owner grant carries: remote by default, and
+// wifi only for admins (as POST /v1/devices/{id}/wifi).
+func ownerScopes(ctx context.Context, asked []string) ([]string, error) {
+	if len(asked) == 0 {
+		return []string{blegrant.ScopeRemote}, nil
+	}
+	scopes := []string{}
+	for _, sc := range []string{blegrant.ScopeRemote, blegrant.ScopeWifi} {
+		if slices.Contains(asked, sc) {
+			scopes = append(scopes, sc)
+		}
+	}
+	if slices.Contains(scopes, blegrant.ScopeWifi) && !authz.AtLeast(caller(ctx).Role(), store.RoleAdmin) {
+		return nil, problem(http.StatusForbidden, CodeForbidden, "Only admins can change a screen's Wi-Fi.")
+	}
+	return scopes, nil
 }
 
 func (s *server) getOrgBLE(ctx context.Context, _ *struct{}) (*bodyOut[OrgBLE], error) {

@@ -685,6 +685,9 @@ components:
           type:
             - string
             - "null"
+        sealing_key:
+          description: "What to seal Wi-Fi credentials to for POST /v1/devices/{id}/wifi: a P-256 key, base64 DER SPKI (protocol/wifi-seal.md). Absent on screens that can't change Wi-Fi through the cloud."
+          type: string
         serial:
           type: string
         status:
@@ -1205,6 +1208,9 @@ components:
             - string
             - "null"
         registered_by:
+          type: string
+        sealing_key:
+          description: "What to seal Wi-Fi credentials to for POST /v1/devices/{id}/wifi: a P-256 key, base64 DER SPKI (protocol/wifi-seal.md). Absent on screens that can't change Wi-Fi through the cloud."
           type: string
         serial:
           type: string
@@ -2596,7 +2602,7 @@ components:
           description: 32 bytes, base64. Claimed screens advertise HMAC tokens under it (protocol/ble-setup.md, "Advertising").
           type: string
         owner_service:
-          description: Whether the organization's screens offer Wi-Fi changes and identify over Bluetooth.
+          description: Whether the organization's screens offer the remote, Wi-Fi changes and identify over Bluetooth.
           type: boolean
       required:
         - beacon_key
@@ -2762,6 +2768,15 @@ components:
     OwnerGrantRequest:
       additionalProperties: false
       properties:
+        scopes:
+          description: "What the phone may do: remote (the remote's commands and identify) and wifi (change its network, admins only). Default remote."
+          items:
+            enum:
+              - remote
+              - wifi
+            type: string
+          maxItems: 2
+          type: array
         setup_nonce:
           description: The screen's setup_nonce, from its Info characteristic.
           maxLength: 64
@@ -4997,6 +5012,24 @@ components:
             - webpage
             - menu
           type: string
+      type: object
+    WifiChange:
+      additionalProperties: false
+      properties:
+        sealed:
+          description: "{ssid, psk, hidden} sealed to the screen's sealing_key (protocol/wifi-seal.md)."
+          maxLength: 1024
+          minLength: 10
+          pattern: ^v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$
+          type: string
+        ssid:
+          description: The network's name, for the audit log and the app; the screen uses the sealed one.
+          maxLength: 32
+          minLength: 1
+          type: string
+      required:
+        - ssid
+        - sealed
       type: object
     Workspace:
       additionalProperties: false
@@ -8030,6 +8063,80 @@ paths:
       summary: A screen's update history
       tags:
         - updates
+  /v1/devices/{id}/wifi:
+    post:
+      description: The screen tries the new network beside its current one and keeps it only if it reaches the cloud on it; otherwise it goes back. Follow it in telemetry.status.net.wifi_change. 409 when the screen can't change Wi-Fi through the cloud.
+      operationId: change-device-wifi
+      parameters:
+        - description: Any unique string, such as a UUID. Retrying the request with the same key (within a day, from the same session) returns the first response instead of doing it again.
+          in: header
+          name: Idempotency-Key
+          schema:
+            maxLength: 255
+            type: string
+        - description: The screen's id.
+          in: path
+          name: id
+          required: true
+          schema:
+            description: The screen's id.
+            maxLength: 128
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WifiChange"
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceCommand"
+          description: Accepted
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      security:
+        - session: []
+        - cookie: []
+      summary: Move a screen to another Wi-Fi network
+      tags:
+        - devices
   /v1/folders:
     get:
       description: Needs the viewer role or higher in the organization.

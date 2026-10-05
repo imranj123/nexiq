@@ -71,6 +71,12 @@ func (s *server) registerDevices(api huma.API) {
 	huma.Register(api, operation("command-device", http.MethodPost, "/v1/devices/{id}/commands",
 		"Send a screen a command", "devices", withStatus(http.StatusAccepted),
 		withErrors(http.StatusNotFound)), s.commandDevice)
+	huma.Register(api, operation("change-device-wifi", http.MethodPost, "/v1/devices/{id}/wifi",
+		"Move a screen to another Wi-Fi network", "devices", withStatus(http.StatusAccepted),
+		withErrors(http.StatusNotFound, http.StatusConflict),
+		withDescription("The screen tries the new network beside its current one and keeps it only if it reaches the cloud on it; "+
+			"otherwise it goes back. Follow it in telemetry.status.net.wifi_change. 409 when the screen can't change Wi-Fi through the cloud.")),
+		s.changeDeviceWifi)
 	huma.Register(api, operation("list-device-commands", http.MethodGet, "/v1/devices/{id}/commands",
 		"List the commands sent to a screen", "devices", withErrors(http.StatusNotFound)), s.listDeviceCommands)
 	huma.Register(api, operation("clear-device-clone-suspicion", http.MethodDelete, "/v1/devices/{id}/clone-suspicion",
@@ -410,8 +416,8 @@ func (s *server) listDeviceCommands(ctx context.Context, in *deviceIDPath) (*com
 
 func toDeviceCommand(c *store.DeviceCommand) DeviceCommand {
 	args := c.Args
-	if string(args) == "{}" {
-		args = nil
+	if string(args) == "{}" || c.Name == devicewire.CommandWifi {
+		args = nil // sealed credentials stay between the phone and the screen
 	}
 	return DeviceCommand{
 		ID: c.ID, DeviceID: c.DeviceID, Name: c.Name, Args: args, Status: c.Status, Error: c.Error,
@@ -443,7 +449,7 @@ func toDevice(d *store.Device) Device {
 		Telemetry:    d.Telemetry,
 		CreatedAt:    d.CreatedAt.UTC().Format(time.RFC3339),
 
-		Board: d.Board, ManifestVersion: d.ManifestVersion,
+		Board: d.Board, ManifestVersion: d.ManifestVersion, SealingKey: d.SealingKey,
 		AppliedManifestVersion: d.AppliedManifestVersion, ManifestStatus: d.ManifestStatus,
 	}
 	if len(d.Versions) > 0 {
