@@ -98,6 +98,8 @@ jobs:
     env:
       NEXIQ_TEST_DATABASE_URL: postgres://nexiq:nexiq@localhost:5432/nexiq?sslmode=disable
       NEXIQ_TEST_STRIPE_URL: http://localhost:12111
+      # payments.lk's sandbox: the contract test runs when the secret is set.
+      NEXIQ_TEST_PAYMENTSLK_KEY: ${{ secrets.PAYMENTSLK_TEST_KEY }}
     steps:
       - uses: actions/checkout@v5
         with:

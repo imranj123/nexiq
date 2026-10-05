@@ -314,13 +314,22 @@ A `plans.pricing` column holds `flat` or `per_screen`, and Stripe plans keep `pe
     - `GET`/`PATCH /v1/platform/billing-settings` hold `trial_screens` and `mobile_checkout`, also
       reported in `GET /v1/billing`.
     - API tests cover each of these.
-- [ ] 5. Cloud: the sandbox contract test (`NEXIQ_TEST_PAYMENTSLK_KEY`):
+- [~] 5. Cloud: the sandbox contract test (`NEXIQ_TEST_PAYMENTSLK_KEY`):
   - a trial checkout that saves a card (choose the direct path or the fallback from §2b here);
   - the trial ending into a charge;
   - a test-clock renewal;
   - a failed renewal leading to Overdue;
   - a plan change;
   - cancel at period end.
+  - Status: the automated part is written (`paymentslk/contract_test.go`): customer, price, trial
+    checkout, read-back, portal, invoices, events, cancel.
+    - CI runs it when the repository secret `PAYMENTSLK_TEST_KEY` is set; it skips without one.
+    - **Not run yet:** no sandbox key.
+  - **Manual:** the card steps (saving the card, the trial ending into a charge, a declined renewal,
+    a plan change in the portal) need a person at the hosted checkout. They are the drill in
+    `docs/runbooks/billing.md`.
+  - **Still open:** whether checkout collects a card for a trialing subscription. The contract test
+    logs it; `HasCard` keeps the org pending either way.
 - [ ] 6. Admin: the org billing page (LKR, invoices, neutral copy, card-first trial). The platform
   pages: plans with prices, move subscribers, the trial-screens setting, and billing. Vitest, tsc, eslint, prettier.
 - [ ] 7. Mobile: `src/lib/billing` API and hooks, the Billing screen (Android, iOS, web fallback),
