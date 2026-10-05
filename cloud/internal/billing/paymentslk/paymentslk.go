@@ -137,7 +137,7 @@ func (c *Client) once(ctx context.Context, method, path string, body []byte, key
 	if body != nil {
 		rd = bytes.NewReader(body)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.base+path, rd)
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, rd) //nolint:gosec // G704: the host is the configured API base; ids reach only escaped path segments
 	if err != nil {
 		return 0, err
 	}
@@ -149,7 +149,7 @@ func (c *Client) once(ctx context.Context, method, path string, body []byte, key
 	if key != "" {
 		req.Header.Set("Idempotency-Key", key)
 	}
-	res, err := c.http.Do(req)
+	res, err := c.http.Do(req) //nolint:gosec // G704: as above
 	if err != nil {
 		return 0, fmt.Errorf("payments.lk: %w", err)
 	}

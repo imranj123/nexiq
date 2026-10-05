@@ -6,3 +6,7 @@ useDefault = true
 [[allowlists]]
 description = "Development update-signing PKI, public by design (docs/adr/0009-ota-signing-pki.md). Development images trust it; release images never do."
 paths = ['''^os/rauc/dev-keys/''']
+
+[[allowlists]]
+description = "Protocol test fixtures and vectors: public keys and fixed test inputs, never credentials."
+paths = ['''^protocol/devicewire/fixtures/''', '''^daemon/vendor/github\.com/nexiq/signage/protocol/devicewire/fixtures/''', '''^protocol/wifi-seal/vectors\.json$''', '''^protocol/ble-setup/vectors\.json$''']
