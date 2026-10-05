@@ -961,3 +961,35 @@ export async function getScreenOtaStatus(token: string): Promise<ScreenOtaStatus
 }
 
 export { CLOUD_API, LOCAL_API };
+
+// ── Billing ─────────────────────────────────────────────────────────
+
+export type Billing = Schemas["BillingView"];
+export type BillingPlan = Schemas["PlanView"];
+export type Invoice = Schemas["InvoiceView"];
+
+/** The organization's plan, limits, usage and subscription (admins and owners). */
+export async function getBilling(): Promise<Billing> {
+  return unwrap(client.GET("/v1/billing"));
+}
+
+/**
+ * Starts the provider's checkout for a plan (owners). It returns to the app
+ * at <scheme>://billing/return when the customer is done or leaves.
+ */
+export async function startCheckout(plan: string): Promise<string> {
+  const { url } = await unwrap(client.POST("/v1/billing/checkout", { body: { plan, return: "app" } }));
+  return url;
+}
+
+/** Opens the provider's billing portal (owners), returning to the app. */
+export async function openBillingPortal(): Promise<string> {
+  const { url } = await unwrap(client.POST("/v1/billing/portal", { body: { return: "app" } }));
+  return url;
+}
+
+/** The organization's invoices from the provider, newest first. */
+export async function listInvoices(): Promise<Invoice[]> {
+  const { items } = await unwrap(client.GET("/v1/billing/invoices"));
+  return items;
+}

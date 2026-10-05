@@ -345,9 +345,26 @@ A `plans.pricing` column holds `flat` or `per_screen`, and Stripe plans keep `pe
       - **Move subscribers to the current price**;
       - a card for trial screens and where the app may buy.
     - Vitest: 183 pass. tsc, eslint and prettier are clean. Vitest, tsc, eslint, prettier.
-- [ ] 7. Mobile: `src/lib/billing` API and hooks, the Billing screen (Android, iOS, web fallback),
+- [x] 7. Mobile: `src/lib/billing` API and hooks, the Billing screen (Android, iOS, web fallback),
   the More row, the banner link, the auth session and polling. Jest, tsc, palette, and a device
   run with a sandbox key.
+  - Status: written and checked; **not run on a device.**
+    - The `billing` route, with Android (connected Material 3 cards), iOS (SwiftUI cards, with
+      a `parity.ts` entry) and web views.
+    - Billing shows:
+      - the plan and where it stands ("Add a card to start your 14-day free trial", the trial,
+        dunning);
+      - usage, plans with **Start free trial** / **Subscribe** (owners, where `mobile_checkout`
+        allows), **Manage subscription**, and invoices.
+    - Paying opens `WebBrowser.openAuthSessionAsync` to `<scheme>://billing/return`, then re-reads
+      billing every 2 s for up to 60 s until the webhook shows, and says "Your trial has started" or
+      "You're subscribed".
+    - `+native-intent` sends `billing/return` to Billing.
+    - Billing is a row on More (admins and owners), and the fleet's billing banner opens it (`M3Banner`
+      gained `actionLabel`).
+    - Four new icons, each mapped to an SF Symbol.
+    - tsc 0, jest 122 pass, the palette check and eslint are clean.
+  - **Open:** the device run with a sandbox key (the drill's step 6).
 - [x] 8. Deploy and docs: Helm values and schema, compose, `.env.production.example`, runbook,
   go/no-go.
   - Status: done.

@@ -382,7 +382,7 @@ export function M3Loading({ label }: M3LoadingProps) {
 }
 
 /** A terminal error, read as a warning row with a way to try again. */
-export function M3Banner({ message, onRetry }: M3BannerProps) {
+export function M3Banner({ message, onRetry, actionLabel = "Retry" }: M3BannerProps) {
   return (
     <HStack spacing={12}>
       <Label
@@ -392,7 +392,7 @@ export function M3Banner({ message, onRetry }: M3BannerProps) {
       />
       <Spacer />
       {onRetry ? (
-        <Button label="Retry" onPress={onRetry} modifiers={[buttonStyle("glass"), controlSize("small")]} />
+        <Button label={actionLabel} onPress={onRetry} modifiers={[buttonStyle("glass"), controlSize("small")]} />
       ) : null}
     </HStack>
   );

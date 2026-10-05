@@ -55,7 +55,7 @@ export function rejection(reason?: string): string {
     case "wrong_org":
       return "This screen belongs to another organization.";
     case "plan_limit":
-      return "Your plan has no room for another screen. Upgrade it in Billing on the web, then add this screen again.";
+      return "Your plan has no room for another screen. Change it in Billing, then add this screen again.";
     case "used":
       return "This setup was already used. Enter the code the screen shows instead.";
     case "expired":

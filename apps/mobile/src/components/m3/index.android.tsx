@@ -1077,7 +1077,7 @@ export function M3StatRow({ children }: { children: React.ReactNode }) {
 }
 
 /** Material 3 error container. Errors need to be seen, not whispered. */
-export function M3Banner({ message, onRetry }: M3BannerProps) {
+export function M3Banner({ message, onRetry, actionLabel = "Retry" }: M3BannerProps) {
   return (
     <Row
       modifiers={[
@@ -1101,7 +1101,7 @@ export function M3Banner({ message, onRetry }: M3BannerProps) {
           onClick={withHaptic(onRetry)}
           colors={{ contentColor: palette.onErrorContainer }}
         >
-          <Text style={typeScale.labelLarge}>Retry</Text>
+          <Text style={typeScale.labelLarge}>{actionLabel}</Text>
         </TextButton>
       ) : null}
     </Row>

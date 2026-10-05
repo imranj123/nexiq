@@ -36,6 +36,8 @@ export interface MoreViewProps {
    * a build with Bluetooth; absent otherwise.
    */
   nearby?: { on: boolean; onChange: (on: boolean) => void };
+  /** Billing, for admins and owners: its state in a line ("Trial until 19 Oct"); absent otherwise. */
+  billing?: { caption: string; onOpen: () => void };
   /** The appearance picker (`M3Picker`), placed by each view where sheets go. */
   sheet: ReactNode;
   onOpen: (href: string) => void;

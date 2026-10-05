@@ -12,6 +12,7 @@ export function MoreView({
   onDeleteAccount,
   appearance,
   onPickAppearance,
+  billing,
   sheet,
   onOpen,
   signingOut,
@@ -66,6 +67,12 @@ export function MoreView({
         <M3Row key={ws.id} index={index + 1} count={org.workspaces.length + 1} title={ws.name} />
       ))}
 
+      {billing ? (
+        <>
+          <M3Section label="Billing" />
+          <M3Row index={0} count={1} title="Billing" meta={billing.caption} onPress={billing.onOpen} />
+        </>
+      ) : null}
       <M3Section label="About" />
       <M3Row index={0} count={1} title="NEXIQ" meta={about} />
 
