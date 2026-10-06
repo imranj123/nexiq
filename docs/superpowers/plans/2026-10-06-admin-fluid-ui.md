@@ -133,7 +133,7 @@ UI Typography_, translated for the web) and **keep shadcn/ui**:
 
 ### Phase 4 — Verify
 
-- [ ] 4.1 Run `npx tsc -b`, `npx eslint`, `npx vitest run`, `npx prettier --check` and
+- [x] 4.1 Run `npx tsc -b`, `npx eslint`, `npx vitest run`, `npx prettier --check` and
       `npm run build` (bundle checks).
 - [ ] 4.2 **Browser pass** (`browser-testing-with-devtools`):
   - pages: org dashboard, displays, playlists, billing and the platform plans page;
@@ -169,3 +169,19 @@ UI Typography_, translated for the web) and **keep shadcn/ui**:
     things freely and don't reorder, so they're unchanged.
   - **Drop spring.** A drop settles on the default spring, not the bouncy one. dnd-kit uses one
     transition for neighbours and the drop, and neighbours shouldn't bounce.
+- **Phase 4, partly done.**
+  - **4.1 passes:** `tsc`; `eslint` (no new warnings); `vitest` (191 tests); `prettier`; `vite build`.
+  - **4.2 browser pass:** done in Chrome via Playwright, against the local cloud.
+  - **Confirmed in that pass:**
+    - the nav pill glides (8px → 27.7px at 90ms → 168px);
+    - buttons scale to 0.97 on pointer-down;
+    - the header's fade edge is hidden at the top and shows once scrolled;
+    - the phone navigation sheet opens over the scrim;
+    - reduced motion zeroes the entry scale;
+    - light and dark both render, and the console is clean apart from the expected
+      signed-out 401.
+  - **Still open in 4.2:**
+    - CSP isn't enforced by the Vite dev server, so CSP needs the cloud-served build. The JS
+      motion only writes `element.style` through the CSSOM, which `style-src` allows.
+    - Reduced transparency can't be emulated by Playwright; check it by hand.
+  - **4.3** (the slow-motion Performance-panel review) is still to do.
