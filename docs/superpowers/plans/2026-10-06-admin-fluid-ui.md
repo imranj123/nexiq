@@ -1,0 +1,156 @@
+# Admin console — fluid, Apple-style interface on shadcn/ui
+
+## Context
+
+The web consoles (`apps/admin`: org and platform) are shadcn/ui on Tailwind v4 with our own tokens
+(`src/styles/globals.css`). There are 99 page and component files, but the look comes from a small
+layer: 30 primitives in `src/components/ui/` and a dozen shared components (`app-shell`,
+`page-header`, `stat-card`, `connected-list`, `data-table`, `empty-state`, …).
+
+Motion today is tw-animate-css's fixed-duration fade/zoom on overlays, `transition-all` on buttons
+and a press scale on primary buttons only. Nothing tracks velocity, nothing is interruptible, and
+reduced motion and transparency aren't handled.
+
+**Goal:** apply Apple's interface principles (WWDC _Designing Fluid Interfaces_ and _The Details of
+UI Typography_, translated for the web) and **keep shadcn/ui**:
+
+- immediate response;
+- interruptible motion that starts from where things are;
+- springs over fixed curves;
+- materials and depth;
+- size-specific typography;
+- full reduced-motion, reduced-transparency and more-contrast support.
+
+## Decisions
+
+- **Change the system, not the pages.** The work goes into tokens, `components/ui/*` and the
+  shared components, so all 99 files change together and page diffs stay small. The shadcn APIs
+  (props, `data-slot`s, variants) don't change.
+- **CSS first.** Presses, hovers, enter and exit use CSS: transitions with spring easing curves
+  (CSS `linear()` generated from damping and response) and `@starting-style`. There is no runtime
+  cost, the work runs on the compositor, and it is CSP-safe. CSS transitions re-target from the
+  current value, so hover and press are interruptible.
+- **Springs in JS only where a gesture drives the motion:**
+  - the mobile navigation sheet: drag to dismiss, with velocity handed off and momentum projected;
+  - drag-and-drop reorder: dnd-kit already, with a spring drop.
+
+  This is a small hand-written spring (`src/lib/spring.ts`, about 60 lines), not a new
+  dependency. It writes `element.style.transform` through the CSSOM, which our
+  `style-src 'self' 'nonce-…'` allows, as dnd-kit already shows.
+
+- **Spring presets:**
+
+  | Preset             | Damping | Response | Used for                                   |
+  | ------------------ | ------- | -------- | ------------------------------------------ |
+  | `--spring-default` | 1.0     | 0.35s    | Most UI                                    |
+  | `--spring-snappy`  | 1.0     | 0.2s     | Press and hover                            |
+  | `--spring-bouncy`  | 0.8     | 0.3s     | Only after a flick: sheet and drag release |
+
+- **Keep the brand.** IBM Plex Sans, the NEXIQ orange and the OKLCH palette stay. Typography gets
+  size-specific tracking and leading tokens, not a new face.
+- **Spatial consistency:**
+  - popovers, menus, selects and tooltips scale from their trigger (Radix's
+    `--radix-*-transform-origin`);
+  - sheets leave the way they came;
+  - dialogs rise from slightly below and go back the same way.
+
+## Tasks
+
+### Phase 1 — Foundations (`globals.css`, `lib/spring.ts`)
+
+- [x] 1.1 **Motion tokens:**
+  - spring curves as `linear()` (default, snappy and bouncy) with their durations;
+  - `--ease-out-quick` for colour changes;
+  - one `@media (prefers-reduced-motion: reduce)` that turns moves and scales into short
+    cross-fades.
+- [x] 1.2 **Typography tokens:**
+  - display, title, heading, body and caption sizes, each with matched tracking (negative large,
+    slightly positive small) and leading (tight large, loose body);
+  - `font-optical-sizing: auto`;
+  - tabular figures stay.
+- [x] 1.3 **Materials:**
+  - `.material-chrome` (bars), `.material-popover` (menus, popovers) and `.material-thick`
+    (sheets, dialogs), each a translucent background with backdrop blur and saturation and a light
+    top edge;
+  - a heavier shadow for bigger surfaces;
+  - `prefers-reduced-transparency` makes them solid;
+  - `prefers-contrast: more` gives solid surfaces with a defined border.
+- [x] 1.4 **Scroll edge effect:** a utility that fades content under sticky chrome, replacing hard
+      `border-b` dividers.
+- [x] 1.5 **`lib/spring.ts`:**
+  - `springTo(el, prop, target, {damping, response, velocity})`, which starts from the live value,
+    re-targets carrying velocity, and returns cancel;
+  - `project(velocity, rate)`, Apple's projection;
+  - `rubberband(overshoot, dimension)`;
+  - unit tests.
+
+### Phase 2 — Primitives (`components/ui/*`)
+
+- [ ] 2.1 **Button.**
+  - Feedback on pointer-down for every variant: scale 0.97 with a snappy spring.
+  - Transition only `transform`, `background-color`, `box-shadow` and `color`, not `all`.
+  - Hit area padding for `icon-sm`.
+- [ ] 2.2 **Dialog and AlertDialog.**
+  - `material-thick` surface over a dimming scrim, with the background scaled back slightly.
+  - Enter: a spring from 96% scale and 8px below. Exit: the same path in reverse.
+- [ ] 2.3 **Sheet.**
+  - Spring slide from its side, out the same way.
+  - Mobile drag to dismiss: 1:1 tracking with the grab offset, rubber-banding past open, a release
+    that projects momentum and decides by velocity sign, and a bouncy spring.
+- [ ] 2.4 **Popover, DropdownMenu, Select, Tooltip and Command.**
+  - Grow from the trigger origin on a spring, with the `material-popover` surface.
+  - Items highlight with no delay.
+- [ ] 2.5 **Tabs, ToggleGroup and Switch.**
+  - The active indicator glides between items, not jumping.
+  - The switch thumb springs, and a press stretches it slightly.
+- [ ] 2.6 **Card.** Interactive cards (links and buttons) press like buttons. Static cards are
+      unchanged.
+- [ ] 2.7 **Toast.**
+  - Enters from its edge and swipes away with velocity.
+  - Status, success, warning and error tones.
+- [ ] 2.8 **Skeleton and Progress.**
+  - A gentle shimmer, static under reduced motion.
+  - Progress eases to new values rather than jumping.
+
+### Phase 3 — Shell and shared components
+
+- [ ] 3.1 **App shell.**
+  - The header becomes `material-chrome` with the scroll edge effect instead of `border-b`.
+  - The sidebar's active item has a pill that glides to the new route.
+  - Page content cross-fades on route change, with no slide, so the shell feels fixed.
+- [ ] 3.2 **PageHeader and StatCard.** Display and title type tokens, and hierarchy from weight,
+      size and leading.
+- [ ] 3.3 **ConnectedList and DataTable.**
+  - Rows highlight on press.
+  - Clickable rows get a hysteresis-friendly hit area and keyboard focus rings.
+- [ ] 3.4 **EmptyState and errors.**
+  - Clear wayfinding: where you are and what to do next.
+  - Specific action labels.
+- [ ] 3.5 **Drag reorder** (playlists, layouts, menu canvas).
+  - Lift on grab with scale and shadow.
+  - Neighbours make room on the default spring.
+  - Drop on a bouncy spring from the release velocity.
+
+### Phase 4 — Verify
+
+- [ ] 4.1 Run `npx tsc -b`, `npx eslint`, `npx vitest run`, `npx prettier --check` and
+      `npm run build` (bundle checks).
+- [ ] 4.2 **Browser pass** (`browser-testing-with-devtools`):
+  - pages: org dashboard, displays, playlists, billing and the platform plans page;
+  - modes: light and dark, phone width, reduced motion, reduced transparency and more contrast;
+  - no CSP violations in the console.
+- [ ] 4.3 **Frame check.** Slow-motion review of the sheet, dialog and drag in the Performance
+      panel: no layout thrash, only `transform` and `opacity` animate.
+
+## Out of scope
+
+- The mobile app, which has its own platform-native UI.
+- New features, and changes to page information architecture.
+
+## Status and deviations
+
+- **Phase 1 is done.**
+  - Spring curves are sampled from the exact solution into `linear()`. The bouncy curve peaks at
+    1.5% overshoot, as damping 0.8 should.
+  - `lib/spring.ts` steps with the closed-form solution, not numerical integration. A first Euler
+    version damped the bounce to 0.9%, which the tests caught. It is exact at any frame rate.

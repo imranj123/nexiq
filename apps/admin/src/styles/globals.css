@@ -149,6 +149,113 @@
 
 /* An indeterminate progress bar: a segment 40% of its track sweeps across,
    for waits that report no progress (the boot screen). */
+/* Springs, in Apple's terms: a damping ratio and a response (how quickly
+   the value gets there). Sampled into linear() by the solution of the
+   spring, with each one's settle time beside it. CSS transitions re-target
+   from the current value, so a hover or press can reverse mid-flight.
+     ease-spring          damping 1.0, response 0.35s: most motion
+     ease-spring-snappy   damping 1.0, response 0.2s: press, hover, highlight
+     ease-spring-bouncy   damping 0.8, response 0.3s: only after a flick */
+@theme {
+  --ease-spring: linear(
+    0,
+    0.0228,
+    0.0787,
+    0.153,
+    0.2358,
+    0.3205,
+    0.4027,
+    0.4798,
+    0.5506,
+    0.6142,
+    0.6707,
+    0.7203,
+    0.7635,
+    0.8007,
+    0.8326,
+    0.8598,
+    0.883,
+    0.9025,
+    0.919,
+    0.9328,
+    0.9443,
+    0.954,
+    0.962,
+    0.9687,
+    0.9742,
+    0.9788,
+    0.9826,
+    0.9857,
+    0.9883,
+    0.9904,
+    0.9922,
+    0.9936,
+    0.9948,
+    0.9957,
+    0.9965,
+    0.9972,
+    0.9977,
+    0.9981,
+    0.9985,
+    0.9988,
+    1
+  );
+  --ease-spring-snappy: var(--ease-spring);
+  --ease-spring-bouncy: linear(
+    0,
+    0.02,
+    0.0713,
+    0.143,
+    0.2265,
+    0.3153,
+    0.4045,
+    0.4906,
+    0.5712,
+    0.645,
+    0.7109,
+    0.7689,
+    0.8189,
+    0.8615,
+    0.897,
+    0.9263,
+    0.9499,
+    0.9687,
+    0.9832,
+    0.9942,
+    1.0023,
+    1.0079,
+    1.0117,
+    1.0139,
+    1.015,
+    1.0151,
+    1.0147,
+    1.0138,
+    1.0127,
+    1.0114,
+    1.01,
+    1.0087,
+    1.0074,
+    1.0062,
+    1.0051,
+    1.0042,
+    1.0033,
+    1.0026,
+    1.002,
+    1.0014,
+    1
+  );
+  /* Colour and opacity changes: quick, never springy. */
+  --ease-quick: cubic-bezier(0.2, 0, 0, 1);
+}
+
+:root {
+  /* Critically damped springs share one shape; only the time changes. */
+  --spring: 514ms;
+  --spring-snappy: 293ms;
+  --spring-bouncy: 404ms;
+  --quick: 150ms;
+}
+
 @theme {
   --animate-indeterminate: indeterminate 1.4s cubic-bezier(0.65, 0, 0.35, 1) infinite;
 
@@ -197,5 +304,179 @@
   /* Tabular numbers wherever figures line up. */
   .tabular {
     font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ── Typography ──────────────────────────────────────────────────────────────
+   Tracking and leading change with size: large type tightens (letters read
+   further apart as they grow), small type opens up a little. Hierarchy is
+   weight, size and leading together. */
+@utility text-display {
+  font-size: clamp(1.75rem, 1.35rem + 1.2vw, 2.25rem);
+  line-height: 1.1;
+  letter-spacing: -0.022em;
+  font-weight: 600;
+}
+@utility text-title {
+  font-size: 1.5rem;
+  line-height: 1.2;
+  letter-spacing: -0.017em;
+  font-weight: 600;
+}
+@utility text-heading {
+  font-size: 1.0625rem;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  font-weight: 600;
+}
+@utility text-caption {
+  font-size: 0.75rem;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+}
+
+/* ── Materials ───────────────────────────────────────────────────────────────
+   Translucent layers that float over content. Heavier materials for bigger
+   surfaces: more blur, a deeper shadow. A bright top edge is light catching
+   the material. Never put a light material on another. */
+@utility material-chrome {
+  background-color: color-mix(in oklch, var(--background) 72%, transparent);
+  backdrop-filter: blur(20px) saturate(180%);
+}
+@utility material-popover {
+  background-color: color-mix(in oklch, var(--popover) 82%, transparent);
+  backdrop-filter: blur(24px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 0 color-mix(in oklch, white 12%, transparent),
+    0 1px 2px rgb(0 0 0 / 0.06),
+    0 8px 24px -4px rgb(0 0 0 / 0.16);
+}
+@utility material-thick {
+  background-color: color-mix(in oklch, var(--card) 90%, transparent);
+  backdrop-filter: blur(40px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 0 color-mix(in oklch, white 10%, transparent),
+    0 2px 6px rgb(0 0 0 / 0.08),
+    0 24px 64px -12px rgb(0 0 0 / 0.32);
+}
+/* The dim behind a modal task: focus on it, the page steps back. */
+@utility scrim {
+  background-color: rgb(0 0 0 / 0.4);
+  backdrop-filter: blur(2px);
+}
+
+/* Where content scrolls under floating chrome, it fades out instead of
+   meeting a hard line. Put it on the chrome; it draws below the chrome. */
+@utility scroll-edge {
+  &::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: 100%;
+    height: 12px;
+    pointer-events: none;
+    background: linear-gradient(
+      to bottom,
+      color-mix(in oklch, var(--background) 70%, transparent),
+      transparent
+    );
+  }
+}
+
+/* ── Response ────────────────────────────────────────────────────────────────
+   Feedback on press, not on release, and it follows the pointer back up.
+   Only transform, colour and shadow transition: never layout. */
+@utility press {
+  transition-property: transform, background-color, border-color, color, box-shadow, opacity;
+  transition-duration:
+    var(--spring-snappy), var(--quick), var(--quick), var(--quick), var(--quick), var(--quick);
+  transition-timing-function:
+    var(--ease-spring-snappy), var(--ease-quick), var(--ease-quick), var(--ease-quick),
+    var(--ease-quick), var(--ease-quick);
+  &:active:not(:disabled, [aria-disabled="true"]) {
+    transform: scale(0.97);
+  }
+}
+/* A whole row or card that responds: a smaller press for a bigger surface. */
+@utility press-surface {
+  transition-property: transform, background-color, box-shadow;
+  transition-duration: var(--spring-snappy), var(--quick), var(--quick);
+  transition-timing-function: var(--ease-spring-snappy), var(--ease-quick), var(--ease-quick);
+  &:active:not(:disabled, [aria-disabled="true"]) {
+    transform: scale(0.99);
+  }
+}
+
+/* Overlays (tw-animate-css keyframes) run on springs. Radix waits for the
+   exit animation, so exits stay keyframes; they mirror the entry path. */
+@utility motion-overlay {
+  --tw-ease: var(--ease-spring);
+  --tw-duration: var(--spring-snappy);
+  &[data-state="closed"] {
+    --tw-ease: var(--ease-quick);
+    --tw-duration: 180ms;
+  }
+}
+
+/* ── Accessibility ───────────────────────────────────────────────────────────
+   Reduced motion keeps feedback but drops movement: no scaling, sliding or
+   bounce, only short cross-fades. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    --tw-enter-scale: 1 !important;
+    --tw-exit-scale: 1 !important;
+    --tw-enter-translate-x: 0 !important;
+    --tw-enter-translate-y: 0 !important;
+    --tw-exit-translate-x: 0 !important;
+    --tw-exit-translate-y: 0 !important;
+    --tw-enter-blur: 0 !important;
+    --tw-exit-blur: 0 !important;
+    --ease-spring-bouncy: var(--ease-quick);
+    scroll-behavior: auto !important;
+  }
+  .press:active,
+  .press-surface:active {
+    transform: none !important;
+  }
+}
+/* Reduced transparency: materials turn solid. */
+@media (prefers-reduced-transparency: reduce) {
+  .material-chrome,
+  .material-popover,
+  .material-thick,
+  .scrim {
+    backdrop-filter: none;
+  }
+  .material-chrome {
+    background-color: var(--background);
+  }
+  .material-popover {
+    background-color: var(--popover);
+  }
+  .material-thick {
+    background-color: var(--card);
+  }
+  .scrim {
+    background-color: rgb(0 0 0 / 0.6);
+  }
+}
+/* More contrast: solid surfaces with a defined edge. */
+@media (prefers-contrast: more) {
+  .material-chrome,
+  .material-popover,
+  .material-thick {
+    backdrop-filter: none;
+    border: 1px solid var(--foreground);
+  }
+  .material-chrome {
+    background-color: var(--background);
+  }
+  .material-popover {
+    background-color: var(--popover);
+  }
+  .material-thick {
+    background-color: var(--card);
   }
 }
