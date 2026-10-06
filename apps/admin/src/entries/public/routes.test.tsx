@@ -105,9 +105,13 @@ describe("signup", () => {
     await user.type(await screen.findByLabelText("Your name"), "Ada");
     await user.type(screen.getByLabelText("Work email"), "ada@cafe.test");
     await user.type(screen.getByLabelText("Password"), "a long enough passphrase");
-    await user.type(screen.getByLabelText("Organization"), "Ada's Café");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.type(await screen.findByLabelText("Organization"), "Ada's Café");
     expect(screen.getByLabelText("Address")).toHaveValue("ada-s-cafe");
     expect(await screen.findByText("Available")).toBeInTheDocument();
+    // One plan: no plan step, straight to the review.
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByText("ada-s-cafe", { exact: false })).toBeInTheDocument();
     const create = screen.getByRole("button", { name: "Create organization" });
     expect(create).toBeDisabled();
     await user.click(screen.getByLabelText(/I accept the/));
@@ -120,6 +124,18 @@ describe("signup", () => {
       accept_terms: true,
       terms_version: "2026-09-01",
     });
+  });
+
+  it("goes back a step and keeps what was typed", async () => {
+    const user = userEvent.setup();
+    renderPage(routes, "/signup");
+    await user.type(await screen.findByLabelText("Your name"), "Ada");
+    await user.type(screen.getByLabelText("Work email"), "ada@cafe.test");
+    await user.type(screen.getByLabelText("Password"), "a long enough passphrase");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("img", { name: "Step 2 of 3" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByLabelText("Your name")).toHaveValue("Ada");
   });
 
   it("says signup is closed when the cloud has it off", async () => {

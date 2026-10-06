@@ -14,7 +14,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { PageHeader } from "@/components/page-header";
-import { StatCard } from "@/components/stat-card";
+import { StatCard, StatGroup } from "@/components/stat-card";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -153,7 +153,7 @@ export function PlatformDashboard() {
         actions={<Health />}
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <StatGroup className="sm:grid-cols-2 xl:grid-cols-3">
         <StatCard
           label="Organizations"
           icon={Building2}
@@ -207,7 +207,7 @@ export function PlatformDashboard() {
             `${formatNumber(s.billing.trialing)} trialing · ${formatNumber(s.billing.past_due)} past due`
           }
         />
-      </div>
+      </StatGroup>
 
       <div className="flex justify-end">
         <ToggleGroup

@@ -9,27 +9,30 @@
 :root {
   --radius: 0.75rem;
 
-  /* Color Hunt's orange-and-black palette: cream #faf3e1, sand #f5e7c6,
-     orange #ff6d1f, charcoal #222222. Orange fills carry charcoal text (white
-     on this orange is under AA). Orange *text* on cream uses --primary-ink. */
-  --background: #faf3e1;
+  /* Color Hunt's orange-and-black palette (cream #faf3e1, sand #f5e7c6,
+     orange #ff6d1f, charcoal #222222). Light mode keeps the orange and the
+     charcoal and uses the cream only as a warm hint (hover, accent): a
+     near-neutral page with white cards, so surfaces separate, as in Apple's
+     light mode. Orange fills carry charcoal text (white on this orange is
+     under AA); orange as text uses --primary-ink. */
+  --background: #f7f6f3;
   --foreground: #222222;
-  --card: #fffcf5;
+  --card: #ffffff;
   --card-foreground: #222222;
-  --popover: #fffcf5;
+  --popover: #ffffff;
   --popover-foreground: #222222;
   --primary: #ff6d1f;
   --primary-foreground: #222222;
-  --secondary: #f5e7c6;
+  --secondary: #f0eee9;
   --secondary-foreground: #222222;
-  --muted: #f5e7c6;
-  --muted-foreground: #6b6355;
-  --accent: #fbdcc4;
-  --accent-foreground: #7a3410;
+  --muted: #f0eee9;
+  --muted-foreground: #68645d;
+  --accent: #fbf1e4;
+  --accent-foreground: #8a3a0c;
   --destructive: oklch(0.577 0.225 27);
   --destructive-foreground: oklch(0.99 0 0);
-  --border: #eadcb8;
-  --input: #e3d3ab;
+  --border: #e7e4de;
+  --input: #dcd8d0;
   --ring: #ff6d1f;
 
   /* Status tones. Online is a fixed green on purpose: an offline screen
@@ -46,13 +49,13 @@
   --chart-4: oklch(0.828 0.189 84.4);
   --chart-5: oklch(0.769 0.188 70.1);
 
-  --sidebar: #f6ecd4;
+  --sidebar: #f1efea;
   --sidebar-foreground: #222222;
   --sidebar-primary: #ff6d1f;
   --sidebar-primary-foreground: #222222;
-  --sidebar-accent: #efe0bc;
+  --sidebar-accent: #e8e5de;
   --sidebar-accent-foreground: #222222;
-  --sidebar-border: #eadcb8;
+  --sidebar-border: #e5e1d9;
   --sidebar-ring: #ff6d1f;
   --primary-ink: #c2470a;
 }

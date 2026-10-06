@@ -1,7 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import {
-  CheckCircle2,
-  Circle,
+  Check,
+  ChevronRight,
   LayoutGrid,
   List,
   ListVideo,
@@ -20,19 +20,12 @@ import { client, unwrap } from "@/api/client";
 import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
-import { percentChange, StatCard } from "@/components/stat-card";
+import { percentChange, StatCard, StatGroup } from "@/components/stat-card";
 import { OnlineBadge } from "@/components/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -43,7 +36,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatPairingCode, formatRelative, formatShare } from "@/lib/format";
@@ -184,89 +176,148 @@ function Onboarding({ devices, onClaim }: { devices: Device[]; onClaim: () => vo
           {
             done: (members.data?.length ?? 0) > 1 || (invites.data?.length ?? 0) > 0,
             label: "Invite a teammate",
+            hint: "Share the work of running your screens.",
             icon: UserPlus,
             to: "/team",
           },
         ]
       : []),
-    { done: devices.length > 0, label: "Add your first screen", icon: Monitor, action: onClaim },
+    {
+      done: devices.length > 0,
+      label: "Add your first screen",
+      hint: "Plug in a NEXIQ player and enter the code it shows.",
+      icon: Monitor,
+      action: onClaim,
+    },
     {
       done: (playlists.data?.length ?? 0) > 0,
       label: "Create a playlist",
+      hint: "Choose what plays, and in what order.",
       icon: ListVideo,
       to: "/playlists",
     },
     {
       done: devices.some((d) => d.playlist_id || d.layout_id),
       label: "Put it on a screen",
+      hint: "Send the playlist to a screen to start it.",
       icon: MonitorPlay,
       to: devices[0] ? `/screens/${devices[0].id}` : "/",
     },
   ];
   const done = steps.filter((s) => s.done).length;
   if (dismissed || done === steps.length || playlists.isPending) return null;
+  const next = steps.findIndex((s) => !s.done);
+  const left = steps.length - done;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Get your screens playing</CardTitle>
-        <CardDescription>
-          {done} of {steps.length} done
-        </CardDescription>
-        <CardAction>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Hide the checklist"
-            onClick={() => {
-              try {
-                localStorage.setItem(DISMISSED, "1");
-              } catch {
-                // Hidden for this visit.
-              }
-              setDismissed(true);
-            }}
-          >
-            <X />
-          </Button>
-        </CardAction>
-      </CardHeader>
-      <CardContent className="grid gap-4">
-        <Progress value={(done / steps.length) * 100} aria-label="Setup progress" />
-        <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          {steps.map((s) => {
-            const body = (
-              <>
-                {s.done ? (
-                  <CheckCircle2 className="size-5 text-success" />
-                ) : (
-                  <Circle className="size-5 text-muted-foreground" />
+    <Card className="gap-0 overflow-hidden py-0">
+      <div className="flex items-center gap-4 px-5 py-4">
+        <ProgressRing done={done} total={steps.length} />
+        <div className="min-w-0 flex-1">
+          <h2 className="text-heading">Get your screens playing</h2>
+          <p className="text-sm text-muted-foreground">
+            {left === 1 ? "One step left" : `${left} steps left`}
+          </p>
+        </div>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Hide the checklist"
+          onClick={() => {
+            try {
+              localStorage.setItem(DISMISSED, "1");
+            } catch {
+              // Hidden for this visit.
+            }
+            setDismissed(true);
+          }}
+        >
+          <X />
+        </Button>
+      </div>
+      <ol className="grid gap-px border-t bg-border sm:grid-cols-2">
+        {steps.map((s, i) => {
+          const upNext = i === next;
+          const body = (
+            <>
+              <span
+                className={cn(
+                  "flex size-9 shrink-0 items-center justify-center rounded-xl",
+                  s.done
+                    ? "bg-success/15 text-success"
+                    : upNext
+                      ? "bg-primary/12 text-primary"
+                      : "bg-muted text-muted-foreground",
                 )}
-                <span className={cn("text-sm", s.done && "text-muted-foreground line-through")}>
+              >
+                {s.done ? <Check className="size-4.5" /> : <s.icon className="size-4.5" />}
+              </span>
+              <span className="grid min-w-0 flex-1 gap-0.5">
+                {upNext && <span className="text-caption font-medium text-primary">Up next</span>}
+                <span className={cn("text-sm font-medium", s.done && "text-muted-foreground")}>
                   {s.label}
                 </span>
-              </>
-            );
-            const cls =
-              "flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-muted/50";
-            return (
-              <li key={s.label}>
-                {s.done ? (
-                  <div className={cls}>{body}</div>
-                ) : s.to ? (
-                  <Link to={s.to} className={cls}>
-                    {body}
-                  </Link>
-                ) : (
-                  <button type="button" onClick={s.action} className={cls}>
-                    {body}
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ol>
-      </CardContent>
+                <span className="truncate text-xs text-muted-foreground">
+                  {s.done ? "Done" : s.hint}
+                </span>
+              </span>
+              {!s.done && <ChevronRight className="size-4 shrink-0 text-muted-foreground/60" />}
+            </>
+          );
+          const cls = cn(
+            "flex h-full w-full items-center gap-3 bg-card px-5 py-3.5 text-left",
+            !s.done &&
+              "transition-colors duration-(--quick) ease-quick hover:bg-muted/40 active:bg-muted active:duration-0",
+          );
+          return (
+            // An odd last row spans both columns rather than leave a hole.
+            <li key={s.label} className="sm:last:odd:col-span-2">
+              {s.done ? (
+                <div className={cls}>{body}</div>
+              ) : s.to ? (
+                <Link to={s.to} className={cls}>
+                  {body}
+                </Link>
+              ) : (
+                <button type="button" onClick={s.action} className={cls}>
+                  {body}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ol>
     </Card>
+  );
+}
+
+/** How far along: a ring that fills on a spring, with the count inside. */
+function ProgressRing({ done, total }: { done: number; total: number }) {
+  const r = 19;
+  const c = 2 * Math.PI * r;
+  return (
+    <div
+      className="relative size-12 shrink-0"
+      role="img"
+      aria-label={`Setup progress: ${done} of ${total} done`}
+    >
+      <svg viewBox="0 0 48 48" className="size-12 -rotate-90">
+        <circle cx="24" cy="24" r={r} fill="none" strokeWidth="4" className="stroke-muted" />
+        <circle
+          cx="24"
+          cy="24"
+          r={r}
+          fill="none"
+          strokeWidth="4"
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - done / total)}
+          className="stroke-primary transition-[stroke-dashoffset] duration-(--spring) ease-spring"
+        />
+      </svg>
+      <span className="absolute inset-0 flex items-center justify-center text-xs font-semibold tabular-nums">
+        {done}/{total}
+      </span>
+    </div>
   );
 }
 
@@ -408,7 +459,7 @@ export function DisplaysPage() {
 
       {devices.data && <Onboarding devices={list} onClaim={() => setClaiming(true)} />}
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <StatGroup className="sm:grid-cols-3">
         <StatCard
           label="Screens"
           icon={Monitor}
@@ -420,6 +471,7 @@ export function DisplaysPage() {
         <StatCard
           label="Online"
           icon={Wifi}
+          tone="success"
           loading={devices.isPending}
           value={formatShare(online, list.length)}
           hint={`${online} of ${list.length} connected`}
@@ -427,12 +479,13 @@ export function DisplaysPage() {
         <StatCard
           label="Offline"
           icon={WifiOff}
+          tone={list.length - online > 0 ? "warning" : "default"}
           loading={devices.isPending}
           value={list.length - online}
           trend={offlineTrend}
           hint="Check power and network"
         />
-      </div>
+      </StatGroup>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <ToggleGroup

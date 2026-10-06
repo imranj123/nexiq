@@ -215,3 +215,22 @@ UI Typography_, translated for the web) and **keep shadcn/ui**:
   - **Orange fills** carry charcoal text (5.65:1). White on this orange is 2.82:1, under AA.
   - **Orange as text on cream** uses `--primary-ink` (`#c2470a`, 4.52:1). Every pairing passes
     AA.
+- **Review round 4.**
+  - **Light mode.** The cream page, sand sidebar and cream cards blurred together. Now the page
+    is a near-neutral off-white (`#f7f6f3`) with white cards, and the cream is only a warm
+    accent: Apple's light-mode relationship, matching dark. All pairings pass AA.
+  - **Sign-up in steps:** you, the organization, a plan (only when there's a choice), then a
+    review with Edit links and the terms.
+    - Steps slide in from the side they lead to, and capsules show where you are.
+    - Focus moves to the step's first field after Continue or Back. There's no `autoFocus`
+      (jsx-a11y).
+    - New test: Back keeps what was typed.
+  - **Setup checklist.**
+    - A progress ring with "1/4" replaces the bar.
+    - Steps are hairline-divided rows, each with a tinted icon, a title and a one-line hint.
+    - The next step is marked "Up next", and done steps get a green check with no
+      strikethrough.
+  - **Stats.**
+    - `StatGroup` puts related numbers on one surface with hairline dividers, on all 5 pages.
+    - Icons are tinted, and a tone means status only: Online is green, Offline is amber when
+      above 0.

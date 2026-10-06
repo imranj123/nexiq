@@ -20,7 +20,7 @@ import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { NotFound } from "@/components/errors";
 import { PageHeader } from "@/components/page-header";
-import { StatCard } from "@/components/stat-card";
+import { StatCard, StatGroup } from "@/components/stat-card";
 import { OnlineBadge, StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -271,7 +271,7 @@ function Overview({ org }: { org: PlatformOrg }) {
   });
   return (
     <div className="grid gap-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <StatGroup className="sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Members" value={usage?.members ?? "—"} />
         <StatCard label="Workspaces" value={usage?.workspaces ?? "—"} />
         <StatCard label="Screens" value={usage?.devices ?? "—"} />
@@ -280,7 +280,7 @@ function Overview({ org }: { org: PlatformOrg }) {
           value={usage ? formatShare(usage.online_devices, usage.devices) : "—"}
           hint={usage && `${usage.online_devices} of ${usage.devices}`}
         />
-      </div>
+      </StatGroup>
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
