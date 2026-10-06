@@ -1,6 +1,8 @@
 import { XIcon } from "lucide-react";
 import { Dialog as SheetPrimitive } from "radix-ui";
 import type * as React from "react";
+import { useCallback, useRef } from "react";
+import { useDragDismiss } from "@/lib/use-drag-dismiss";
 import { cn } from "@/lib/utils";
 
 function Sheet(props: React.ComponentProps<typeof SheetPrimitive.Root>) {
@@ -19,17 +21,35 @@ function SheetContent({
   className,
   children,
   side = "right",
+  ref,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left";
 }) {
+  // Swiping towards the edge closes it the same way the close button does.
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => closeRef.current?.click(), []);
+  const { sheetRef, scrimRef } = useDragDismiss(side, close);
+  const contentRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      sheetRef(el);
+      if (typeof ref === "function") ref(el);
+      else if (ref) ref.current = el;
+    },
+    [sheetRef, ref],
+  );
   return (
     <SheetPrimitive.Portal>
-      <SheetPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+      <SheetPrimitive.Overlay
+        ref={scrimRef as React.Ref<HTMLDivElement>}
+        className="fixed inset-0 z-50 scrim motion-overlay data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0"
+      />
       <SheetPrimitive.Content
+        ref={contentRef}
         data-slot="sheet-content"
         className={cn(
-          "fixed z-50 flex flex-col gap-4 bg-background shadow-lg transition ease-in-out data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:animate-in data-[state=open]:duration-500",
+          "fixed z-50 flex flex-col gap-4 material-thick motion-overlay data-[state=closed]:animate-out data-[state=open]:animate-in data-[state=open]:[--tw-duration:var(--spring)]",
+          side === "left" || side === "right" ? "touch-pan-y" : "touch-pan-x",
           side === "right" &&
             "inset-y-0 right-0 h-full w-3/4 border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-md",
           side === "left" &&
@@ -43,7 +63,10 @@ function SheetContent({
         {...props}
       >
         {children}
-        <SheetPrimitive.Close className="absolute top-4 right-4 rounded-md opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:outline-none [&_svg]:size-4">
+        <SheetPrimitive.Close
+          ref={closeRef}
+          className="absolute top-4 right-4 rounded-md opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:outline-none [&_svg]:size-4"
+        >
           <XIcon />
           <span className="sr-only">Close</span>
         </SheetPrimitive.Close>

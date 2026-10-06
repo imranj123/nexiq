@@ -86,29 +86,29 @@ UI Typography_, translated for the web) and **keep shadcn/ui**:
 
 ### Phase 2 — Primitives (`components/ui/*`)
 
-- [ ] 2.1 **Button.**
+- [x] 2.1 **Button.**
   - Feedback on pointer-down for every variant: scale 0.97 with a snappy spring.
   - Transition only `transform`, `background-color`, `box-shadow` and `color`, not `all`.
   - Hit area padding for `icon-sm`.
-- [ ] 2.2 **Dialog and AlertDialog.**
+- [x] 2.2 **Dialog and AlertDialog.**
   - `material-thick` surface over a dimming scrim, with the background scaled back slightly.
   - Enter: a spring from 96% scale and 8px below. Exit: the same path in reverse.
-- [ ] 2.3 **Sheet.**
+- [x] 2.3 **Sheet.**
   - Spring slide from its side, out the same way.
   - Mobile drag to dismiss: 1:1 tracking with the grab offset, rubber-banding past open, a release
     that projects momentum and decides by velocity sign, and a bouncy spring.
-- [ ] 2.4 **Popover, DropdownMenu, Select, Tooltip and Command.**
+- [x] 2.4 **Popover, DropdownMenu, Select, Tooltip and Command.**
   - Grow from the trigger origin on a spring, with the `material-popover` surface.
   - Items highlight with no delay.
-- [ ] 2.5 **Tabs, ToggleGroup and Switch.**
+- [x] 2.5 **Tabs, ToggleGroup and Switch.**
   - The active indicator glides between items, not jumping.
   - The switch thumb springs, and a press stretches it slightly.
-- [ ] 2.6 **Card.** Interactive cards (links and buttons) press like buttons. Static cards are
+- [x] 2.6 **Card.** Interactive cards (links and buttons) press like buttons. Static cards are
       unchanged.
-- [ ] 2.7 **Toast.**
+- [x] 2.7 **Toast.**
   - Enters from its edge and swipes away with velocity.
   - Status, success, warning and error tones.
-- [ ] 2.8 **Skeleton and Progress.**
+- [x] 2.8 **Skeleton and Progress.**
   - A gentle shimmer, static under reduced motion.
   - Progress eases to new values rather than jumping.
 
@@ -154,3 +154,11 @@ UI Typography_, translated for the web) and **keep shadcn/ui**:
     1.5% overshoot, as damping 0.8 should.
   - `lib/spring.ts` steps with the closed-form solution, not numerical integration. A first Euler
     version damped the bounce to 0.9%, which the tests caught. It is exact at any frame rate.
+- **Phase 2 is done.**
+  - Overlays use the materials, and their entry runs on a spring (`motion-overlay`).
+  - Exits stay short ease-out keyframes, because Radix waits for an exit *animation*, and they
+    retrace the entry path.
+  - The gliding pill (`lib/use-glide.ts`) covers tabs and single-choice toggle groups. The 2
+    multi-select groups keep a highlight per item.
+  - Drag to dismiss (`lib/use-drag-dismiss.ts`) is for touch and pen only. A mouse has the close
+    button and Escape.
