@@ -152,6 +152,11 @@ describe("waitForBilling", () => {
     expect(n).toBe(3);
     expect(checkoutDone(after)).toBe("Your trial has started.");
     expect(checkoutDone(billing({ status: "active" }))).toBe("You're subscribed.");
+    // Back without a card: it says so, never a vague "Billing updated."
+    expect(checkoutDone(billing({ status: "pending" }))).toBe(
+      "No card was added yet. Your trial starts once you add one.",
+    );
+    expect(checkoutDone(billing({ status: "past_due" }))).toBeUndefined();
   });
 
   it("gives up quietly when nothing changed (the sheet was dismissed)", async () => {

@@ -426,6 +426,11 @@ func (s *server) createCheckout(ctx context.Context, in *struct{ Body CheckoutSt
 		quantity = max(1, screens)
 	}
 	success, cancel := s.returnURLs(org, in.Body.Return)
+	if url, ok, err := s.resumeCardFirstTrial(ctx, org, plan, cus, success); err != nil {
+		return nil, err
+	} else if ok {
+		return &bodyOut[Redirect]{Body: Redirect{URL: url}}, nil
+	}
 	ch := billing.Checkout{
 		OrgID: org.ID, CustomerID: cus, PriceID: plan.ProviderPriceID, Quantity: quantity,
 		TrialEnd:   trialCarryOver(org, time.Now()),
@@ -453,6 +458,31 @@ func (s *server) createCheckout(ctx context.Context, in *struct{ Body CheckoutSt
 		return nil, err
 	}
 	return &bodyOut[Redirect]{Body: Redirect{URL: url}}, nil
+}
+
+// resumeCardFirstTrial sends an organization still waiting for a card back
+// to the trial it already has, rather than starting another: the customer
+// adds the card in the portal and returns. Only for a live trial on the same
+// price with no card yet; otherwise ok is false and checkout starts afresh.
+func (s *server) resumeCardFirstTrial(ctx context.Context, org *store.Organization, plan *store.Plan, customer, back string) (string, bool, error) {
+	b := org.Billing
+	if b.Status != billing.StatusPending || b.SubscriptionID == "" || b.Provider != s.payments.Name() {
+		return "", false, nil
+	}
+	sub, err := s.payments.Subscription(ctx, b.SubscriptionID)
+	if err != nil || sub.Status != "trialing" || sub.PriceID != plan.ProviderPriceID || sub.HasCard == nil || *sub.HasCard {
+		return "", false, nil //nolint:nilerr // a subscription we can't read is replaced by a new checkout
+	}
+	url, err := s.payments.CreatePortal(ctx, customer, back)
+	if err != nil {
+		return "", false, err
+	}
+	if err := s.audit(ctx, "billing.checkout_started", "org", org.ID, map[string]any{
+		"plan": plan.ID, "provider": s.payments.Name(), "resumed": sub.ID,
+	}); err != nil {
+		return "", false, err
+	}
+	return url, true, nil
 }
 
 func (s *server) createPortal(ctx context.Context, in *struct{ Body *PortalStart }) (*bodyOut[Redirect], error) {

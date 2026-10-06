@@ -77,7 +77,10 @@ export default function BillingScreen() {
         const { billing: after, changed } = await waitForBilling(billing, getBilling, { timeout: returns ? 60_000 : 20_000 });
         setBilling(after);
         await readInvoices(after);
-        if (changed) setMessage(checkoutDone(after));
+        // Still pending is worth saying even though the subscription changed
+        // underneath; any other change says what it became, or nothing.
+        const said = changed || after.status === "pending" ? checkoutDone(after) : undefined;
+        if (said) setMessage(said);
       } catch (err) {
         setMessage(err instanceof Error ? err.message : "Couldn't open the payment page");
       } finally {

@@ -219,8 +219,19 @@ func (c *Client) CreateCheckout(ctx context.Context, ch billing.Checkout) (*bill
 		return nil, err
 	}
 	started := &billing.CheckoutStarted{URL: deref(out.CheckoutURL), SubscriptionID: out.ID}
-	if started.URL == "" {
-		// Nothing to pay at checkout (a card already on file): straight back.
+	switch {
+	case started.URL != "":
+	case out.CardID == nil:
+		// A trial starts at once with nothing to pay, so payments.lk hands
+		// back no checkout, and no card is taken. The customer adds one in
+		// the billing portal (checked with Rs. 10, refunded), then returns.
+		u, err := c.CreatePortal(ctx, ch.CustomerID, ch.SuccessURL)
+		if err != nil {
+			return nil, err
+		}
+		started.URL = u
+	default:
+		// Nothing to pay and a card already on file: straight back.
 		started.URL = ch.SuccessURL
 	}
 	return started, nil
@@ -231,7 +242,7 @@ func (c *Client) CreatePortal(ctx context.Context, customerID, returnURL string)
 	var out struct {
 		URL string `json:"url"`
 	}
-	err := c.do(ctx, http.MethodPost, "/v1/billingPortal/sessions",
+	err := c.do(ctx, http.MethodPost, "/v1/billing_portal/sessions",
 		map[string]any{"customerId": customerID, "returnUrl": returnURL}, "", &out)
 	return out.URL, err
 }

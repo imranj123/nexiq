@@ -151,10 +151,12 @@ export async function waitForBilling(
 }
 
 /** What to say once a checkout showed. */
-export function checkoutDone(after: Billing): string {
+export function checkoutDone(after: Billing): string | undefined {
   if (after.status === "trialing") return "Your trial has started.";
   if (after.status === "active") return "You're subscribed.";
-  return "Billing updated.";
+  // Back from the payment page without a card: say so, not "updated".
+  if (after.status === "pending") return "No card was added yet. Your trial starts once you add one.";
+  return undefined;
 }
 
 /** The app's URL scheme the provider sends the browser back to. */

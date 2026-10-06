@@ -215,6 +215,14 @@ func (f *Fake) CreateCheckout(_ context.Context, c billing.Checkout) (*billing.C
 			PriceID: c.PriceID, Quantity: max(1, c.Quantity), UnitAmountCents: price.UnitAmountCents,
 			Interval: orMonth(price.Interval), HasCard: &noCard,
 		}
+		if c.TrialDays > 0 {
+			// As the sandbox does: a trial starts at once, with nothing to
+			// pay, so no checkout; the card is added in the portal.
+			s.Status = "trialing"
+			t := time.Now().Add(time.Duration(c.TrialDays) * 24 * time.Hour).UTC().Truncate(time.Second)
+			s.TrialEnd = &t
+			started.URL = "https://billing." + f.Name() + ".test/" + c.CustomerID + "?return=" + c.SuccessURL
+		}
 		f.subs[s.ID] = s
 		co.Subscription, started.SubscriptionID = s.ID, s.ID
 	}
@@ -226,9 +234,9 @@ func (f *Fake) CreatePortal(_ context.Context, customerID, returnURL string) (st
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if _, ok := f.customers[customerID]; !ok {
-		return "", fmt.Errorf("fake stripe: no customer %s", customerID)
+		return "", fmt.Errorf("fake: no customer %s", customerID)
 	}
-	return "https://billing.stripe.test/" + customerID + "?return=" + returnURL, nil
+	return "https://billing." + f.Name() + ".test/" + customerID + "?return=" + returnURL, nil
 }
 
 // Subscription implements billing.Provider.
