@@ -256,6 +256,54 @@
   --quick: 150ms;
 }
 
+/* The sign-in page's backdrop: big blurred fields of colour drifting on long,
+   unrelated cycles (23–37s), so the pattern never visibly repeats and nothing
+   pulses near 0.2 Hz. Only transform animates; the blur is rasterized once. */
+@theme {
+  --animate-drift-1: drift-1 29s ease-in-out infinite alternate;
+  --animate-drift-2: drift-2 37s ease-in-out infinite alternate;
+  --animate-drift-3: drift-3 23s ease-in-out infinite alternate;
+  --animate-drift-4: drift-4 31s ease-in-out infinite alternate;
+
+  @keyframes drift-1 {
+    from {
+      transform: translate3d(-12%, -8%, 0) scale(1);
+    }
+    to {
+      transform: translate3d(14%, 10%, 0) scale(1.15);
+    }
+  }
+  @keyframes drift-2 {
+    from {
+      transform: translate3d(10%, 6%, 0) scale(1.1) rotate(0deg);
+    }
+    to {
+      transform: translate3d(-16%, -12%, 0) scale(0.95) rotate(25deg);
+    }
+  }
+  @keyframes drift-3 {
+    from {
+      transform: translate3d(0, 12%, 0) scale(0.9);
+    }
+    to {
+      transform: translate3d(-10%, -14%, 0) scale(1.12);
+    }
+  }
+  @keyframes drift-4 {
+    from {
+      transform: translate3d(8%, -10%, 0) scale(1);
+    }
+    to {
+      transform: translate3d(-6%, 14%, 0) scale(1.2);
+    }
+  }
+}
+
+/* A fine grain over smooth gradients, so they don't band into steps. */
+@utility grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
 @theme {
   --animate-indeterminate: indeterminate 1.4s cubic-bezier(0.65, 0, 0.35, 1) infinite;
 

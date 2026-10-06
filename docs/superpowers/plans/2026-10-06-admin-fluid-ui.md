@@ -198,3 +198,11 @@ UI Typography_, translated for the web) and **keep shadcn/ui**:
       over a faint brand glow, with larger fields, and it rises in on a spring.
     - All auth pages share it: login, simple pages, the org picker and signup.
   - **Touch hit areas.** Icon buttons reach 44pt on coarse pointers, invisibly.
+- **Review round 2: sign-in.**
+  - **The mark.** It stands on its own, without the tile, with a soft warm glow.
+  - **The backdrop.**
+    - Four blurred fields of warm colour drift on unrelated 23–37s cycles. Only `transform`
+      animates, and each field is blurred once.
+    - A fine grain (an inline SVG; the CSP allows `data:` images) removes the banding.
+    - Reduced motion holds it still, which the browser pass confirmed.
+  - **The entrance.** The mark, the title, the sheet and the footer rise in 70ms apart.
