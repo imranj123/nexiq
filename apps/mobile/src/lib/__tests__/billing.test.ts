@@ -10,6 +10,7 @@ import {
   invoiceLines,
   invoiceStatus,
   owesNow,
+  billingNoticeTitle,
   checkoutDone,
   claimRefusal,
   isSubscribed,
@@ -192,5 +193,21 @@ describe("consoleBillingURL", () => {
 
   it("takes no payments in the app from a cloud that predates it", () => {
     expect(canPayHere({ ...billing(), mobile_checkout: undefined } as unknown as Billing, "android")).toBe(false);
+  });
+});
+
+describe("billingNoticeTitle", () => {
+  const now = Date.parse("2026-10-06T12:00:00Z");
+  it("names the situation the notice explains", () => {
+    expect(billingNoticeTitle({ status: "pending", dunning: "good" } as never, now)).toBe("Start your free trial");
+    expect(billingNoticeTitle({ status: "active", dunning: "overdue" } as never, now)).toBe("Payment is overdue");
+    expect(billingNoticeTitle({ status: "active", dunning: "locked" } as never, now)).toBe("Payment is late");
+    expect(
+      billingNoticeTitle({ status: "trialing", dunning: "good", trial_ends_at: "2026-10-08T12:00:00Z" } as never, now),
+    ).toBe("Your trial ends soon");
+  });
+  it("has no title when there is no notice", () => {
+    expect(billingNoticeTitle({ status: "active", dunning: "good" } as never, now)).toBeUndefined();
+    expect(billingNoticeTitle(undefined, now)).toBeUndefined();
   });
 });

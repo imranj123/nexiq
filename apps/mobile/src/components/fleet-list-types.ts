@@ -29,6 +29,8 @@ export interface FleetListProps {
   freshIds?: string[];
   /** A billing notice for the organization (payment late, trial ending). */
   notice?: string;
+  /** The notice's title, naming the situation ("Start your free trial"). */
+  noticeTitle?: string;
   /** Opens Billing from the notice (admins and owners). */
   onNotice?: () => void;
   /** Screens that can update ("3 screens can update"); opens the first one's update sheet. */

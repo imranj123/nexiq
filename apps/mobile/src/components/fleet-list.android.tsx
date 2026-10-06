@@ -4,7 +4,7 @@ import type { Device } from "@/lib/api";
 import { typeScale } from "@/constants/m3";
 import { palette } from "@/theme/material";
 import { VenueButton } from "@/components/venue-button";
-import { M3Appear, M3Banner, M3Empty, M3Screen, M3Skeleton } from "@/components/m3";
+import { M3Appear, M3Empty, M3Screen, M3Skeleton } from "@/components/m3";
 import {
   BigValue,
   Card,
@@ -57,6 +57,7 @@ export function FleetList({
   venue,
   updatedAt,
   notice,
+  noticeTitle,
   onNotice,
   updates,
   freshIds,
@@ -87,7 +88,6 @@ export function FleetList({
       onRefresh={onRefresh}
       snackbar={{ message: error, actionLabel: "Retry", onAction: onRetry, onDismiss: onDismissError }}
     >
-      {notice ? <M3Banner message={notice} onRetry={onNotice} actionLabel="Billing" /> : null}
       {updates ? (
         <Card tone="tonal" onPress={updates.onPress}>
           <CardRow>
@@ -96,6 +96,22 @@ export function FleetList({
               <CardTitle tone="tonal">{updates.title}</CardTitle>
               <CardCaption tone="tonal">{updates.meta}</CardCaption>
             </Grow>
+          </CardRow>
+        </Card>
+      ) : null}
+      {/* Billing's notice leads the fleet's group: the whole card opens
+          Billing, and it joins the hero card below as one connected piece. */}
+      {notice ? (
+        <Card tone="tonal" group="top" onPress={onNotice}>
+          <CardRow>
+            <IconBlob icon={require("@/assets/icons/credit_card.xml")} shape="puffy" emphasis size={44} tone="tonal" />
+            <Grow>
+              <CardTitle tone="tonal">{noticeTitle ?? "Billing"}</CardTitle>
+              <CardCaption tone="tonal">{notice}</CardCaption>
+            </Grow>
+            {onNotice ? (
+              <Icon source={require("@/assets/icons/chevron_right.xml")} size={22} tint={palette.onSecondaryContainer} />
+            ) : null}
           </CardRow>
         </Card>
       ) : null}
@@ -108,7 +124,7 @@ export function FleetList({
             spacing={16}
             backdrop={<StarField total={total} online={onlineCount} />}
             // Connected to what needs attention, when something does.
-            group={offline > 0 ? "top" : undefined}
+            group={notice ? (offline > 0 ? "middle" : "bottom") : offline > 0 ? "top" : undefined}
           >
             <CardRow>
               <Grow>

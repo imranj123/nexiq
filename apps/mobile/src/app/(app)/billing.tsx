@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import { useRouter } from "expo-router";
 import Constants from "expo-constants";
 import * as WebBrowser from "expo-web-browser";
+import { inAppBrowser } from "@/lib/in-app-browser";
 import { BillingView } from "@/components/billing-view";
 import { useRefresh } from "@/components/m3/use-refresh";
 import {
@@ -70,9 +71,9 @@ export default function BillingScreen() {
         const url = await open();
         if (returns) {
           const scheme = returnScheme(Constants.expoConfig?.scheme);
-          await WebBrowser.openAuthSessionAsync(url, `${scheme}://billing/return`);
+          await WebBrowser.openAuthSessionAsync(url, `${scheme}://billing/return`, inAppBrowser());
         } else {
-          await WebBrowser.openBrowserAsync(url);
+          await WebBrowser.openBrowserAsync(url, inAppBrowser());
         }
         const { billing: after, changed } = await waitForBilling(billing, getBilling, { timeout: returns ? 60_000 : 20_000 });
         setBilling(after);
@@ -94,7 +95,7 @@ export default function BillingScreen() {
   const consoleURL = consoleBillingURL(billing?.console_url, getCloudApiUrl(), me?.org?.slug);
   const onOpenConsole = () => {
     if (!consoleURL) return;
-    void WebBrowser.openBrowserAsync(consoleURL).then(() => void load());
+    void WebBrowser.openBrowserAsync(consoleURL, inAppBrowser()).then(() => void load());
   };
 
   return (
@@ -108,7 +109,7 @@ export default function BillingScreen() {
       onAddCard={() => billing && void visit("card", () => startCheckout(billing.plan))}
       onManagePayment={() => void visit("portal", openBillingPortal)}
       onPayInvoice={(inv) => inv.url && void visit(inv.id, async () => inv.url!, false)}
-      onOpenInvoice={(inv) => inv.url && void WebBrowser.openBrowserAsync(inv.url)}
+      onOpenInvoice={(inv) => inv.url && void WebBrowser.openBrowserAsync(inv.url, inAppBrowser())}
       onOpenConsole={onOpenConsole}
       onOpenHistory={() => router.push("/(app)/billing-history" as never)}
       onBack={router.back}

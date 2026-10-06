@@ -36,6 +36,21 @@ export function billingNotice(billing: BillingState | undefined, now = Date.now(
   return undefined;
 }
 
+/** A short title for the billing notice, naming the situation the notice explains. */
+export function billingNoticeTitle(billing: BillingState | undefined, now = Date.now()): string | undefined {
+  if (!billingNotice(billing, now) || !billing) return undefined;
+  switch (billing.dunning) {
+    case "overdue":
+      return "Payment is overdue";
+    case "locked":
+    case "frozen":
+      return "Payment is late";
+  }
+  if (billing.status === "pending") return "Start your free trial";
+  if (billing.trial_ends_at && new Date(billing.trial_ends_at).getTime() <= now) return "Your trial has ended";
+  return "Your trial ends soon";
+}
+
 /** An amount in a currency's minor unit, as people read it: LKR 4,500, $20. */
 export function formatMoney(cents: number, currency: string): string {
   const whole = cents % 100 === 0;

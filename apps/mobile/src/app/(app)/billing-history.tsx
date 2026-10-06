@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { Platform } from "react-native";
 import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
+import { inAppBrowser } from "@/lib/in-app-browser";
 import { BillingHistoryView } from "@/components/billing-history-view";
 import { useRefresh } from "@/components/m3/use-refresh";
 import { ApiError, getBilling, listInvoices, type Invoice } from "@/lib/api";
@@ -50,7 +51,7 @@ export default function BillingHistoryScreen() {
     if (!inv.url) return;
     setBusy(inv.id);
     try {
-      await WebBrowser.openBrowserAsync(inv.url);
+      await WebBrowser.openBrowserAsync(inv.url, inAppBrowser());
       await load();
     } finally {
       setBusy(undefined);
@@ -63,7 +64,7 @@ export default function BillingHistoryScreen() {
       canPay={canPay}
       busy={busy}
       onPayInvoice={(inv) => void onPayInvoice(inv)}
-      onOpenInvoice={(inv) => inv.url && void WebBrowser.openBrowserAsync(inv.url)}
+      onOpenInvoice={(inv) => inv.url && void WebBrowser.openBrowserAsync(inv.url, inAppBrowser())}
       onBack={router.back}
       message={message}
       onDismissMessage={() => setMessage("")}
