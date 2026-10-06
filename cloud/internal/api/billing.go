@@ -444,7 +444,7 @@ func (s *server) createCheckout(ctx context.Context, in *struct{ Body CheckoutSt
 	}
 	started, err := s.payments.CreateCheckout(ctx, ch)
 	if err != nil {
-		return nil, err
+		return nil, providerProblem(err)
 	}
 	if started.SubscriptionID != "" {
 		if err := s.store.SetCheckoutSubscription(ctx, org.ID, started.SubscriptionID); err != nil {
@@ -475,7 +475,7 @@ func (s *server) resumeCardFirstTrial(ctx context.Context, org *store.Organizati
 	}
 	url, err := s.payments.CreatePortal(ctx, customer, back)
 	if err != nil {
-		return "", false, err
+		return "", false, providerProblem(err)
 	}
 	if err := s.audit(ctx, "billing.checkout_started", "org", org.ID, map[string]any{
 		"plan": plan.ID, "provider": s.payments.Name(), "resumed": sub.ID,
@@ -502,9 +502,20 @@ func (s *server) createPortal(ctx context.Context, in *struct{ Body *PortalStart
 	}
 	url, err := s.payments.CreatePortal(ctx, org.Billing.CustomerID, back)
 	if err != nil {
-		return nil, err
+		return nil, providerProblem(err)
 	}
 	return &bodyOut[Redirect]{Body: Redirect{URL: url}}, nil
+}
+
+// providerProblem says plainly when the payment provider turned a request
+// down, instead of an internal error; anything else passes through.
+func providerProblem(err error) error {
+	var r billing.Refusal
+	if errors.As(err, &r) && r.Refusal() != "" {
+		return problem(http.StatusBadGateway, CodeBillingUnavailable,
+			"The payment provider turned this down: "+r.Refusal())
+	}
+	return err
 }
 
 type webhookInput struct {

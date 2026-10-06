@@ -142,3 +142,10 @@ type EventLister interface {
 	// first, each as the raw body its webhook would carry.
 	EventsSince(ctx context.Context, since time.Time) ([][]byte, error)
 }
+
+// Refusal is an error from a provider that turned the request down (a field
+// it won't take), as opposed to failing. Refusal says what, or "" if not.
+type Refusal interface {
+	error
+	Refusal() string
+}

@@ -142,6 +142,18 @@ func TestNothingToPayWithACardOnFileGoesStraightBack(t *testing.T) {
 	}
 }
 
+// A refused field comes back named, so the cloud can say what was wrong.
+func TestARefusalNamesTheField(t *testing.T) {
+	c, f := newFake(t)
+	f.on("POST /v1/billing_portal/sessions", reply{status: 400, body: `{"code":"VALIDATION_FAILED","message":"Some of the details provided are not valid.",
+		"details":[{"path":"returnUrl","message":"Use an https URL, or your app's own scheme such as myshop://paid."}]}`})
+	_, err := c.CreatePortal(context.Background(), "cus_1", "http://acme.nexiq.localhost/billing")
+	var r billing.Refusal
+	if !errors.As(err, &r) || !strings.Contains(r.Refusal(), "returnUrl: Use an https URL") {
+		t.Fatalf("refusal %v", err)
+	}
+}
+
 func TestRetriesWhatPaymentsLKAsksToBeRetriedWithTheSameKey(t *testing.T) {
 	c, f := newFake(t)
 	f.on("POST /v1/billing_portal/sessions",
