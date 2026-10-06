@@ -263,7 +263,7 @@ export function DataTable<T>({
               visibleRows.map((row) => (
                 <TableRow
                   key={row.id}
-                  className={cn(onRowClick && "cursor-pointer")}
+                  className={cn(onRowClick && "cursor-pointer active:bg-muted active:duration-0")}
                   onClick={
                     onRowClick
                       ? (e) => {

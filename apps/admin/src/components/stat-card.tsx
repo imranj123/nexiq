@@ -37,7 +37,7 @@ export function StatCard({
         <Skeleton className="h-8 w-20" />
       ) : (
         <div className="flex flex-wrap items-baseline gap-2">
-          <span className="text-3xl font-semibold tracking-tight tabular-nums">{value}</span>
+          <span className="text-display tabular-nums">{value}</span>
           {trend && Number.isFinite(trend.pct) && (
             <Badge variant={good ? "success" : "destructive"}>
               {up ? <TrendingUp /> : <TrendingDown />}

@@ -239,7 +239,12 @@ function SortableItem({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: item.id, disabled: !editable });
+  } = useSortable({
+    id: item.id,
+    disabled: !editable,
+    // Neighbours make room, and the item settles, on the default spring.
+    transition: { duration: 514, easing: "var(--ease-spring)" },
+  });
   const isText = item.kind === "layout" || !item.kind;
   const layout = (item.layout ?? {}) as { title?: string; subtitle?: string };
   return (
@@ -247,8 +252,9 @@ function SortableItem({
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        "flex items-start gap-3 rounded-2xl border bg-card p-3",
-        isDragging && "z-10 shadow-lg ring-2 ring-primary/40",
+        "flex items-start gap-3 rounded-2xl border bg-card p-3 transition-[scale,box-shadow] duration-(--spring-snappy) ease-spring",
+        // Lifted while held: a little larger, with a deeper shadow.
+        isDragging && "z-10 scale-[1.02] shadow-xl ring-2 ring-primary/40",
       )}
     >
       {editable && (

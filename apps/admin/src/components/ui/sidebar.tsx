@@ -283,8 +283,8 @@ function SidebarMenuButton({
       data-slot="sidebar-menu-button"
       data-active={isActive}
       className={cn(
-        "flex h-9 w-full items-center gap-2.5 overflow-hidden rounded-full px-3 text-left text-sm outline-hidden transition-[width,height,padding,background] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring disabled:pointer-events-none disabled:opacity-50",
-        "data-[active=true]:bg-sidebar-primary/15 data-[active=true]:font-medium data-[active=true]:text-sidebar-primary",
+        "flex h-9 w-full items-center gap-2.5 overflow-hidden rounded-full px-3 text-left text-sm outline-hidden transition-[width,height,padding,background-color,transform] active:scale-[0.98] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring disabled:pointer-events-none disabled:opacity-50",
+        "data-[active=true]:bg-sidebar-primary/15 data-[active=true]:font-medium data-[active=true]:text-sidebar-primary group-data-glide/nav:data-[active=true]:bg-transparent",
         // Collapsed, the button is a 36px circle around its icon alone: the
         // label would be squeezed to a letter and push the icon off centre.
         "group-data-[state=collapsed]:size-9 group-data-[state=collapsed]:justify-center group-data-[state=collapsed]:px-0 group-data-[state=collapsed]:[&>span]:hidden",

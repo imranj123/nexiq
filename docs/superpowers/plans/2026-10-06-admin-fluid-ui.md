@@ -114,19 +114,19 @@ UI Typography_, translated for the web) and **keep shadcn/ui**:
 
 ### Phase 3 — Shell and shared components
 
-- [ ] 3.1 **App shell.**
+- [x] 3.1 **App shell.**
   - The header becomes `material-chrome` with the scroll edge effect instead of `border-b`.
   - The sidebar's active item has a pill that glides to the new route.
   - Page content cross-fades on route change, with no slide, so the shell feels fixed.
-- [ ] 3.2 **PageHeader and StatCard.** Display and title type tokens, and hierarchy from weight,
+- [x] 3.2 **PageHeader and StatCard.** Display and title type tokens, and hierarchy from weight,
       size and leading.
-- [ ] 3.3 **ConnectedList and DataTable.**
+- [x] 3.3 **ConnectedList and DataTable.**
   - Rows highlight on press.
   - Clickable rows get a hysteresis-friendly hit area and keyboard focus rings.
-- [ ] 3.4 **EmptyState and errors.**
+- [x] 3.4 **EmptyState and errors.**
   - Clear wayfinding: where you are and what to do next.
   - Specific action labels.
-- [ ] 3.5 **Drag reorder** (playlists, layouts, menu canvas).
+- [x] 3.5 **Drag reorder** (playlists, layouts, menu canvas).
   - Lift on grab with scale and shadow.
   - Neighbours make room on the default spring.
   - Drop on a bouncy spring from the release velocity.
@@ -162,3 +162,10 @@ UI Typography_, translated for the web) and **keep shadcn/ui**:
     multi-select groups keep a highlight per item.
   - Drag to dismiss (`lib/use-drag-dismiss.ts`) is for touch and pen only. A mouse has the close
     button and Escape.
+- **Phase 3 is done.** Deviations:
+  - **Row presses.** Rows highlight on press with no scaling: they sit in a shared rounded list,
+    where a scale looks broken. The highlight lands instantly and fades on release.
+  - **Drag reorder.** This is the playlist list only. The layout editor and the menu canvas place
+    things freely and don't reorder, so they're unchanged.
+  - **Drop spring.** A drop settles on the default spring, not the bouncy one. dnd-kit uses one
+    transition for neighbours and the drop, and neighbours shouldn't bounce.
