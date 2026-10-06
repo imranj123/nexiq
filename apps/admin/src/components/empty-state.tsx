@@ -28,8 +28,10 @@ export function EmptyState({
         </div>
       )}
       <div className="space-y-1">
-        <p className="font-medium">{title}</p>
-        {description && <p className="max-w-sm text-sm text-muted-foreground">{description}</p>}
+        <p className="text-heading">{title}</p>
+        {description && (
+          <p className="max-w-sm text-sm text-balance text-muted-foreground">{description}</p>
+        )}
       </div>
       {action}
     </div>

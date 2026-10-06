@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 import { NexiqMark } from "@/components/nexiq-mark";
+import { cn } from "@/lib/utils";
 
 /**
- * The sign-in pages' frame. On wide screens: the brand panel, with a picture
- * of what NEXIQ does (a screen showing a menu, and its status), beside an
- * open form. On small ones, just the form under the badge.
+ * The sign-in pages' frame: the mark, the title and one calm sheet in the
+ * middle of the page, over slowly drifting, blurred fields of the brand's
+ * warm colours. One task, so nothing competes with it. The pieces rise in
+ * one after another; with reduced motion they and the backdrop stay still.
  */
 export function AuthLayout({
   title,
@@ -18,90 +20,93 @@ export function AuthLayout({
   footer?: ReactNode;
 }) {
   return (
-    <div className="grid min-h-svh lg:grid-cols-[1fr_1fr]">
-      <aside className="relative hidden overflow-hidden bg-primary lg:flex lg:flex-col lg:justify-between lg:gap-10 lg:p-10">
+    <div className="relative isolate grid min-h-svh place-items-center overflow-hidden px-5 py-12">
+      <Backdrop />
+      <main className="w-full max-w-[26rem]">
+        <header className="mb-8 flex flex-col items-center text-center">
+          <NexiqMark
+            className={cn(
+              "size-14 text-foreground drop-shadow-[0_6px_18px_oklch(0.6_0.17_40/0.35)]",
+              rise(0),
+            )}
+          />
+          <h1 className={cn("mt-6 text-display", rise(1))}>{title}</h1>
+          {description && (
+            <div className={cn("mt-2 text-lg text-muted-foreground", rise(1))}>{description}</div>
+          )}
+        </header>
+        {/* Bigger fields than in the console: this page is one form. */}
         <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,oklch(1_0_0/0.22),transparent_55%),radial-gradient(ellipse_at_bottom_right,oklch(0.2_0.05_40/0.45),transparent_60%)]"
-        />
-        <div className="relative flex items-center gap-2 text-primary-foreground">
-          <NexiqMark className="size-9" />
-          <span className="text-lg font-semibold tracking-tight">NEXIQ</span>
+          className={cn(
+            "grid gap-5 rounded-[1.75rem] border border-white/40 material-thick p-6 sm:p-8 dark:border-white/8",
+            "[&_[data-slot=input]]:h-11 [&_[data-slot=input]]:rounded-xl [&_[data-slot=input]]:px-3.5 [&_[data-slot=input]]:text-base",
+            rise(2),
+          )}
+        >
+          {children}
         </div>
-        <ScreenPreview />
-        <div className="relative space-y-3 text-primary-foreground">
-          <p className="max-w-md text-3xl leading-tight font-semibold tracking-tight">
-            Every screen, every venue, one console.
-          </p>
-          <p className="max-w-md text-primary-foreground/80">
-            Menus, playlists and schedules that reach your screens in seconds, and keep playing when
-            the network doesn't.
-          </p>
-        </div>
-      </aside>
-      <main className="flex items-center justify-center px-6 py-10 sm:px-10">
-        <div className="w-full max-w-md space-y-8">
-          <div className="flex items-center gap-2 lg:hidden">
-            <NexiqMark className="size-8 text-foreground" />
-            <span className="font-semibold tracking-tight">NEXIQ</span>
+        {footer && (
+          <div
+            className={cn("mt-6 text-center text-sm text-balance text-muted-foreground", rise(3))}
+          >
+            {footer}
           </div>
-          <div className="space-y-2">
-            <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
-            {description && <div className="text-muted-foreground">{description}</div>}
-          </div>
-          <div className="grid gap-5">{children}</div>
-          {footer && <div className="text-sm text-muted-foreground">{footer}</div>}
-        </div>
+        )}
       </main>
     </div>
   );
 }
 
-/**
- * A screen on its stand showing a menu board, with the two things the console
- * tells you about it. Decoration only.
- */
-function ScreenPreview() {
-  const item = (tone: string) => (
-    // The picture takes whatever height the tile has left, so it never
-    // outgrows the tile (a fixed aspect ratio did, in a short row).
-    <div className="grid min-h-0 grid-rows-[1fr_auto_auto] gap-1.5 rounded-lg bg-white/5 p-2">
-      <div className={`min-h-0 rounded-md ${tone}`} />
-      <div className="h-1.5 w-3/4 rounded-full bg-white/50" />
-      <div className="h-1.5 w-1/3 rounded-full bg-primary/80" />
-    </div>
-  );
-  return (
-    <div aria-hidden="true" className="relative mx-auto w-full max-w-lg px-6">
-      <div className="rounded-2xl border border-white/25 bg-white/10 p-2.5 shadow-2xl shadow-black/25 backdrop-blur-sm">
-        <div className="grid aspect-video grid-rows-[auto_1fr] gap-3 overflow-hidden rounded-xl bg-[oklch(0.18_0.01_50)] p-4">
-          <div className="flex items-center justify-between">
-            <div className="h-2.5 w-24 rounded-full bg-white/80" />
-            <div className="h-2 w-10 rounded-full bg-primary" />
-          </div>
-          <div className="grid min-h-0 grid-cols-3 gap-3">
-            {item("bg-gradient-to-br from-[oklch(0.75_0.15_60)] to-[oklch(0.55_0.18_35)]")}
-            {item("bg-gradient-to-br from-[oklch(0.7_0.12_140)] to-[oklch(0.45_0.1_160)]")}
-            {item("bg-gradient-to-br from-[oklch(0.72_0.14_20)] to-[oklch(0.5_0.16_10)]")}
-          </div>
-        </div>
-      </div>
-      <div className="mx-auto h-5 w-2 bg-white/20" />
-      <div className="mx-auto h-1.5 w-24 rounded-full bg-white/25" />
-      <Chip className="-top-4 left-0">
-        <span className="size-2 rounded-full bg-[oklch(0.72_0.17_150)]" /> Lobby · Online
-      </Chip>
-      <Chip className="right-0 bottom-10">Menu published · just now</Chip>
-    </div>
+const delays = [
+  "[--tw-animation-delay:0ms]",
+  "[--tw-animation-delay:70ms]",
+  "[--tw-animation-delay:140ms]",
+  "[--tw-animation-delay:210ms]",
+];
+
+/** Rises in on the default spring, the nth piece a moment after the last. */
+function rise(n: number) {
+  return cn(
+    "animate-in fade-in-0 slide-in-from-bottom-3 [--tw-animation-fill-mode:both] [--tw-duration:var(--spring)] [--tw-ease:var(--ease-spring)]",
+    delays[n],
   );
 }
 
-function Chip({ className, children }: { className: string; children: ReactNode }) {
+/**
+ * Four soft fields of warm colour drifting on long, unrelated cycles, blurred
+ * so they read as light rather than shapes, with a fine grain on top. Still
+ * under reduced motion.
+ */
+function Backdrop() {
+  const field =
+    "absolute rounded-full blur-[90px] will-change-transform motion-reduce:animate-none";
   return (
-    <div
-      className={`absolute flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-xs font-medium text-[oklch(0.2_0.006_56)] shadow-lg shadow-black/20 ${className}`}
-    >
-      {children}
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+      <div
+        className={cn(
+          field,
+          "-top-[20%] -left-[10%] size-[42rem] animate-drift-1 bg-primary/30 dark:bg-primary/22",
+        )}
+      />
+      <div
+        className={cn(
+          field,
+          "top-[30%] -right-[15%] size-[38rem] animate-drift-2 bg-[oklch(0.82_0.13_75)]/35 dark:bg-[oklch(0.62_0.13_65)]/18",
+        )}
+      />
+      <div
+        className={cn(
+          field,
+          "-bottom-[25%] left-[15%] size-[44rem] animate-drift-3 bg-[oklch(0.72_0.14_20)]/22 dark:bg-[oklch(0.5_0.15_20)]/18",
+        )}
+      />
+      <div
+        className={cn(
+          field,
+          "top-[5%] left-[45%] size-[26rem] animate-drift-4 bg-[oklch(0.78_0.08_320)]/18 dark:bg-[oklch(0.45_0.1_310)]/14",
+        )}
+      />
+      <div className="absolute inset-0 grain opacity-[0.05] mix-blend-overlay dark:opacity-[0.07]" />
     </div>
   );
 }

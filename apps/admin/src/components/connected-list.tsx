@@ -51,7 +51,7 @@ export function ConnectedRow({
         <button
           type="button"
           onClick={onClick}
-          className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
+          className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-(--quick) ease-quick hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none active:bg-muted active:duration-0"
         >
           {body}
         </button>

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { client, unwrap, type Schemas } from "@/api/client";
-import { StatCard } from "@/components/stat-card";
+import { StatCard, StatGroup } from "@/components/stat-card";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -91,7 +91,7 @@ export function OrgBilling({ orgId }: { orgId: string }) {
 
   return (
     <div className="grid gap-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <StatGroup className="sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           label="Screens"
           value={`${b.usage.devices} / ${formatLimit(e.device_limit)}`}
@@ -104,7 +104,7 @@ export function OrgBilling({ orgId }: { orgId: string }) {
           hint={`of ${formatLimit(e.storage_bytes, (n) => formatBytes(n))}`}
         />
         <StatCard label="MRR" value={formatMoney(b.mrr_cents, b.plan_detail.currency)} />
-      </div>
+      </StatGroup>
       {b.dunning !== "good" && (
         <Alert variant={b.dunning === "overdue" ? "warning" : "destructive"}>
           <AlertDescription>

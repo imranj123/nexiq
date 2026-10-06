@@ -1,12 +1,13 @@
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 
+// A card that is itself a link or button answers on press, like one.
 function Card({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card"
       className={cn(
-        "flex flex-col gap-5 rounded-2xl border bg-card py-5 text-card-foreground shadow-xs",
+        "flex flex-col gap-5 rounded-2xl border bg-card py-5 text-card-foreground shadow-xs [&:is(a,button,[role=button])]:press-surface",
         className,
       )}
       {...props}
@@ -31,7 +32,7 @@ function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-title"
-      className={cn("leading-none font-semibold", className)}
+      className={cn("leading-snug font-semibold tracking-[-0.01em]", className)}
       {...props}
     />
   );

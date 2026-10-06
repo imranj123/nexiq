@@ -58,9 +58,10 @@ export function Toaster() {
             type={t.tone === "error" ? "foreground" : "background"}
             onOpenChange={(open) => !open && dismiss(t.id)}
             className={cn(
-              "group pointer-events-auto relative flex w-full items-start gap-3 rounded-xl border bg-popover p-4 pr-9 text-popover-foreground shadow-lg",
-              "data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom-4 data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-80",
-              "data-[swipe=cancel]:translate-x-0 data-[swipe=end]:translate-x-(--radix-toast-swipe-end-x) data-[swipe=move]:translate-x-(--radix-toast-swipe-move-x) data-[swipe=move]:transition-none",
+              "group pointer-events-auto relative flex w-full items-start gap-3 rounded-xl border material-popover motion-overlay p-4 pr-9 text-popover-foreground",
+              // In from its edge; swiped away, it carries on the way it was thrown.
+              "data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom-4 data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[swipe=end]:slide-out-to-right-full",
+              "data-[swipe=cancel]:translate-x-0 data-[swipe=cancel]:transition-transform data-[swipe=cancel]:duration-(--spring-bouncy) data-[swipe=cancel]:ease-spring-bouncy data-[swipe=end]:translate-x-(--radix-toast-swipe-end-x) data-[swipe=move]:translate-x-(--radix-toast-swipe-move-x) data-[swipe=move]:transition-none",
             )}
           >
             <Icon

@@ -7,7 +7,7 @@ import { client, unwrap, type Schemas } from "@/api/client";
 import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
-import { StatCard } from "@/components/stat-card";
+import { StatCard, StatGroup } from "@/components/stat-card";
 import { OnlineBadge, StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -341,7 +341,7 @@ export function ReportsPage() {
           </ToggleGroup>
         }
       />
-      <div className="grid gap-4 sm:grid-cols-3">
+      <StatGroup className="sm:grid-cols-3">
         <StatCard
           label="Plays recorded"
           icon={BarChart3}
@@ -361,7 +361,7 @@ export function ReportsPage() {
           value={avg === undefined ? "—" : `${avg}%`}
           hint={uptime.data && `Last ${uptime.data.window_hours} hours`}
         />
-      </div>
+      </StatGroup>
       <Card>
         <CardHeader>
           <CardTitle>Uptime by screen</CardTitle>

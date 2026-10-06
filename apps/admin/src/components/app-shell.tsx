@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { Link, NavLink, Outlet, useLocation, useMatches } from "react-router-dom";
 import { CommandButton, CommandMenu, type CommandEntry } from "@/components/command-menu";
 import { UserMenu } from "@/components/user-menu";
@@ -28,6 +28,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { NexiqMark } from "@/components/nexiq-mark";
+import { useGlide } from "@/lib/use-glide";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 export interface NavItem {
@@ -116,6 +117,21 @@ function NavLinks({ nav }: { nav: NavGroup[] }) {
   );
 }
 
+/** The main navigation, with the current page's pill gliding between items. */
+function GlidingNav({ children }: { children: ReactNode }) {
+  const { listRef, pillRef } = useGlide('[data-slot="sidebar-menu-button"][data-active="true"]');
+  return (
+    <nav ref={listRef} aria-label="Main" className="group/nav relative isolate">
+      <span
+        ref={pillRef as Ref<HTMLSpanElement>}
+        aria-hidden
+        className="pointer-events-none absolute top-0 left-0 -z-10 rounded-full bg-sidebar-primary/15 opacity-0 transition-[transform,width,height] duration-(--spring) ease-spring"
+      />
+      {children}
+    </nav>
+  );
+}
+
 /**
  * The consoles' frame: a collapsible, grouped sidebar; a header with the
  * breadcrumbs, ⌘K search and the account menu; and the page.
@@ -142,6 +158,32 @@ export function AppShell({
   securityPath?: string;
 }) {
   const [searching, setSearching] = useState(false);
+  const header = useRef<HTMLElement>(null);
+  const main = useRef<HTMLDivElement>(null);
+  const { pathname } = useLocation();
+
+  // Content scrolling under the bar fades out beneath it; at the top there's
+  // nothing under it, so no edge.
+  useEffect(() => {
+    const onScroll = () => {
+      const el = header.current;
+      if (!el) return;
+      if (window.scrollY > 0) el.dataset.scrolled = "";
+      else delete el.dataset.scrolled;
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // A new page cross-fades in; the frame around it stays put. No slide, so
+  // it reads the same with reduced motion.
+  useEffect(() => {
+    main.current?.animate?.([{ opacity: 0.4 }, { opacity: 1 }], {
+      duration: 220,
+      easing: "cubic-bezier(0.2, 0, 0, 1)",
+    });
+  }, [pathname]);
   const pages = nav.flatMap((g) =>
     g.items.map((i) => ({ label: i.label, icon: i.icon, to: i.to })),
   );
@@ -163,15 +205,18 @@ export function AppShell({
             {sidebarTop}
           </SidebarHeader>
           <SidebarContent>
-            <nav aria-label="Main">
+            <GlidingNav>
               <NavLinks nav={nav} />
-            </nav>
+            </GlidingNav>
           </SidebarContent>
           {sidebarBottom && <SidebarFooter>{sidebarBottom}</SidebarFooter>}
         </Sidebar>
         <SidebarInset>
           {banner}
-          <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/80 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/70 sm:px-4">
+          <header
+            ref={header}
+            className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 px-3 material-chrome scroll-edge not-data-scrolled:after:opacity-0 after:transition-opacity after:duration-(--quick) sm:px-4"
+          >
             <SidebarTrigger />
             <Separator orientation="vertical" className="mr-1 h-5!" />
             <Crumbs />
@@ -184,9 +229,10 @@ export function AppShell({
             </div>
           </header>
           <div
+            ref={main}
             id="main"
             tabIndex={-1}
-            className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-6 outline-none sm:px-6 lg:px-8"
+            className="mx-auto w-full max-w-[1680px] flex-1 space-y-6 px-4 py-6 outline-none sm:px-6 lg:px-8 2xl:px-10"
           >
             <Outlet />
           </div>
