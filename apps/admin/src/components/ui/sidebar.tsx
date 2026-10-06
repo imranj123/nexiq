@@ -129,7 +129,9 @@ function Sidebar({ className, children, ...props }: ComponentProps<"div">) {
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
         <SheetContent
           side="left"
-          className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
+          // The sheet is portaled outside the provider, so --sidebar-width
+          // isn't set here: size it for a phone.
+          className="w-[min(85vw,22rem)] bg-sidebar p-0 text-sidebar-foreground sm:max-w-[22rem] [&>button]:hidden"
         >
           <SheetHeader className="sr-only">
             <SheetTitle>Navigation</SheetTitle>
@@ -241,7 +243,7 @@ function SidebarGroupLabel({ className, ...props }: ComponentProps<"div">) {
     <div
       data-slot="sidebar-group-label"
       className={cn(
-        "flex h-8 shrink-0 items-center rounded-md px-2 text-xs font-medium text-sidebar-foreground/60 transition-[margin,opacity] duration-200 ease-linear group-data-[state=collapsed]:-mt-8 group-data-[state=collapsed]:opacity-0",
+        "flex h-8 shrink-0 items-center rounded-md px-2 text-xs font-medium text-sidebar-foreground/60 max-md:mt-1 max-md:px-3.5 max-md:text-[0.8125rem] transition-[margin,opacity] duration-200 ease-linear group-data-[state=collapsed]:-mt-8 group-data-[state=collapsed]:opacity-0",
         className,
       )}
       {...props}
@@ -289,6 +291,8 @@ function SidebarMenuButton({
         // label would be squeezed to a letter and push the icon off centre.
         "group-data-[state=collapsed]:size-9 group-data-[state=collapsed]:justify-center group-data-[state=collapsed]:px-0 group-data-[state=collapsed]:[&>span]:hidden",
         "[&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0",
+        // On a phone: 44pt rows and body-size text, a finger's target.
+        "max-md:h-11 max-md:gap-3.5 max-md:px-3.5 max-md:text-[0.9375rem] max-md:[&>svg]:size-5",
         className,
       )}
       {...props}

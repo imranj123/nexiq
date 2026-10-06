@@ -10,12 +10,12 @@
   --radius: 0.75rem;
 
   /* Warm neutrals (stone), NEXIQ orange as the primary. */
-  --background: oklch(0.985 0.002 75);
-  --foreground: oklch(0.2 0.006 56);
+  --background: oklch(0.975 0.003 75);
+  --foreground: oklch(0.24 0.006 56);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.006 56);
+  --card-foreground: oklch(0.24 0.006 56);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0.006 56);
+  --popover-foreground: oklch(0.24 0.006 56);
   --primary: oklch(0.637 0.189 38.9);
   --primary-foreground: oklch(0.99 0.004 75);
   --secondary: oklch(0.955 0.005 75);
@@ -26,8 +26,8 @@
   --accent-foreground: oklch(0.3 0.06 40);
   --destructive: oklch(0.577 0.225 27);
   --destructive-foreground: oklch(0.99 0 0);
-  --border: oklch(0.915 0.006 75);
-  --input: oklch(0.9 0.007 75);
+  --border: oklch(0.925 0.005 75);
+  --input: oklch(0.91 0.006 75);
   --ring: oklch(0.637 0.189 38.9);
 
   /* Status tones. Online is a fixed green on purpose: an offline screen
@@ -44,8 +44,8 @@
   --chart-4: oklch(0.828 0.189 84.4);
   --chart-5: oklch(0.769 0.188 70.1);
 
-  --sidebar: oklch(0.97 0.004 75);
-  --sidebar-foreground: oklch(0.2 0.006 56);
+  --sidebar: oklch(0.965 0.004 75);
+  --sidebar-foreground: oklch(0.24 0.006 56);
   --sidebar-primary: oklch(0.637 0.189 38.9);
   --sidebar-primary-foreground: oklch(0.99 0.004 75);
   --sidebar-accent: oklch(0.93 0.008 75);
@@ -55,26 +55,26 @@
 }
 
 .dark {
-  --background: oklch(0.16 0.004 56);
-  --foreground: oklch(0.965 0.005 78);
-  --card: oklch(0.2 0.005 56);
-  --card-foreground: oklch(0.965 0.005 78);
-  --popover: oklch(0.21 0.005 56);
-  --popover-foreground: oklch(0.965 0.005 78);
-  --primary: oklch(0.684 0.18 40.3);
+  --background: oklch(0.2 0.004 56);
+  --foreground: oklch(0.92 0.005 78);
+  --card: oklch(0.235 0.005 56);
+  --card-foreground: oklch(0.92 0.005 78);
+  --popover: oklch(0.25 0.005 56);
+  --popover-foreground: oklch(0.92 0.005 78);
+  --primary: oklch(0.67 0.16 40.3);
   --primary-foreground: oklch(0.16 0.02 40);
-  --secondary: oklch(0.26 0.006 56);
-  --secondary-foreground: oklch(0.965 0.005 78);
-  --muted: oklch(0.26 0.006 56);
-  --muted-foreground: oklch(0.71 0.01 70);
+  --secondary: oklch(0.285 0.006 56);
+  --secondary-foreground: oklch(0.92 0.005 78);
+  --muted: oklch(0.285 0.006 56);
+  --muted-foreground: oklch(0.7 0.01 70);
   --accent: oklch(0.3 0.03 40);
   --accent-foreground: oklch(0.95 0.02 50);
   --destructive: oklch(0.65 0.2 25);
   /* Dark text, as on the primary: white on this red is 3.4:1, under AA. */
   --destructive-foreground: oklch(0.16 0.02 25);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 14%);
-  --ring: oklch(0.684 0.18 40.3);
+  --border: oklch(1 0 0 / 8%);
+  --input: oklch(1 0 0 / 12%);
+  --ring: oklch(0.67 0.16 40.3);
 
   --success: oklch(0.723 0.192 149.6);
   --success-foreground: oklch(0.16 0.03 150);
@@ -82,20 +82,20 @@
   --warning-foreground: oklch(0.2 0.03 70);
   --info: oklch(0.7 0.14 250);
 
-  --chart-1: oklch(0.684 0.18 40.3);
+  --chart-1: oklch(0.67 0.16 40.3);
   --chart-2: oklch(0.696 0.17 162.5);
   --chart-3: oklch(0.769 0.188 70.1);
   --chart-4: oklch(0.627 0.265 303.9);
   --chart-5: oklch(0.645 0.246 16.4);
 
-  --sidebar: oklch(0.185 0.005 56);
-  --sidebar-foreground: oklch(0.965 0.005 78);
-  --sidebar-primary: oklch(0.684 0.18 40.3);
+  --sidebar: oklch(0.215 0.005 56);
+  --sidebar-foreground: oklch(0.92 0.005 78);
+  --sidebar-primary: oklch(0.67 0.16 40.3);
   --sidebar-primary-foreground: oklch(0.16 0.02 40);
-  --sidebar-accent: oklch(0.26 0.006 56);
-  --sidebar-accent-foreground: oklch(0.965 0.005 78);
+  --sidebar-accent: oklch(0.285 0.006 56);
+  --sidebar-accent-foreground: oklch(0.92 0.005 78);
   --sidebar-border: oklch(1 0 0 / 8%);
-  --sidebar-ring: oklch(0.684 0.18 40.3);
+  --sidebar-ring: oklch(0.67 0.16 40.3);
 }
 
 @theme inline {
@@ -300,6 +300,11 @@
   }
   body {
     @apply bg-background text-foreground font-sans antialiased;
+  }
+  /* Selected text is tinted with the accent, not painted over with it. */
+  ::selection {
+    background-color: color-mix(in oklch, var(--primary) 30%, transparent);
+    color: inherit;
   }
   /* Tabular numbers wherever figures line up. */
   .tabular {

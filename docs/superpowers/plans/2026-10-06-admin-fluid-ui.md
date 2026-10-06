@@ -185,3 +185,16 @@ UI Typography_, translated for the web) and **keep shadcn/ui**:
       motion only writes `element.style` through the CSSOM, which `style-src` allows.
     - Reduced transparency can't be emulated by Playwright; check it by hand.
   - **4.3** (the slow-motion Performance-panel review) is still to do.
+- **Review round 1** (feedback on the running console):
+  - **Contrast softened, hues kept.** Dark background 0.16 → 0.2, ink 0.965 → 0.92, orange
+    chroma 0.18 → 0.16. Light uses Apple's grouped grey (0.975) with softer ink (0.24). Text
+    selection is tinted, not solid.
+  - **Wide screens.** The content cap is 1680px, up from 1280px (`max-w-7xl`), which left wide
+    empty margins.
+  - **Phone drawer.** It was content-width, because the portaled sheet never got
+    `--sidebar-width`. It is now `min(85vw, 22rem)` with 44pt rows and body-size text.
+  - **Sign-in.**
+    - The split brand panel is gone. One centred sheet (`material-thick`) sits under the app icon
+      over a faint brand glow, with larger fields, and it rises in on a spring.
+    - All auth pages share it: login, simple pages, the org picker and signup.
+  - **Touch hit areas.** Icon buttons reach 44pt on coarse pointers, invisibly.

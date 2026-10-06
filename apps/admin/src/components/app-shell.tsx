@@ -232,7 +232,7 @@ export function AppShell({
             ref={main}
             id="main"
             tabIndex={-1}
-            className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-6 outline-none sm:px-6 lg:px-8"
+            className="mx-auto w-full max-w-[1680px] flex-1 space-y-6 px-4 py-6 outline-none sm:px-6 lg:px-8 2xl:px-10"
           >
             <Outlet />
           </div>
