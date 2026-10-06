@@ -206,3 +206,12 @@ UI Typography_, translated for the web) and **keep shadcn/ui**:
     - A fine grain (an inline SVG; the CSP allows `data:` images) removes the banding.
     - Reduced motion holds it still, which the browser pass confirmed.
   - **The entrance.** The mark, the title, the sheet and the footer rise in 70ms apart.
+- **Review round 3: palette.**
+  - **The palette.** Color Hunt's orange and black: cream `#faf3e1`, sand `#f5e7c6`, orange
+    `#ff6d1f` and charcoal `#222222`. It is one of the most-liked in that tag (2,875 likes).
+  - **Light:** cream page, cream-white cards, sand for quiet surfaces, charcoal ink.
+  - **Dark:** charcoal page, dimmed cream ink at 12.2:1, against about 17:1 for pure white on
+    black.
+  - **Orange fills** carry charcoal text (5.65:1). White on this orange is 2.82:1, under AA.
+  - **Orange as text on cream** uses `--primary-ink` (`#c2470a`, 4.52:1). Every pairing passes
+    AA.

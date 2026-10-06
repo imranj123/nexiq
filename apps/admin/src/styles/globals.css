@@ -9,26 +9,28 @@
 :root {
   --radius: 0.75rem;
 
-  /* Warm neutrals (stone), NEXIQ orange as the primary. */
-  --background: oklch(0.975 0.003 75);
-  --foreground: oklch(0.24 0.006 56);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.24 0.006 56);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.24 0.006 56);
-  --primary: oklch(0.637 0.189 38.9);
-  --primary-foreground: oklch(0.99 0.004 75);
-  --secondary: oklch(0.955 0.005 75);
-  --secondary-foreground: oklch(0.25 0.006 56);
-  --muted: oklch(0.955 0.005 75);
-  --muted-foreground: oklch(0.52 0.012 58);
-  --accent: oklch(0.945 0.018 50);
-  --accent-foreground: oklch(0.3 0.06 40);
+  /* Color Hunt's orange-and-black palette: cream #faf3e1, sand #f5e7c6,
+     orange #ff6d1f, charcoal #222222. Orange fills carry charcoal text (white
+     on this orange is under AA). Orange *text* on cream uses --primary-ink. */
+  --background: #faf3e1;
+  --foreground: #222222;
+  --card: #fffcf5;
+  --card-foreground: #222222;
+  --popover: #fffcf5;
+  --popover-foreground: #222222;
+  --primary: #ff6d1f;
+  --primary-foreground: #222222;
+  --secondary: #f5e7c6;
+  --secondary-foreground: #222222;
+  --muted: #f5e7c6;
+  --muted-foreground: #6b6355;
+  --accent: #fbdcc4;
+  --accent-foreground: #7a3410;
   --destructive: oklch(0.577 0.225 27);
   --destructive-foreground: oklch(0.99 0 0);
-  --border: oklch(0.925 0.005 75);
-  --input: oklch(0.91 0.006 75);
-  --ring: oklch(0.637 0.189 38.9);
+  --border: #eadcb8;
+  --input: #e3d3ab;
+  --ring: #ff6d1f;
 
   /* Status tones. Online is a fixed green on purpose: an offline screen
      must never read as fine because the theme happens to be green. */
@@ -38,43 +40,45 @@
   --warning-foreground: oklch(0.2 0.02 58);
   --info: oklch(0.6 0.15 250);
 
-  --chart-1: oklch(0.637 0.189 38.9);
+  --chart-1: #ff6d1f;
   --chart-2: oklch(0.6 0.118 184.7);
   --chart-3: oklch(0.398 0.07 227.4);
   --chart-4: oklch(0.828 0.189 84.4);
   --chart-5: oklch(0.769 0.188 70.1);
 
-  --sidebar: oklch(0.965 0.004 75);
-  --sidebar-foreground: oklch(0.24 0.006 56);
-  --sidebar-primary: oklch(0.637 0.189 38.9);
-  --sidebar-primary-foreground: oklch(0.99 0.004 75);
-  --sidebar-accent: oklch(0.93 0.008 75);
-  --sidebar-accent-foreground: oklch(0.2 0.006 56);
-  --sidebar-border: oklch(0.915 0.006 75);
-  --sidebar-ring: oklch(0.637 0.189 38.9);
+  --sidebar: #f6ecd4;
+  --sidebar-foreground: #222222;
+  --sidebar-primary: #ff6d1f;
+  --sidebar-primary-foreground: #222222;
+  --sidebar-accent: #efe0bc;
+  --sidebar-accent-foreground: #222222;
+  --sidebar-border: #eadcb8;
+  --sidebar-ring: #ff6d1f;
+  --primary-ink: #c2470a;
 }
 
 .dark {
-  --background: oklch(0.2 0.004 56);
-  --foreground: oklch(0.92 0.005 78);
-  --card: oklch(0.235 0.005 56);
-  --card-foreground: oklch(0.92 0.005 78);
-  --popover: oklch(0.25 0.005 56);
-  --popover-foreground: oklch(0.92 0.005 78);
-  --primary: oklch(0.67 0.16 40.3);
-  --primary-foreground: oklch(0.16 0.02 40);
-  --secondary: oklch(0.285 0.006 56);
-  --secondary-foreground: oklch(0.92 0.005 78);
-  --muted: oklch(0.285 0.006 56);
-  --muted-foreground: oklch(0.7 0.01 70);
-  --accent: oklch(0.3 0.03 40);
-  --accent-foreground: oklch(0.95 0.02 50);
+  /* Charcoal page, cream ink (dimmed, so it never glares), the same orange. */
+  --background: #222222;
+  --foreground: #e9e1cf;
+  --card: #2a2a2a;
+  --card-foreground: #e9e1cf;
+  --popover: #2f2f2f;
+  --popover-foreground: #e9e1cf;
+  --primary: #ff6d1f;
+  --primary-foreground: #222222;
+  --secondary: #333333;
+  --secondary-foreground: #e9e1cf;
+  --muted: #333333;
+  --muted-foreground: #a39b8a;
+  --accent: #4a2e1f;
+  --accent-foreground: #ffd9c2;
   --destructive: oklch(0.65 0.2 25);
   /* Dark text, as on the primary: white on this red is 3.4:1, under AA. */
   --destructive-foreground: oklch(0.16 0.02 25);
-  --border: oklch(1 0 0 / 8%);
-  --input: oklch(1 0 0 / 12%);
-  --ring: oklch(0.67 0.16 40.3);
+  --border: rgb(250 243 225 / 8%);
+  --input: rgb(250 243 225 / 12%);
+  --ring: #ff6d1f;
 
   --success: oklch(0.723 0.192 149.6);
   --success-foreground: oklch(0.16 0.03 150);
@@ -82,20 +86,21 @@
   --warning-foreground: oklch(0.2 0.03 70);
   --info: oklch(0.7 0.14 250);
 
-  --chart-1: oklch(0.67 0.16 40.3);
+  --chart-1: #ff6d1f;
   --chart-2: oklch(0.696 0.17 162.5);
   --chart-3: oklch(0.769 0.188 70.1);
   --chart-4: oklch(0.627 0.265 303.9);
   --chart-5: oklch(0.645 0.246 16.4);
 
-  --sidebar: oklch(0.215 0.005 56);
-  --sidebar-foreground: oklch(0.92 0.005 78);
-  --sidebar-primary: oklch(0.67 0.16 40.3);
-  --sidebar-primary-foreground: oklch(0.16 0.02 40);
-  --sidebar-accent: oklch(0.285 0.006 56);
-  --sidebar-accent-foreground: oklch(0.92 0.005 78);
-  --sidebar-border: oklch(1 0 0 / 8%);
-  --sidebar-ring: oklch(0.67 0.16 40.3);
+  --sidebar: #1d1d1d;
+  --sidebar-foreground: #e9e1cf;
+  --sidebar-primary: #ff6d1f;
+  --sidebar-primary-foreground: #222222;
+  --sidebar-accent: #2e2e2e;
+  --sidebar-accent-foreground: #e9e1cf;
+  --sidebar-border: rgb(250 243 225 / 7%);
+  --sidebar-ring: #ff6d1f;
+  --primary-ink: #ff6d1f;
 }
 
 @theme inline {
@@ -532,4 +537,12 @@
   .material-thick {
     background-color: var(--card);
   }
+}
+
+/* Orange as text (links, the current nav item) takes the ink shade: the fill
+   orange is too light to read on cream. Unlayered, so it wins over the
+   utility it refines. */
+.text-primary,
+.text-sidebar-primary {
+  color: var(--primary-ink);
 }
