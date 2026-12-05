@@ -42,6 +42,9 @@ export function DeviceDetailView({
   busy,
   layoutOptions,
   playlistOptions,
+  outputOptions,
+  outputControls,
+  onAssignOutput,
   onRename,
   onAssign,
   onReboot,
@@ -51,6 +54,9 @@ export function DeviceDetailView({
   update,
   lastUpdate,
   onOpenUpdate,
+  onChangeWifi,
+  onHomePreferences,
+  onSystemSettings,
   onOpenLayout,
   onBack,
 }: DeviceDetailViewProps) {
@@ -59,18 +65,31 @@ export function DeviceDetailView({
   const [confirmingReboot, setConfirmingReboot] = useState(false);
   const [rebootSent, setRebootSent] = useState(false);
   const [remoteOpen, setRemoteOpen] = useState(false);
+  const [remoteOutput, setRemoteOutput] = useState<string>();
+  const [outputPicker, setOutputPicker] = useState<string | null>(null);
   const [remoteNote, setRemoteNote] = useState("");
-  const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
 
-  const openRemote = (open: boolean) => {
+  const openRemote = (open: boolean, output?: string) => {
+    if (open) setRemoteOutput(output);
     setRemoteOpen(open);
-    onRemoteOpen(open);
+    // Bluetooth carries the screen's own keys; an HDMI output's go through the cloud.
+    onRemoteOpen(open && !output);
   };
 
-  async function remote(action: RemoteAction) {
-    const result = await onRemote(action);
-    if (result !== "queued") return;
-    setRemoteNote("The screen is offline. This waits until it is back.");
+  async function remote(action: RemoteAction, output?: string) {
+    const result = await onRemote(action, output);
+    setRemoteNote(
+      result === "completed"
+        ? "Completed by the screen."
+        : result === "sent"
+          ? "Delivered to the screen."
+          : result === "queued"
+            ? "The screen is offline. This waits until it is back."
+            : "Not delivered. Try again while connected.",
+    );
     if (noteTimer.current) clearTimeout(noteTimer.current);
     noteTimer.current = setTimeout(() => setRemoteNote(""), 2500);
   }
@@ -111,6 +130,7 @@ export function DeviceDetailView({
   const hasTelemetry = !!tel && Object.keys(tel).length > 0;
   const health = deviceHealth(tel);
   const software = describeUpdate(update, device.online, lastUpdate);
+  const identifiable = device.online && device.capabilities.includes("identify.output") ? health.activeHDMI : [];
   const rename = () => {
     if (name.trim()) void onRename(name.trim());
   };
@@ -157,10 +177,22 @@ export function DeviceDetailView({
           />
           <RemoteSheet
             visible={remoteOpen}
+            output={remoteOutput}
             note={remoteNote}
-            onPress={(action) => void remote(action)}
-            via={remoteVia}
+            onPress={(action) => void remote(action, remoteOutput)}
+            via={remoteOutput ? "internet" : remoteVia}
             onDismiss={() => openRemote(false)}
+          />
+          <M3Picker
+            visible={outputPicker !== null}
+            title={outputPicker ?? "HDMI assignment"}
+            options={outputOptions}
+            value={outputControls.find(({ port }) => port === outputPicker)?.selected ?? null}
+            onChange={(id) => outputPicker && void onAssignOutput?.(outputPicker, id)}
+            onDismiss={() => setOutputPicker(null)}
+            icon={require("@/assets/icons/monitor.xml")}
+            emptyTitle="No published content"
+            emptyBody="Publish a playlist or layout before assigning it."
           />
         </>
       }
@@ -233,58 +265,106 @@ export function DeviceDetailView({
         </>
       ) : null}
 
-      {software ? (
-        <>
-          <M3Section label="Software" />
-          <M3Row
-            index={0}
-            count={1}
-            title={software.title}
-            meta={software.caption}
-            onPress={onOpenUpdate}
-            caption={software.teaser && !software.outcome ? `New: ${software.teaser}` : undefined}
-            badge={
-              software.available
-                ? { label: "Update", tone: "warning" }
-                : undefined
-            }
-          />
-          {software.steps?.map((step, index, steps) => (
-            <M3Row
-              key={step.label}
-              index={index}
-              count={steps.length}
-              title={step.label}
-              meta={step.state === "done" ? "Done" : step.state === "active" ? "Now" : "Next"}
-              actions={
-                step.progress != null ? <M3Meter label={step.label} pct={step.progress * 100} /> : undefined
-              }
-            />
-          ))}
-          {software.outcome ? (
-            <M3Row
-              index={0}
-              count={1}
-              title={software.outcome.title}
-              meta={software.outcome.body}
-              caption={software.outcome.detail}
-              badge={{
-                label: software.outcome.tone === "error" ? "Failed" : "Done",
-                tone: software.outcome.tone === "error" ? "warning" : "positive",
-              }}
-            />
-          ) : null}
-          {software.available ? (
-            <M3Button
-              title={software.outcome?.tone === "error" ? "Try again" : "See what's new"}
-              onPress={onOpenUpdate}
-            />
-          ) : null}
-        </>
+      <M3Section label="Software" />
+      <M3Row
+        index={0}
+        count={1}
+        title={software?.title ?? "Software Update"}
+        meta={software?.caption ?? "Versions, downloads and update history"}
+        leadingIcon={require("@/assets/icons/system_update.xml")}
+        onPress={onOpenUpdate}
+        caption={software?.teaser && !software.outcome ? `New: ${software.teaser}` : undefined}
+        badge={
+          software?.available
+            ? { label: "Update", tone: "warning" }
+            : undefined
+        }
+      />
+      {software?.steps?.map((step, index, steps) => (
+        <M3Row
+          key={step.label}
+          index={index}
+          count={steps.length}
+          title={step.label}
+          meta={step.state === "done" ? "Done" : step.state === "active" ? "Now" : "Next"}
+          actions={
+            step.progress != null ? <M3Meter label={step.label} pct={step.progress * 100} /> : undefined
+          }
+        />
+      ))}
+      {software?.outcome ? (
+        <M3Row
+          index={0}
+          count={1}
+          title={software.outcome.title}
+          meta={software.outcome.body}
+          caption={software.outcome.detail}
+          badge={{
+            label: software.outcome.tone === "error" ? "Failed" : "Done",
+            tone: software.outcome.tone === "error" ? "warning" : "positive",
+          }}
+        />
+      ) : null}
+      {software?.available ? (
+        <M3Button
+          title={software.outcome?.tone === "error" ? "Try again" : "See what's new"}
+          onPress={onOpenUpdate}
+        />
       ) : null}
 
       <M3Section label="Remote" />
       <M3Button title="Open remote" onPress={() => openRemote(true)} />
+      {onChangeWifi ? (
+        <M3Row
+          index={0}
+          count={1}
+          title="Wi-Fi"
+          meta={health.ssid ? `On ${health.ssid} · Change` : "Change the network"}
+          onPress={onChangeWifi}
+        />
+      ) : null}
+
+      {outputControls.length > 0 || identifiable.length > 0 ? (
+        <>
+          <M3Section label="HDMI outputs" />
+          {onAssignOutput
+            ? outputControls.map(({ port, label }) => (
+                <M3PickerRow key={port} label={port} value={label} onPress={() => { if (!busy) setOutputPicker(port); }} />
+              ))
+            : null}
+          {outputControls.filter(({ remote }) => remote).map(({ port }) => (
+            <M3Button key={port} title={`Remote · ${port}`} variant="outlined" onPress={() => openRemote(true, port)} />
+          ))}
+          {identifiable.map((port) => (
+            <M3Button key={port} title={`Identify ${port}`} variant="outlined" onPress={() => void remote("identify", port)} />
+          ))}
+          {!remoteOpen && remoteNote ? <M3Row title={remoteNote} index={0} count={1} /> : null}
+        </>
+      ) : null}
+
+      {onSystemSettings || onHomePreferences ? (
+        <>
+          <M3Section label="System" />
+          {onSystemSettings ? (
+            <M3Row
+              index={0}
+              count={onHomePreferences ? 2 : 1}
+              title="Display & recovery"
+              meta="Display mode, outputs, management and recovery"
+              onPress={onSystemSettings}
+            />
+          ) : null}
+          {onHomePreferences ? (
+            <M3Row
+              index={onSystemSettings ? 1 : 0}
+              count={onSystemSettings ? 2 : 1}
+              title="Home preferences"
+              meta="What the TV's Home shows, and in which order"
+              onPress={onHomePreferences}
+            />
+          ) : null}
+        </>
+      ) : null}
 
       <M3Section label="Name" />
       <M3Field

@@ -6,12 +6,8 @@ import { refreshPalette } from "./material";
 /**
  * Keeps the app's colours in step with the system palette.
  *
- * Returns a revision that changes whenever the palette did. Use it as a `key`
- * on the navigator: React Navigation holds screen content in a `StaticContainer`
- * that deliberately will not re-render just because an ancestor did, so a plain
- * re-render reaches the chrome and leaves the focused screen on its old colours.
- * Remounting is also what Android does by default on a theme change — this app
- * only opts out of it via `configChanges` in the manifest.
+ * Returns the context revision consumed by each route. This updates native
+ * surfaces without discarding navigation state or unsaved edits.
  *
  * Returning to the foreground is the signal, because changing the colour means
  * leaving for Settings or the wallpaper picker. `Appearance` covers a
@@ -33,12 +29,20 @@ export function useSystemPalette(): number {
 
     let pending: ReturnType<typeof setTimeout> | undefined;
     const app = AppState.addEventListener("change", (state) => {
-      if (state === "active") pending = settle();
+      if (state === "active") {
+        clearTimeout(pending);
+        pending = settle();
+      }
     });
     const appearance = Appearance.addChangeListener(sync);
     // A manual Light/Dark choice takes the same path as a system one, so there
     // is a single way colours ever change.
-    const chosen = onAppearanceChoiceChange(sync);
+    const chosen = onAppearanceChoiceChange(() => {
+      refreshPalette();
+      // Scheme changes also affect native hosts/chrome, even when role values
+      // remain the same (for example a temporarily unavailable native palette).
+      setRevision((current) => current + 1);
+    });
 
     return () => {
       if (pending) clearTimeout(pending);

@@ -1,3 +1,4 @@
+import { usePaletteRevision } from "@/theme/palette-revision";
 import { useState } from "react";
 import { useRouter } from "expo-router";
 import { M3Button, M3Dialog, M3Row, M3Screen, M3Section } from "@/components/m3";
@@ -26,6 +27,7 @@ const WHAT_HAPPENS = [
  * then a last confirmation.
  */
 export default function DeleteAccountScreen() {
+  usePaletteRevision();
   const router = useRouter();
   const { me, signOut } = useAuth();
   const [password, setPassword] = useState("");

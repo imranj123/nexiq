@@ -1,3 +1,4 @@
+import { useAccessibilityPreferences } from "@/lib/use-accessibility-preferences";
 import { useState } from "react";
 import { Linking, StyleSheet, useWindowDimensions, View } from "react-native";
 import {
@@ -18,6 +19,7 @@ import {
   accessibilityLabel,
   Animation,
   animation,
+  background,
   autocorrectionDisabled,
   buttonStyle,
   font,
@@ -27,13 +29,13 @@ import {
   lineLimit,
   multilineTextAlignment,
   padding,
+  shapes,
   submitLabel,
   textInputAutocapitalization,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
 import { PAIRING_CODE_LENGTH, type WifiNetwork } from "@/lib/api";
-import { resolvedScheme } from "@/theme/appearance";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 import {
   setupFlow,
   type AddScreenViewProps,
@@ -45,7 +47,7 @@ import { FILL } from "./shared";
 
 /** Success keeps the system green, never the accent. */
 const DONE = "#34c759";
-const TURN = Animation.easeInOut({ duration: 0.3 });
+const TURN = Animation.spring({ duration: 0.35, bounce: 0.1 });
 /** The card's inset from the screen, and the content's inset from the card. */
 const SHEET_INSET = 8;
 const PADDING = 24;
@@ -70,7 +72,9 @@ const PADDING = 24;
  * close button in the corner, as system setup cards are.
  */
 export function AddScreenView(props: AddScreenViewProps) {
+  const palette = usePalette();
   const { pairing, ble, mode, onModeChange, onClose, onViewScreen } = props;
+  const { reducedMotion } = useAccessibilityPreferences();
   const { width } = useWindowDimensions();
   const contentWidth = width - SHEET_INSET * 2 - PADDING * 2;
   const flow = setupFlow(props);
@@ -82,7 +86,7 @@ export function AddScreenView(props: AddScreenViewProps) {
 
   return (
     <View style={styles.fill}>
-      <Host style={styles.fill} colorScheme={resolvedScheme()}>
+      <Host style={styles.fill} colorScheme={palette.scheme}>
         <VStack spacing={0} modifiers={[tint(palette.primary)]}>
           <ScrollView>
             <VStack
@@ -90,7 +94,7 @@ export function AddScreenView(props: AddScreenViewProps) {
               modifiers={[
                 frame({ maxWidth: FILL }),
                 padding({ horizontal: PADDING, bottom: 24 }),
-                animation(TURN, stepIndex(step)),
+                ...(!reducedMotion ? [animation(TURN, stepIndex(step))] : []),
               ]}
             >
               {/* Inside the scroll view: a strip along the card's top edge
@@ -143,6 +147,18 @@ export function AddScreenView(props: AddScreenViewProps) {
               {step === "joining" ? <JoiningStep flow={flow} /> : null}
               {step === "pair" ? (
                 <PairStep flow={flow} width={contentWidth} />
+              ) : null}
+              {step === "recovery-ready" ? (
+                <>
+                  <Heading
+                    symbol="checkmark.circle.fill"
+                    title="Recovery Wi-Fi Is Ready"
+                    body="The screen can download its repair. Keep it powered on, then add it again after it restarts."
+                  />
+                  <Button onPress={onClose}>
+                    <Text>Done</Text>
+                  </Button>
+                </>
               ) : null}
               {step === "done" && flow.paired ? (
                 <DoneStep
@@ -491,6 +507,8 @@ function LinkField({
   initial: string;
   onChange: (text: string) => void;
 }) {
+  const palette = usePalette();
+  const { reducedTransparency } = useAccessibilityPreferences();
   const text = useNativeState(initial);
   return (
     <TextField
@@ -499,7 +517,7 @@ function LinkField({
       onTextChange={onChange}
       modifiers={[
         padding({ horizontal: 20, vertical: 16 }),
-        glassEffect({ glass: { variant: "regular" }, shape: "capsule" }),
+        reducedTransparency ? background(palette.surfaceContainerHigh, shapes.capsule()) : glassEffect({ glass: { variant: "regular" }, shape: "capsule" }),
         textInputAutocapitalization("never"),
         autocorrectionDisabled(),
       ]}

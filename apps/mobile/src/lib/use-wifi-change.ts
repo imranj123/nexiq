@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, changeDeviceWifi, getDevice, sealingKey, type Device, type WifiNetwork } from "@/lib/api";
+import { authorizeBleManagement } from "@/lib/ble/management";
 import { findOwnedScreen } from "@/lib/ble/owner";
 import { ensureBluetooth } from "@/lib/ble/permissions";
 import { randomBytes } from "@/lib/ble/radio";
@@ -278,6 +279,9 @@ export function useWifiChange(device: Device | null) {
       try {
         const s = session.current;
         if (s) {
+          // OS 1 screens ask an owner or admin to approve management before a
+          // network change; joining is that confirmation.
+          await authorizeBleManagement(s, s.info);
           listen(s, ssid, since);
           // The step first: an event can arrive before the reply's await resumes.
           setStep("switching");

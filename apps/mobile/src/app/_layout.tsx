@@ -3,15 +3,18 @@ import * as SplashScreen from "expo-splash-screen";
 import * as SystemUI from "expo-system-ui";
 import { AppState, LogBox } from "react-native";
 import { M3Launch, M3Offline } from "@/components/m3";
+import { NavigationTheme } from "@/components/navigation-theme";
 import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { managementPath, takeManagementLink } from "@/lib/management-link";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { isCached } from "@/lib/screen-cache";
 import { startCrashReporting } from "@/lib/crash-reporting";
 import { useVersionGate } from "@/lib/version-gate";
-import { loadAppearanceChoice, resolvedScheme } from "@/theme/appearance";
-import { palette } from "@/theme/material";
+import { loadAppearanceChoice } from "@/theme/appearance";
+import { usePalette } from "@/theme/use-palette";
 import { useSystemPalette } from "@/theme/use-system-palette";
+import { PaletteRevisionContext } from "@/theme/palette-revision";
 
 /**
  * Dev-only noise from Expo's own "Bundling…" banner (`expo/.../DevLoadingView`):
@@ -20,7 +23,9 @@ import { useSystemPalette } from "@/theme/use-system-palette";
  * uses it and release builds don't include the banner. Remove once the SDK 58
  * preview is final.
  */
-LogBox.ignoreLogs(["Sending `onAnimatedValueUpdate` with no listeners registered."]);
+LogBox.ignoreLogs([
+  "Sending `onAnimatedValueUpdate` with no listeners registered.",
+]);
 
 startCrashReporting();
 
@@ -33,13 +38,6 @@ startCrashReporting();
 SplashScreen.preventAutoHideAsync().catch(() => {
   // Already hidden, or the module is unavailable; nothing to recover from.
 });
-
-/**
- * How long the launch screen stays up once there is something to show. The
- * session resolves in ~100ms, so without this the glow is gone before it
- * registers — the cost is a deliberate beat on every cold start.
- */
-const LAUNCH_HOLD_MS = 1400;
 
 /** While the cloud can't be reached, how often the app tries again by itself. */
 const OFFLINE_RETRY_MS = 5000;
@@ -79,14 +77,11 @@ function AuthGate({ children }: { children: ReactNode }) {
   const { checking, check } = useReconnect(offline, reconnect);
   const segments = useSegments();
   const router = useRouter();
-  const [held, setHeld] = useState(false);
   const { outdated, storeUrl } = useVersionGate();
 
   useEffect(() => {
     // Our launch screen is mounted now, so the native splash can step aside.
     void SplashScreen.hideAsync().catch(() => {});
-    const timer = setTimeout(() => setHeld(true), LAUNCH_HOLD_MS);
-    return () => clearTimeout(timer);
   }, []);
 
   useEffect(() => {
@@ -94,7 +89,10 @@ function AuthGate({ children }: { children: ReactNode }) {
     // updated.
     if (outdated) {
       if ((segments as string[])[0] !== "update-required") {
-        router.replace({ pathname: "/update-required", params: storeUrl ? { store: storeUrl } : {} } as never);
+        router.replace({
+          pathname: "/update-required",
+          params: storeUrl ? { store: storeUrl } : {},
+        } as never);
       }
       return;
     }
@@ -109,17 +107,20 @@ function AuthGate({ children }: { children: ReactNode }) {
     if (stage === "signed-out") {
       if (!inAuth || authScreen !== "login") router.replace("/(auth)/login");
     } else if (stage === "second-factor") {
-      if (authScreen !== "second-factor") router.replace("/(auth)/second-factor");
+      if (authScreen !== "second-factor")
+        router.replace("/(auth)/second-factor");
     } else if (stage === "choose-org") {
       if (authScreen !== "organization") router.replace("/(auth)/organization");
     } else if (!onboarded) {
       if (!inOnboarding) router.replace("/(onboarding)");
     } else if (inAuth) {
-      router.replace("/(app)/(tabs)/(fleet)");
+      const management = takeManagementLink();
+      if (management) router.replace(managementPath(management) as never);
+      else router.replace("/(app)/(tabs)/(fleet)");
     }
   }, [ready, stage, onboarded, segments, router, outdated, storeUrl]);
 
-  if (!ready || !held) {
+  if (!ready) {
     return <M3Launch />;
   }
 
@@ -133,10 +134,9 @@ function AuthGate({ children }: { children: ReactNode }) {
 }
 
 export default function RootLayout() {
-  // Material You follows the wallpaper, so the palette can change while the app
-  // is backgrounded. Remounting the navigator is what makes the new colours
-  // reach screens that are already rendered.
+  // Routes subscribe to the revision, preserving navigation and drafts when colours change.
   const paletteRevision = useSystemPalette();
+  const palette = usePalette(paletteRevision);
 
   // The stored light/dark choice is read before anything draws. The native
   // splash is still up at this point (`preventAutoHideAsync` above), so the
@@ -159,31 +159,37 @@ export default function RootLayout() {
 
   return (
     <AuthProvider>
-      {/* From the app's own theme, not the phone's: "auto" follows the
-          system, so a dark app on a light phone got dark icons on a dark bar.
-          Keyed on the palette revision, like the navigator, so a theme
-          change re-applies it. */}
-      <StatusBar key={paletteRevision} style={resolvedScheme() === "dark" ? "light" : "dark"} />
-      <AuthGate>
-        <Stack
-          key={paletteRevision}
-          screenOptions={{
-            headerStyle: { backgroundColor: palette.background },
-            headerTintColor: palette.onSurface,
-            headerTitleStyle: {
-              fontWeight: "600",
-            },
-            headerShadowVisible: false,
-            contentStyle: { backgroundColor: palette.background },
-          }}
-        >
-          <Stack.Screen name="index" options={{ headerShown: false }} />
-          <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-          <Stack.Screen name="(onboarding)" options={{ headerShown: false }} />
-          <Stack.Screen name="(app)" options={{ headerShown: false }} />
-          <Stack.Screen name="update-required" options={{ headerShown: false, gestureEnabled: false }} />
-        </Stack>
-      </AuthGate>
+      {/* Chrome follows the app appearance; context updates mounted routes. */}
+      <StatusBar style={palette.scheme === "dark" ? "light" : "dark"} />
+      <PaletteRevisionContext.Provider value={paletteRevision}>
+        <NavigationTheme>
+          <AuthGate>
+            <Stack
+              screenOptions={{
+                headerStyle: { backgroundColor: palette.background },
+                headerTintColor: palette.onSurface,
+                headerTitleStyle: {
+                  fontWeight: "600",
+                },
+                headerShadowVisible: false,
+                contentStyle: { backgroundColor: palette.background },
+              }}
+            >
+              <Stack.Screen name="index" options={{ headerShown: false }} />
+              <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+              <Stack.Screen
+                name="(onboarding)"
+                options={{ headerShown: false }}
+              />
+              <Stack.Screen name="(app)" options={{ headerShown: false }} />
+              <Stack.Screen
+                name="update-required"
+                options={{ headerShown: false, gestureEnabled: false }}
+              />
+            </Stack>
+          </AuthGate>
+        </NavigationTheme>
+      </PaletteRevisionContext.Provider>
     </AuthProvider>
   );
 }

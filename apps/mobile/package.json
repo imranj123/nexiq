@@ -3,6 +3,7 @@
   "main": "expo-router/entry",
   "version": "1.0.0",
   "private": true,
+  "author": "Arshad Aiyoob (https://github.com/arshadaiyoob)",
   "scripts": {
     "start": "expo start",
     "android": "bash scripts/run-android.sh",
@@ -30,7 +31,7 @@
     "expo-constants": "~58.0.6",
     "expo-device": "~58.0.2",
     "expo-font": "~58.0.2",
-    "expo-haptics": "58.0.2",
+    "expo-haptics": "~58.0.3",
     "expo-image": "~58.0.6",
     "expo-image-picker": "~58.0.7",
     "expo-linking": "~58.0.7",
@@ -81,13 +82,26 @@
       "/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|@noble))",
       "/node_modules/react-native-reanimated/plugin/",
       "/node_modules/@react-native/babel-preset/"
-    ]
+    ],
+    "moduleNameMapper": {
+      "^@/assets/(.*)$": "<rootDir>/assets/$1"
+    },
+    "transform": {
+      "^.+\\.xml$": "jest-expo/src/preset/assetFileTransformer.js"
+    }
   },
   "expo": {
     "install": {
       "exclude": [
         "@sentry/react-native"
       ]
+    },
+    "autolinking": {
+      "android": {
+        "buildFromSource": [
+          "expo-ui"
+        ]
+      }
     }
   }
 }

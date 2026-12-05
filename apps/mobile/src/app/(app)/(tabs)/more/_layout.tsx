@@ -1,3 +1,4 @@
+import { usePalette } from "@/theme/use-palette";
 import { Stack } from "expo-router";
 import { stackScreenOptions, tabRootOptions } from "@/components/stack-options";
 
@@ -6,8 +7,9 @@ import { stackScreenOptions, tabRootOptions } from "@/components/stack-options";
  * carry none. On Android the header is off and the screen draws its own.
  */
 export default function MoreLayout() {
+  const palette = usePalette();
   return (
-    <Stack screenOptions={stackScreenOptions()}>
+    <Stack screenOptions={stackScreenOptions(palette)}>
       <Stack.Screen name="index" options={tabRootOptions("More")} />
     </Stack>
   );

@@ -1,3 +1,5 @@
+import { performWithFeedback } from "@/lib/haptics";
+import { usePaletteRevision } from "@/theme/palette-revision";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "expo-router";
 import { approveApproval, listApprovals, rejectApproval, type Approval } from "@/lib/api";
@@ -7,6 +9,7 @@ import { useRefresh } from "@/components/m3/use-refresh";
 import { isCached, useCached } from "@/lib/screen-cache";
 
 export default function ApprovalsScreen() {
+  usePaletteRevision();
   const router = useRouter();
   const [approvals, setApprovals] = useCached<Approval[]>("approvals", []);
   // Opens on what it last showed, and refreshes behind it.
@@ -48,7 +51,7 @@ export default function ApprovalsScreen() {
     setBusyId(id);
     setError("");
     try {
-      await action();
+      await performWithFeedback(action);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : fallback);

@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 
 export interface M3ScreenProps {
+  /** Filter headers retain the normal navigation, refresh and progress chrome. */
+  headerMode?: "flow" | "filters";
   children: ReactNode;
   /** Large top app bar headline. Omit for a screen with no app bar. */
   title?: string;
@@ -375,4 +377,10 @@ export interface M3GlowProps {
    * the one baked into the splash icon.
    */
   placement?: "screen" | "centre" | "login";
+}
+
+export interface M3SegmentedProps {
+  options: { id: string; label: string }[];
+  value: string;
+  onChange: (id: string) => void;
 }

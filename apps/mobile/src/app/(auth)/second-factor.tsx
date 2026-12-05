@@ -1,3 +1,4 @@
+import { usePaletteRevision } from "@/theme/palette-revision";
 import { useState } from "react";
 import { Linking } from "react-native";
 import { useAuth } from "@/lib/auth";
@@ -12,6 +13,7 @@ const CODE_LENGTH = 6;
  * that require it). New recovery codes are shown here once.
  */
 export default function SecondFactorScreen() {
+  usePaletteRevision();
   const { pending, recoveryCodes, submitCode, confirmEnrollment, dismissRecoveryCodes, cancelSignIn } =
     useAuth();
   const [code, setCode] = useState("");

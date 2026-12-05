@@ -1,7 +1,7 @@
 import { Circle, HStack, Image, Text, VStack, ZStack } from "@expo/ui/swift-ui";
 import { font, foregroundStyle, frame, padding } from "@expo/ui/swift-ui/modifiers";
 import type { SFSymbol } from "sf-symbols-typescript";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 import { SETUP_STEPS, type SetupHubViewProps } from "../setup-hub-view-types";
 import {
   BigValue,
@@ -13,7 +13,6 @@ import {
   CardTitle,
   IconBubble,
   Spacer,
-  headlineTint,
 } from "./surfaces";
 import { FILL } from "./shared";
 
@@ -26,24 +25,24 @@ const SYMBOLS: SFSymbol[] = ["wifi", "number"];
  */
 export function SetupHubView({ onOpen }: SetupHubViewProps) {
   return (
-    <CardPage glow title="Add a Screen" subtitle="Two steps, once for each player">
-      <Card tone="glass" glassTint={headlineTint()} spacing={14}>
+    <CardPage glow title="Add a Screen" subtitle="Turn on your display, then choose how to add it.">
+      <Card spacing={14}>
         <CardRow>
           <VStack alignment="leading" spacing={2}>
-            <CardCaption>New player</CardCaption>
-            <BigValue value={String(SETUP_STEPS.length)} unit="steps" size={52} />
+            <CardCaption>Setup options</CardCaption>
+            <BigValue value={String(SETUP_STEPS.length)} unit="ways" size={52} />
           </VStack>
           <Spacer />
           <IconBubble systemName="tv.badge.wifi" emphasis size={48} />
         </CardRow>
         <CardCaption>
-          Power on the player first. It shows a pairing code and opens a NEXIQ-XXXX network to join.
+          Keep your phone near the display and match the four digits when they appear.
         </CardCaption>
       </Card>
 
-      <CardHeading title="Steps" />
+      <CardHeading title="Add your display" />
       {SETUP_STEPS.map((step, index) => (
-        <Card key={step.href} tone="glass" onPress={() => onOpen(step.href)} spacing={12}>
+        <Card key={step.href} onPress={() => onOpen(step.href)} spacing={12}>
           <CardRow>
             <StepNumber value={index + 1} />
             <VStack alignment="leading" spacing={2}>
@@ -53,7 +52,7 @@ export function SetupHubView({ onOpen }: SetupHubViewProps) {
                   systemName={SYMBOLS[index] ?? "circle"}
                   modifiers={[font({ textStyle: "caption2" }), foregroundStyle({ type: "hierarchical", style: "secondary" })]}
                 />
-                <CardCaption>{index === 0 ? "Over the player's own network" : "Code on the screen"}</CardCaption>
+                <CardCaption>{step.meta}</CardCaption>
               </HStack>
             </VStack>
             <Spacer />
@@ -73,6 +72,7 @@ export function SetupHubView({ onOpen }: SetupHubViewProps) {
 
 /** The step's number in an accent circle. */
 function StepNumber({ value }: { value: number }) {
+  const palette = usePalette();
   return (
     <ZStack modifiers={[frame({ width: 40, height: 40 })]}>
       <Circle modifiers={[foregroundStyle(palette.primary)]} />

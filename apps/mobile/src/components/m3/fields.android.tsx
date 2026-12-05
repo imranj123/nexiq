@@ -20,7 +20,7 @@ import {
   width,
 } from "@expo/ui/jetpack-compose/modifiers";
 import { corner, typeScale } from "@/constants/m3";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 import type { M3CodeFieldProps, M3FieldProps } from "./types";
 
 /**
@@ -28,7 +28,7 @@ import type { M3CodeFieldProps, M3FieldProps } from "./types";
  * app is running, so these are read per render. As a module constant they
  * would hold whatever the colours were at app start.
  */
-function fieldColors() {
+function fieldColors(palette: typeof import("@/theme/material").palette) {
   return {
     focusedTextColor: palette.onSurface,
     unfocusedTextColor: palette.onSurface,
@@ -81,6 +81,7 @@ export function M3Field({
   isError,
   onSubmit,
 }: M3FieldProps) {
+  const palette = usePalette();
   // No `value` state: the native field owns its text. A JS-held state object
   // is released on unmount before @expo/ui stops setting it on the view, so a
   // theme change (which remounts the navigator) logged "Cannot use shared
@@ -100,7 +101,7 @@ export function M3Field({
       singleLine
       isError={isError}
       visualTransformation={secure ? "password" : "none"}
-      colors={fieldColors()}
+      colors={fieldColors(palette)}
       onValueChange={onChangeText}
       keyboardOptions={{
         keyboardType: keyboard,
@@ -126,6 +127,7 @@ export function M3CodeField({
   onChangeText,
   onComplete,
 }: M3CodeFieldProps) {
+  const palette = usePalette();
   const fieldRef = useRef<TextFieldRef>(null);
   const [chars, setChars] = useState("");
 

@@ -6,8 +6,10 @@ import {
   HStack,
   Image,
   Picker,
+  RoundedRectangle,
   Text,
   VStack,
+  ZStack,
 } from "@expo/ui/swift-ui";
 import {
   buttonStyle,
@@ -25,7 +27,7 @@ import type { SFSymbol } from "sf-symbols-typescript";
 import type { Approval } from "@/lib/api";
 import { M3PromptDialog, M3Skeleton } from "@/components/m3";
 import { formatWhen, resourceLabel, type ApprovalsTab, type ApprovalsViewProps } from "../approvals-view-types";
-import { Card, CardCaption, CardPage, CardRow, CardTitle, IconBubble, Spacer } from "./surfaces";
+import { Card, CardCaption, CardPage, CardRow, CardTitle, Spacer } from "./surfaces";
 import { ButtonSpinner, FILL } from "./shared";
 
 /** Decisions keep fixed system colours, never the accent: see AGENTS.md. */
@@ -156,7 +158,7 @@ function RequestCard({
   return (
     <Card spacing={14}>
       <CardRow>
-        <IconBubble systemName={symbolFor(approval.resource_type)} emphasis size={40} />
+        <SymbolTile type={approval.resource_type} />
         <VStack alignment="leading" spacing={2}>
           <CardTitle>{approval.resource_name || approval.resource_id}</CardTitle>
           <CardCaption>{`${resourceLabel(approval.resource_type)} · from ${approval.requester}`}</CardCaption>
@@ -245,6 +247,23 @@ function Quote({ children }: { children: string }) {
       <Spacer />
     </HStack>
   );
+}
+
+function SymbolTile({ type }: { type: string }) {
+  return (
+    <ZStack modifiers={[frame({ width: 36, height: 36 })]}>
+      <RoundedRectangle cornerRadius={8} modifiers={[foregroundStyle(colorFor(type))]} />
+      <Image systemName={symbolFor(type)} modifiers={[font({ size: 16, weight: "semibold" }), foregroundStyle("#ffffff")]} />
+    </ZStack>
+  );
+}
+
+function colorFor(type: string): string {
+  if (type === "playlist") return "#ff2d55";
+  if (type === "layout") return "#5856d6";
+  if (type === "media") return "#32ade6";
+  if (type === "schedule") return "#ff9500";
+  return "#8e8e93";
 }
 
 function symbolFor(type: string): SFSymbol {

@@ -47,12 +47,22 @@ enum TabBubbleAction {
   static var wrappedBars: Set<ObjectIdentifier> = []
 
   /// An action bubble's press: report it and keep the current tab.
+  ///
+  /// UIKit reports that press twice for a search-style tab (`shouldSelect`
+  /// and `didSelect`), and each report used to present the setup sheet.
+  /// One press, one event.
   @available(iOS 18.0, *)
   static func intercepts(_ tab: UITab) -> Bool {
     guard let title, tab.title == title else { return false }
-    DispatchQueue.main.async { handler?() }
+    let now = ProcessInfo.processInfo.systemUptime
+    if now - lastPress > 0.6 {
+      lastPress = now
+      DispatchQueue.main.async { handler?() }
+    }
     return true
   }
+
+  private static var lastPress: TimeInterval = 0
 }
 
 @available(iOS 26.0, *)
@@ -80,8 +90,8 @@ enum TabBubble {
         tab.title = title
         tab.image = UIImage(systemName: systemImage)
         // What makes iOS lift the tab out into its own bubble: a UISearchTab
-        // alone stays in the bar. Its other effect — focusing the tab's search
-        // field on selection — does nothing here, as the screen has none.
+        // alone stays in the bar. Keep activation enabled for the detached
+        // shape; intercepts deduplicates the two delegate notifications.
         tab.automaticallyActivatesSearch = true
         return tab
       }

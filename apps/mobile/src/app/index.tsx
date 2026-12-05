@@ -2,9 +2,10 @@ import { Redirect } from "expo-router";
 import { View } from "react-native";
 import { Loading } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 
 export default function Index() {
+  const palette = usePalette();
   const { ready, stage } = useAuth();
 
   if (!ready) {

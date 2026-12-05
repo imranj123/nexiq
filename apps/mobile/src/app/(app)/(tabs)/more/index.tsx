@@ -1,4 +1,6 @@
-import { useCallback, useState } from "react";
+import { useNearbySetup } from "@/lib/use-nearby-setup";
+import { haptic } from "@/lib/haptics";
+import { useCallback, useRef, useState } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Application from "expo-application";
 import Constants from "expo-constants";
@@ -7,7 +9,7 @@ import { getCloudApiUrl } from "@/lib/api";
 import { M3Picker } from "@/components/m3";
 import { MoreView } from "@/components/more-view";
 import {
-  appearanceChoice,
+  useAppearanceChoice,
   setAppearanceChoice,
   type AppearanceChoice,
 } from "@/theme/appearance";
@@ -23,22 +25,25 @@ const APPEARANCE_OPTIONS = [
 ];
 
 export default function MoreScreen() {
+  useNearbySetup();
   const router = useRouter();
   const { session, me, signOut, refreshMe } = useAuth();
   const [error, setError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
   const [pickingAppearance, setPickingAppearance] = useState(false);
-  // Read at render time like every colour: the choice lives outside React, so
-  // this state exists only to re-render the row once it changes.
-  const [, setAppearanceRevision] = useState(0);
-  const appearance = appearanceChoice();
+  const appearance = useAppearanceChoice();
   const [nearby, setNearby] = useState(nearbyNotifications);
 
+  const changingNearby = useRef(false);
   async function changeNearby(on: boolean) {
+    if (on === nearby || changingNearby.current) return;
+    changingNearby.current = true;
+    haptic(on ? "toggleOn" : "toggleOff");
     setNearby(on);
     const now = await setNearbyNotifications(on).catch(() => false);
-    setNearby(now);
-    if (on && !now) setError("Allow Bluetooth and notifications for NEXIQ in Settings to hear about screens nearby.");
+    setNearby(nearbyNotifications());
+    changingNearby.current = false;
+    if (on && !now) setError("Nearby discovery couldn’t start. Check Bluetooth and notification permissions, then try again.");
   }
 
   const load = useCallback(async () => {
@@ -94,8 +99,9 @@ export default function MoreScreen() {
           options={APPEARANCE_OPTIONS}
           value={appearance}
           onChange={(id) => {
-            void setAppearanceChoice((id ?? "system") as AppearanceChoice);
-            setAppearanceRevision((n) => n + 1);
+            const next = (id ?? "system") as AppearanceChoice;
+            if (next !== appearance) haptic("selection");
+            void setAppearanceChoice(next);
           }}
           onDismiss={() => setPickingAppearance(false)}
         />

@@ -1,4 +1,5 @@
-import { Fragment, useCallback, useMemo, useState } from "react";
+import { usePaletteRevision } from "@/theme/palette-revision";
+import { Fragment, useCallback, useMemo, useRef, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { M3Chip, M3ChipRow, M3Fab, M3PromptDialog, M3Row, M3Screen, M3Section, M3Skeleton, M3Toggle } from "@/components/m3";
 import { M3Field } from "@/components/m3/fields";
@@ -41,6 +42,7 @@ function parseOffer(text: string): { label: string; amount: number } | "clear" |
 
 /** One menu: sold out, offers, publish, sections, go live. */
 export default function MenuScreen() {
+  usePaletteRevision();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { session } = useAuth();
@@ -52,19 +54,27 @@ export default function MenuScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [offerFor, setOfferFor] = useState<MenuItem | null>(null);
-  // A long menu: find an item by name, or look at one section at a time.
+  // One change at a time: a second tap while one is saving is ignored.
+  const saving = useRef(false);
+  // A long menu: find an item by name or offer, look at one section at a
+  // time, or only at what is (or isn't) sold out.
   const [query, setQuery] = useState("");
   const [only, setOnly] = useState<string | null>(null);
+  const [status, setStatus] = useState<"all" | "available" | "sold">("all");
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (menu?.sections ?? [])
       .filter((section) => only === null || section.name === only)
       .map((section) => ({
         ...section,
-        items: q ? section.items.filter((item) => (item.name || item.product_id).toLowerCase().includes(q)) : section.items,
+        items: section.items.filter(
+          (item) =>
+            (status === "all" || (status === "sold" ? item.sold_out : !item.sold_out)) &&
+            (!q || `${item.name || item.product_id} ${item.offer?.label ?? ""}`.toLowerCase().includes(q)),
+        ),
       }))
       .filter((section) => section.items.length > 0);
-  }, [menu, query, only]);
+  }, [menu, query, only, status]);
   const items = (menu?.sections ?? []).flatMap((section) => section.items);
   const soldOut = items.filter((item) => item.sold_out).length;
 
@@ -84,11 +94,16 @@ export default function MenuScreen() {
   useLiveRefresh(load, 5_000);
 
   async function toggleSoldOut(item: MenuItem) {
+    if (saving.current) return;
+    saving.current = true;
+    // What the row asked for, not a flip of whatever the product says now: a
+    // change that already landed elsewhere isn't undone.
+    const target = !item.sold_out;
     setBusy(true);
     setError("");
     try {
       const product = await getProduct(item.product_id);
-      await setProductSoldOut(product.id, !product.sold_out, product.version);
+      if (product.sold_out !== target) await setProductSoldOut(product.id, target, product.version);
       await load();
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) {
@@ -97,11 +112,13 @@ export default function MenuScreen() {
         setError(err instanceof Error ? err.message : "Couldn't update that item");
       }
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
 
   async function applyOffer(text: string) {
+    if (saving.current) return;
     const item = offerFor;
     setOfferFor(null);
     if (!item) return;
@@ -110,6 +127,7 @@ export default function MenuScreen() {
       setError("Use a percent from 1 to 100, for example Lunch 20.");
       return;
     }
+    saving.current = true;
     setBusy(true);
     setError("");
     try {
@@ -119,6 +137,7 @@ export default function MenuScreen() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't update the offer");
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
@@ -171,6 +190,8 @@ export default function MenuScreen() {
           title="Offer"
           message="A percent off, such as Lunch 20. Leave it blank to clear the offer."
           label="Offer"
+          optional
+          initialValue={offerFor?.offer?.kind === "percent" ? `${offerFor.offer.label} ${offerFor.offer.amount}` : ""}
           confirmLabel="Save"
           onConfirm={(text) => void applyOffer(text)}
           onDismiss={() => setOfferFor(null)}
@@ -204,6 +225,13 @@ export default function MenuScreen() {
           ) : null}
           {items.length > 8 ? (
             <M3Field label="Find an item" initialValue={query} onChangeText={setQuery} />
+          ) : null}
+          {items.length > 8 ? (
+            <M3ChipRow>
+              <M3Chip label="All" selected={status === "all"} onPress={() => setStatus("all")} />
+              <M3Chip label="Available" selected={status === "available"} onPress={() => setStatus(status === "available" ? "all" : "available")} />
+              <M3Chip label={`Sold out · ${soldOut}`} selected={status === "sold"} onPress={() => setStatus(status === "sold" ? "all" : "sold")} />
+            </M3ChipRow>
           ) : null}
           {(menu?.sections.length ?? 0) > 1 ? (
             <M3ChipRow>
@@ -248,6 +276,9 @@ export default function MenuScreen() {
             </Fragment>
           ))}
           {query && !shown.length ? <M3Section label={`Nothing called “${query.trim()}”`} /> : null}
+          {!query && status !== "all" && !shown.length ? (
+            <M3Section label={status === "sold" ? "Nothing is sold out" : "Everything is sold out"} />
+          ) : null}
         </>
       )}
     </M3Screen>

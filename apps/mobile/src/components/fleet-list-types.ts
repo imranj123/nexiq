@@ -7,6 +7,8 @@ export interface FleetListProps {
   /** Total across all filters, for the headline. */
   total: number;
   onlineCount: number;
+  /** Full fleet, independent of the visible filter. */
+  onlineIds: string[];
   filter: FleetFilter;
   onFilterChange: (filter: FleetFilter) => void;
   playlistName: (id: string | null) => string;

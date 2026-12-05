@@ -1,3 +1,4 @@
+import { useAccessibilityPreferences } from "@/lib/use-accessibility-preferences";
 import { useRef, useState } from "react";
 import { KeyboardAvoidingView, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
@@ -10,6 +11,7 @@ import {
   Host,
   Image as Symbol,
   SecureField,
+  ScrollView,
   Text,
   TextField,
   VStack,
@@ -18,6 +20,8 @@ import {
 } from "@expo/ui/swift-ui";
 import {
   Animation,
+  background,
+  shapes,
   animation,
   autocorrectionDisabled,
   buttonStyle,
@@ -38,7 +42,7 @@ import {
   textInputAutocapitalization,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 import type { LoginViewProps } from "../login-view-types";
 import { ButtonSpinner } from "./shared";
 
@@ -71,11 +75,14 @@ export function LoginView({
   error,
   onDismissError,
 }: LoginViewProps) {
+  const palette = usePalette();
+  const { reducedMotion, reducedTransparency } = useAccessibilityPreferences();
   const insets = useSafeAreaInsets();
   const email = useRef<TextFieldRef>(null);
   const password = useRef<SecureFieldRef>(null);
   const [busy, setBusy] = useState(false);
   const slide = slides[current];
+  const [viewport, setViewport] = useState(0);
 
   // A failed attempt's message goes the moment the operator starts fixing it.
   const edited = (report: (value: string) => void) => (value: string) => {
@@ -103,7 +110,7 @@ export function LoginView({
   // its field instead, as a system text field's whole bezel does.
   const field = (focus: () => void) => [
     padding({ horizontal: 20, vertical: 16 }),
-    glassEffect({ glass: { variant: "regular" }, shape: "capsule" }),
+    reducedTransparency ? background("#1c1c1e", shapes.capsule()) : glassEffect({ glass: { variant: "regular" }, shape: "capsule" }),
     onTapGesture(focus),
   ];
 
@@ -114,14 +121,15 @@ export function LoginView({
         source={slide.image}
         style={StyleSheet.absoluteFill}
         contentFit="cover"
-        transition={{ duration: 600, effect: "cross-dissolve" }}
+        transition={reducedMotion ? 0 : { duration: 600, effect: "cross-dissolve" }}
       />
       <View pointerEvents="none" style={styles.scrim} />
 
       <KeyboardAvoidingView behavior="padding" style={styles.bottom}>
-        <View style={{ paddingBottom: insets.bottom + 8 }}>
-          <Host matchContents={{ vertical: true }} colorScheme="dark">
-            <VStack spacing={28} modifiers={[padding({ horizontal: 24 }), tint(palette.primary)]}>
+        <View style={{ flex: 1, paddingBottom: insets.bottom + 8, paddingTop: insets.top }} onLayout={event => setViewport(event.nativeEvent.layout.height - insets.top - insets.bottom - 8)}>
+          <Host style={{ flex: 1 }} colorScheme="dark">
+            <ScrollView>
+            <VStack spacing={28} modifiers={[frame({ minHeight: Math.max(0, viewport), alignment: "bottom" }), padding({ horizontal: 24, vertical: 8 }), tint(palette.primary)]}>
               <VStack spacing={12}>
                 <Text
                   modifiers={[
@@ -134,13 +142,13 @@ export function LoginView({
                 </Text>
                 <Text
                   modifiers={[
-                    font({ size: 30, weight: "bold" }),
+                    font({ textStyle: "title", weight: "bold" }),
                     multilineTextAlignment("center"),
                     // Full width, so the outgoing and incoming captions share a
                     // centre while they crossfade — they wrap differently.
                     frame({ maxWidth: FILL }),
                     contentTransition("opacity"),
-                    animation(TURN, current),
+                    ...(!reducedMotion ? [animation(TURN, current)] : []),
                   ]}
                 >
                   {slide.caption}
@@ -154,7 +162,7 @@ export function LoginView({
                 >
                   Sign in to run every screen in your venue.
                 </Text>
-                <HStack spacing={6} modifiers={[padding({ top: 6 }), animation(TURN, current)]}>
+                <HStack spacing={6} modifiers={[padding({ top: 6 }), ...(!reducedMotion ? [animation(TURN, current)] : [])]}>
                   {slides.map((_, index) => (
                     <Capsule
                       key={index}
@@ -227,6 +235,7 @@ export function LoginView({
                 )}
               </Button>
             </VStack>
+            </ScrollView>
           </Host>
         </View>
       </KeyboardAvoidingView>

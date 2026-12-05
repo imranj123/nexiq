@@ -1,0 +1,14 @@
+gradle.beforeProject { project ->
+    project.pluginManager.withPlugin('com.android.application') {
+        project.extensions.getByName('androidComponents').finalizeDsl { android ->
+            def props = new Properties()
+            new File(System.getenv('NEXIQ_ANDROID_KEYSTORE_PROPERTIES')).withInputStream { props.load(it) }
+            def signing = android.signingConfigs.findByName('nexiqTesting') ?: android.signingConfigs.create('nexiqTesting')
+            signing.storeFile = new File(props.getProperty('storeFile'))
+            signing.storePassword = props.getProperty('storePassword')
+            signing.keyAlias = props.getProperty('keyAlias')
+            signing.keyPassword = props.getProperty('keyPassword')
+            android.buildTypes.release.signingConfig = signing
+        }
+    }
+}

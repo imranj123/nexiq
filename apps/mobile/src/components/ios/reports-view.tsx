@@ -1,9 +1,14 @@
+import { useAccessibilityPreferences } from "@/lib/use-accessibility-preferences";
+import { haptic } from "@/lib/haptics";
+import { reportOverview } from "@/lib/reports";
 import { useState } from "react";
 import {
   Button,
   ContentUnavailableView,
+  Divider,
   HStack,
   Image,
+  ProgressView,
   RoundedRectangle,
   Spacer,
   Text,
@@ -12,6 +17,9 @@ import {
 } from "@expo/ui/swift-ui";
 import {
   background,
+  animation,
+  Animation,
+  accessibilityLabel,
   buttonStyle,
   font,
   foregroundStyle,
@@ -19,9 +27,10 @@ import {
   lineLimit,
   padding,
   shapes,
+  tint,
 } from "@expo/ui/swift-ui/modifiers";
 import type { UptimeDevice } from "@/lib/api";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 import type { ReportsViewProps } from "../reports-view-types";
 import {
   BigValue,
@@ -36,13 +45,10 @@ import {
 import { M3Skeleton } from "@/components/m3";
 import { FILL } from "./shared";
 
-/** Bars in the chart; more screens are listed below it but not charted. */
+/** Keep the overview small; the full fleet lives in the uptime detail screen. */
 const MAX_BARS = 7;
-/** The chart's plot height, and the stripe rhythm each bar is built from. */
-const CHART_HEIGHT = 150;
-const STRIPE = 6;
-const STRIPE_GAP = 3;
-const MAX_STRIPES = Math.floor((CHART_HEIGHT + STRIPE_GAP) / (STRIPE + STRIPE_GAP));
+/** The chart's plot height. Bars are solid, like Screen Time's weekday chart. */
+const CHART_HEIGHT = 132;
 
 /**
  * Reports for iOS, in the NEXIQ card language: fleet uptime as the headline
@@ -62,16 +68,14 @@ export function ReportsView({
   onDismissError,
   refreshing,
   onRefresh,
+  onOpenUptime,
   onSelectScreen,
 }: ReportsViewProps) {
+  const palette = usePalette();
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const charted = [...uptime].sort((a, b) => a.name.localeCompare(b.name)).slice(0, MAX_BARS);
-  const best = charted.reduce<UptimeDevice | undefined>(
-    (top, device) => (!top || device.uptime_pct > top.uptime_pct ? device : top),
-    undefined,
-  );
-  const selected = charted.find((device) => device.device_id === selectedId) ?? best;
+  const { charted, attention, attentionCount } = reportOverview(uptime);
+  const selected = charted.find(device => device.device_id === selectedId) ?? charted[0];
   const average = uptime.length
     ? Math.round(uptime.reduce((sum, device) => sum + device.uptime_pct, 0) / uptime.length)
     : 0;
@@ -109,7 +113,7 @@ export function ReportsView({
               <IconBubble systemName="bolt.fill" emphasis size={48} />
             </CardRow>
 
-            <UptimeChart devices={charted} selectedId={selected?.device_id} onSelect={setSelectedId} />
+            {charted.length === 1 ? <ProgressView value={Math.min(1, Math.max(0, charted[0].uptime_pct / 100))} modifiers={[tint(palette.primary), accessibilityLabel(`${charted[0].name || charted[0].device_id}, ${charted[0].uptime_pct}% uptime`)]} /> : <UptimeChart devices={charted} selectedId={selected?.device_id} onSelect={(id) => { if (id !== selected?.device_id) { haptic("selection"); setSelectedId(id); } }} />}
 
             {selected ? (
               <HStack spacing={6} modifiers={[frame({ maxWidth: FILL })]}>
@@ -121,26 +125,41 @@ export function ReportsView({
               </HStack>
             ) : null}
             {uptime.length > MAX_BARS ? (
-              <CardCaption>{`Charting ${MAX_BARS} of ${uptime.length} screens — all are listed below.`}</CardCaption>
+              <CardCaption>{`Charting ${MAX_BARS} of ${uptime.length} screens with lowest uptime; open All screen uptime for the full fleet.`}</CardCaption>
             ) : null}
           </Card>
 
-          <CardHeading title="Per-screen uptime" count={uptime.length} />
-          {[...uptime]
-            .sort((a, b) => b.uptime_pct - a.uptime_pct)
-            .map((device) => (
-              <Card key={device.device_id} onPress={() => onSelectScreen(device.device_id)} spacing={0}>
-                <CardRow>
-                  <IconBubble systemName={device.online === false ? "tv" : "tv.fill"} emphasis={device.online !== false} size={40} />
-                  <VStack alignment="leading" spacing={2}>
-                    <CardTitle>{device.name || device.device_id}</CardTitle>
-                    <CardCaption>{`${device.online_hours}h of ${device.expected_hours}h`}</CardCaption>
-                  </VStack>
-                  <Spacer />
-                  <BigValue value={String(device.uptime_pct)} unit="%" size={30} />
-                </CardRow>
-              </Card>
-            ))}
+          <CardHeading title="Needs attention" count={attentionCount} />
+          {attentionCount === 0 ? (
+            <CardCaption>All screens are online with at least 99% uptime.</CardCaption>
+          ) : (
+            <Card spacing={0} inset={4}>
+              {attention.map((device, index) => (
+                <VStack key={device.device_id} spacing={0}>
+                  {index > 0 ? <Divider /> : null}
+                  <Button onPress={() => onSelectScreen(device.device_id)} modifiers={[buttonStyle("plain"), frame({ maxWidth: FILL, minHeight: 44 })]}>
+                    <CardRow interactive>
+                      <IconBubble systemName={device.online === false ? "tv" : "tv.fill"} emphasis={device.online !== false} size={36} />
+                      <VStack alignment="leading" spacing={2}>
+                        <CardTitle>{device.name || device.device_id}</CardTitle>
+                        <CardCaption>{`${device.online_hours}h of ${device.expected_hours}h`}</CardCaption>
+                      </VStack>
+                      <Spacer />
+                      <Text modifiers={[font({ textStyle: "title3", weight: "semibold", design: "rounded" })]}>{`${device.uptime_pct}%`}</Text>
+                    </CardRow>
+                  </Button>
+                </VStack>
+              ))}
+            </Card>
+          )}
+          {attentionCount > 5 ? <CardCaption>{`Showing 5 of ${attentionCount} screens needing attention.`}</CardCaption> : null}
+          <Card onPress={onOpenUptime} spacing={0}>
+            <CardRow interactive>
+              <CardTitle>{`All screen uptime (${uptime.length})`}</CardTitle>
+              <Spacer />
+              <Image systemName="chevron.right" modifiers={[font({ textStyle: "footnote", weight: "semibold" }), foregroundStyle({ type: "hierarchical", style: "tertiary" })]} />
+            </CardRow>
+          </Card>
         </>
       )}
 
@@ -153,7 +172,7 @@ export function ReportsView({
               {summary.total_plays > 0 ? (
                 <VStack alignment="leading" spacing={2}>
                   <BigValue value={String(summary.total_plays)} unit="plays" size={34} />
-                  <CardCaption>{`${summary.devices} screens · ${summary.coverage_pct}% coverage`}</CardCaption>
+                  <CardCaption>{`${summary.devices} screen${summary.devices === 1 ? "" : "s"} · ${summary.coverage_pct}% coverage`}</CardCaption>
                 </VStack>
               ) : (
                 <VStack alignment="leading" spacing={2}>
@@ -170,11 +189,7 @@ export function ReportsView({
   );
 }
 
-/**
- * One striped bar per screen, bottom-aligned on a shared scale: a stripe is a
- * fixed slice of 100%, so a bar's height reads directly as uptime. The
- * selected bar takes the accent and a bolt, as the reference lights its month.
- */
+/** One solid bar per screen. The selected bar takes the accent. */
 function UptimeChart({
   devices,
   selectedId,
@@ -184,45 +199,27 @@ function UptimeChart({
   selectedId?: string;
   onSelect: (id: string) => void;
 }) {
+  const palette = usePalette();
+  const { reducedMotion } = useAccessibilityPreferences();
   return (
     <HStack spacing={8} alignment="bottom" modifiers={[frame({ maxWidth: FILL }), padding({ top: 4 })]}>
       {devices.map((device) => {
         const isSelected = device.device_id === selectedId;
         const pct = Math.min(100, Math.max(0, device.uptime_pct));
-        // A zero still gets one stripe as a baseline, drawn faint, so an empty
-        // day reads as "nothing" rather than as a small value.
-        const stripes = Math.max(1, Math.round((pct / 100) * MAX_STRIPES));
-        const ink = isSelected
-          ? palette.primary
-          : pct === 0
-            ? { type: "hierarchical" as const, style: "quaternary" as const }
-            : palette.surfaceContainerHighest;
+        const height = Math.max(6, (pct / 100) * CHART_HEIGHT);
+        const ink = isSelected ? palette.primary : palette.surfaceContainerHighest;
         return (
-          <Button key={device.device_id} onPress={() => onSelect(device.device_id)} modifiers={[buttonStyle("plain")]}>
-            <VStack spacing={8} modifiers={[frame({ maxWidth: FILL })]}>
-              <ZStack
-                alignment="bottom"
-                modifiers={[frame({ maxWidth: FILL, minHeight: CHART_HEIGHT, maxHeight: CHART_HEIGHT, alignment: "bottom" })]}
-              >
-                <VStack spacing={STRIPE_GAP} modifiers={[frame({ maxWidth: FILL })]}>
-                  {Array.from({ length: stripes }, (_, index) => (
-                    <RoundedRectangle
-                      key={index}
-                      cornerRadius={3}
-                      modifiers={[foregroundStyle(ink), frame({ maxWidth: FILL, minHeight: STRIPE, maxHeight: STRIPE })]}
-                    />
-                  ))}
-                </VStack>
-                {isSelected ? (
-                  <Image
-                    systemName="bolt.fill"
-                    modifiers={[
-                      font({ size: 15, weight: "bold" }),
-                      foregroundStyle(palette.onPrimary),
-                      padding({ bottom: Math.max(8, stripes * (STRIPE + STRIPE_GAP) * 0.45) }),
-                    ]}
-                  />
-                ) : null}
+          <Button key={device.device_id} onPress={() => onSelect(device.device_id)} modifiers={[buttonStyle("plain"), accessibilityLabel(`${device.name || device.device_id}, ${device.uptime_pct}% uptime`), ...(!reducedMotion ? [animation(Animation.spring({ duration: 0.35, bounce: 0.15 }), isSelected)] : [])]}>
+            <VStack spacing={8} alignment="center" modifiers={[frame({ maxWidth: FILL })]}>
+              <ZStack alignment="bottom" modifiers={[frame({ maxWidth: FILL, minHeight: CHART_HEIGHT, maxHeight: CHART_HEIGHT, alignment: "bottom" })]}>
+                <RoundedRectangle
+                  cornerRadius={8}
+                  modifiers={[
+                    foregroundStyle(ink),
+                    frame({ maxWidth: FILL, minHeight: height, maxHeight: height }),
+                    ...(!reducedMotion ? [animation(Animation.spring({ duration: 0.35, bounce: 0.12 }), height)] : []),
+                  ]}
+                />
               </ZStack>
               <Text
                 modifiers={[
@@ -248,6 +245,7 @@ function shortName(name: string): string {
 
 /** A small pill that inverts its card, like the reference's "3%". */
 function InkPill({ label }: { label: string }) {
+  const palette = usePalette();
   return (
     <Text
       modifiers={[

@@ -19,11 +19,11 @@ type StackOptions = NonNullable<ComponentProps<typeof Stack>["screenOptions"]>;
  *
  * A function so the palette is read at render time — see AGENTS.md.
  */
-export function stackScreenOptions(): StackOptions {
+export function stackScreenOptions(colors: typeof palette = palette): StackOptions {
   if (Platform.OS === "android") {
     return {
       headerShown: false,
-      contentStyle: { backgroundColor: palette.background },
+      contentStyle: { backgroundColor: colors.background },
       // In from the right and back out, as Android's own Settings goes
       // between its pages.
       animation: "slide_from_right",
@@ -37,12 +37,12 @@ export function stackScreenOptions(): StackOptions {
     // the bar, so a painted bar covers it; the Liquid Glass scroll-edge effect
     // is what separates the bar from content now.
     headerTransparent: true,
-    headerTintColor: palette.primary,
-    headerTitleStyle: { color: palette.onSurface },
+    headerTintColor: colors.primary,
+    headerTitleStyle: { color: colors.onSurface },
     // Set on its own: the large title does not inherit the inline title's
     // colour, and left alone it keeps the dark theme's white in light mode.
-    headerLargeTitleStyle: { color: palette.onSurface },
-    contentStyle: { backgroundColor: palette.background },
+    headerLargeTitleStyle: { color: colors.onSurface },
+    contentStyle: { backgroundColor: colors.background },
   };
 }
 

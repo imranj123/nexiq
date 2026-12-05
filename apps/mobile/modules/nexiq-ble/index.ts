@@ -17,11 +17,13 @@ export interface Found {
 
 type Events = {
   found: (f: Found) => void;
+  scanError: (error: { code: number }) => void;
   notify: (n: { char: "handshake" | "reply"; value: string }) => void;
   disconnected: (d: { id: string }) => void;
 };
 
 type Native = {
+  bluetoothAuthorized?(): boolean;
   state(): "poweredOn" | "poweredOff" | "unauthorized" | "unsupported" | "unknown";
   startScan(): void;
   stopScan(): void;
@@ -53,6 +55,8 @@ function need(): Native & InstanceType<typeof EventEmitter<Events>> {
  * connection at a time.
  */
 export const radio = {
+  /** Query authorization without creating a central manager or prompting. */
+  bluetoothAuthorized: () => native?.bluetoothAuthorized?.() ?? false,
   state: () => (native ? native.state() : "unsupported"),
   startScan: () => need().startScan(),
   stopScan: () => native?.stopScan(),

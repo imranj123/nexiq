@@ -1,3 +1,4 @@
+import { haptic, performWithFeedback } from "@/lib/haptics";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as ImagePicker from "expo-image-picker";
 import {
@@ -168,7 +169,7 @@ export function useMediaLibrary(folderId?: string) {
       setError("");
       setBusy(true);
       try {
-        return await action();
+        return await performWithFeedback(action);
       } catch (err) {
         if (isConflict(err)) {
           await load();
@@ -199,10 +200,12 @@ export function useMediaLibrary(folderId?: string) {
       for (const u of uploads) u.listener = tick;
       tick();
       const stopped: MediaUpload[] = [];
+      let completed = 0;
       let reason = "";
       for (const u of uploads) {
         try {
           await u.run();
+          completed += 1;
         } catch (err) {
           if (err instanceof UploadCancelled) continue;
           if (u.media) rememberSource(u.media.id, u.file);
@@ -226,11 +229,13 @@ export function useMediaLibrary(folderId?: string) {
       setBusy(false);
       await load();
       if (stopped.length) {
+        haptic("error");
         setError(
           `${stopped.length === 1 ? `“${stopped[0].file.name}” didn't upload` : `${stopped.length} files didn't upload`}: ${reason}`,
         );
-      } else {
-        const n = uploads.length;
+      } else if (completed) {
+        haptic("success");
+        const n = completed;
         setNotice(`Uploaded ${n === 1 ? "1 item" : `${n} items`}. Screens can show it once it's processed.`);
       }
     },

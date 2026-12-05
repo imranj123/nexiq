@@ -1,8 +1,9 @@
+import { haptic } from "@/lib/haptics";
 import { Stack } from "expo-router";
 import { Capsule, HStack, Image, Spacer, VStack } from "@expo/ui/swift-ui";
 import { font, foregroundStyle, frame, padding } from "@expo/ui/swift-ui/modifiers";
 import type { Device } from "@/lib/api";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 import { M3Appear, M3Banner, M3Empty, M3Skeleton } from "@/components/m3";
 import { FLEET_FILTERS, type FleetListProps } from "../fleet-list-types";
 import {
@@ -64,6 +65,7 @@ export function FleetList({
   updates,
   freshIds,
 }: FleetListProps) {
+  const palette = usePalette();
   // Nothing loaded yet and the last try failed: say that, not "0 of 0".
   const unreachable = !!error && !updatedAt;
   // The headline climbs to its count rather than appearing at it.
@@ -75,7 +77,6 @@ export function FleetList({
 
   return (
     <CardPage
-      glow
       title="Fleet"
       subtitle={[
         venue?.name,
@@ -94,7 +95,7 @@ export function FleetList({
               <Stack.Toolbar.MenuAction
                 key={item.key}
                 isOn={item.key === filter}
-                onPress={() => onFilterChange(item.key)}
+                onPress={() => { if (item.key !== filter) { haptic("selection"); onFilterChange(item.key); } }}
               >
                 {item.label}
               </Stack.Toolbar.MenuAction>
@@ -109,7 +110,7 @@ export function FleetList({
         </Card>
       ) : null}
       {updates ? (
-        <Card tone="glass" onPress={updates.onPress}>
+        <Card onPress={updates.onPress}>
           <CardRow>
             <IconBubble systemName="arrow.down.circle" emphasis size={40} />
             <VStack alignment="leading" spacing={2}>
@@ -127,9 +128,9 @@ export function FleetList({
         <>
           <Card
                 tone="glass"
-                glassTint={headlineTint()}
+                glassTint={headlineTint(palette.primary)}
                 spacing={14}
-                backdrop={
+                hostedBackdrop={
                   // Clipped to the card's corners; seen softened through its glass.
                   <View style={styles.starlight}>
                     <StarField total={total} online={onlineCount} />
@@ -148,7 +149,7 @@ export function FleetList({
             <CardRow>
               <StatusPill
                 color={offline > 0 ? palette.primary : ONLINE}
-                label={offline > 0 ? `${offline} offline` : "All reporting"}
+                label={total === 0 ? "Ready for your first screen" : offline > 0 ? `${offline} offline` : "All reporting"}
               />
               <Spacer />
               {filter !== "all" ? <CardCaption>{`Showing ${current.toLowerCase()}`}</CardCaption> : null}
@@ -255,7 +256,7 @@ function NeedsAttention({
         .map((device) => device.name || device.id)
         .join(", ");
   return (
-    <Card tone="glass" onPress={only ? () => onOpen(only.id) : onShowAll}>
+    <Card onPress={only ? () => onOpen(only.id) : onShowAll}>
       <CardRow>
         <IconBubble systemName="exclamationmark.triangle.fill" emphasis size={40} />
         <VStack alignment="leading" spacing={2}>
@@ -287,8 +288,9 @@ function ScreenCard({
   seen: string;
   onPress: () => void;
 }) {
+  const palette = usePalette();
   return (
-    <Card tone="glass" onPress={onPress} spacing={8}>
+    <Card onPress={onPress} spacing={8}>
       <CardRow>
         <IconBubble systemName={device.online ? "tv.fill" : "tv"} emphasis={device.online} size={40} />
         <Spacer />
@@ -311,6 +313,7 @@ function ScreenCard({
 
 /** One tick per screen, lit for the live ones — the fleet as a gauge. */
 function FleetTicks({ total, online }: { total: number; online: number }) {
+  const palette = usePalette();
   const count = Math.min(total, MAX_TICKS);
   // They light one by one, on opening and as screens come and go.
   const lit = useCountTo(Math.round((online / total) * count), 70);

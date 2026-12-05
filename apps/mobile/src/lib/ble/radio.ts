@@ -37,16 +37,24 @@ export function randomBytes(n: number): Uint8Array {
   return fromBase64(radio.randomBytes(n));
 }
 
-/** Screens waiting to be set up, as the radio hears them. Returns a stop. */
-export function scanForScreens(listener: (f: Found) => void): () => void {
-  const sub = radio.on("found", (f) => {
-    if (f.service === "setup") listener(f);
-  });
-  radio.startScan();
-  return () => {
-    sub.remove();
-    radio.stopScan();
+let scanUsers = 0;
+/** Shared scan leases keep a departing landing page from stopping setup's scan. */
+export function scanForScreens(listener: (f: Found) => void, onError?: () => void, service: "setup" | "owner" = "setup"): () => void {
+  const sub = radio.on("found", f => { if (f.service === service) listener(f); });
+  let stopped = false;
+  let errors: { remove(): void } | undefined;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    sub.remove(); errors?.remove();
+    if (--scanUsers === 0) radio.stopScan();
   };
+  scanUsers++;
+  try {
+    if (onError) errors = radio.on("scanError", () => { stop(); onError(); });
+    if (scanUsers === 1) radio.startScan();
+  } catch (error) { stop(); throw error; }
+  return stop;
 }
 
 /** Claimed screens' owner beacons, as the radio hears them. Returns a stop. */

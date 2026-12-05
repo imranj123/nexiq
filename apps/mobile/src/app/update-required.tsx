@@ -1,3 +1,4 @@
+import { usePaletteRevision } from "@/theme/palette-revision";
 import { Linking } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { M3Button, M3Empty, M3Screen } from "@/components/m3";
@@ -7,6 +8,7 @@ import { M3Button, M3Empty, M3Screen } from "@/components/m3";
  * GET /v1/meta's minimum). Nothing else is reachable until it is updated.
  */
 export default function UpdateRequiredScreen() {
+  usePaletteRevision();
   const { store } = useLocalSearchParams<{ store?: string }>();
   return (
     <M3Screen title="Update NEXIQ">

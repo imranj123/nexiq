@@ -1,10 +1,11 @@
+import { haptic } from "@/lib/haptics";
 import { useState } from "react";
 import { Box, Column, Icon, Image, Row, Text } from "@expo/ui/jetpack-compose";
 import { background, clip, fillMaxWidth, height, padding, Shapes, size } from "@expo/ui/jetpack-compose/modifiers";
 import type { MediaAsset } from "@/lib/api";
 import { canRetryMedia, mediaCaption, type FolderSummary } from "@/lib/use-media-library";
 import { typeScale } from "@/constants/m3";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 import {
   M3Appear,
   M3Button,
@@ -57,6 +58,7 @@ type Sheet =
  * iOS draws the same layout in Liquid Glass (`ios/content-view.tsx`).
  */
 export function ContentView({ library, folderId, onOpenFolder, onBack }: ContentViewProps) {
+  const palette = usePalette();
   const { folder, summaries, media, previews, folders } = library;
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
@@ -64,8 +66,10 @@ export function ContentView({ library, folderId, onOpenFolder, onBack }: Content
   // Picking items for a new playlist, in play order; `null` when not picking.
   const [picked, setPicked] = useState<string[] | null>(null);
 
-  const toggle = (id: string) =>
+  const toggle = (id: string) => {
+    haptic("selection");
     setPicked((prev) => (prev ? (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]) : prev));
+  };
 
   const title = picked ? "Select items" : folderId ? (folder?.name ?? "Folder") : "Content";
   const subtitle = picked
@@ -346,6 +350,7 @@ function MediaCard({
   onPress: () => void;
   onLongPress?: () => void;
 }) {
+  const palette = usePalette();
   const picking = order !== undefined;
   const video = asset.kind === "video";
   return (
@@ -375,6 +380,7 @@ function MediaCard({
 
 /** A numbered primary shape when picked, a quiet one when not. */
 function PickBadge({ order }: { order: number }) {
+  const palette = usePalette();
   return (
     <Box modifiers={[padding(8, 8, 8, 8)]}>
       <Box

@@ -1,7 +1,7 @@
 import { Box, Column, Icon, Row, Switch, Text } from "@expo/ui/jetpack-compose";
 import { background, clip, fillMaxWidth, padding, Shapes, size } from "@expo/ui/jetpack-compose/modifiers";
 import { typeScale } from "@/constants/m3";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 import { VenueButton } from "@/components/venue-button";
 import { M3Button, M3Screen } from "@/components/m3";
 import {
@@ -52,6 +52,7 @@ export function MoreView({
   refreshing,
   onRefresh,
 }: MoreViewProps) {
+  const palette = usePalette();
   const initial = (account.name || account.email).trim().charAt(0).toUpperCase() || "N";
   const rows: MoreLink[][] = [];
   for (let i = 0; i < OPERATOR_LINKS.length; i += 2) rows.push(OPERATOR_LINKS.slice(i, i + 2));

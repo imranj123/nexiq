@@ -1,4 +1,4 @@
-/** One of the two steps of adding a screen. */
+/** One of the two ways to add a screen. */
 export interface SetupStep {
   href: string;
   title: string;
@@ -9,17 +9,17 @@ export const SETUP_STEPS: SetupStep[] = [
   {
     href: "/(app)/add-screen",
     title: "Set up a screen",
-    meta: "Join its setup network (NEXIQ-XXXX), choose your Wi-Fi, and it adds itself to your fleet.",
+    meta: "Pair with the display, then finish Wi-Fi and enrollment here. The setup network is also available.",
   },
   {
     href: "/(app)/(tabs)/setup/pair",
-    title: "Pair with code",
+    title: "Add with code",
     meta: "For a screen that's already online: enter the code it shows.",
   },
 ];
 
 /**
- * The Setup tab's first screen: the two steps of adding a player. Each
+ * The Setup tab's first screen: the two ways to add a display. Each
  * platform draws it in its own idiom (`setup-hub-view.tsx`, and
  * `ios/setup-hub-view.tsx` on iOS).
  */

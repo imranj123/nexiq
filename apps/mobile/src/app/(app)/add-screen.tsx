@@ -1,3 +1,4 @@
+import { usePaletteRevision } from "@/theme/palette-revision";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { AddScreenView } from "@/components/add-screen-view";
@@ -18,6 +19,7 @@ import { parseSetupLink, usePairing } from "@/lib/use-pairing";
  *   is also "Set Up Another Way".
  */
 export default function AddScreenSheet() {
+  usePaletteRevision();
   const router = useRouter();
   const params = useLocalSearchParams();
   // Read once: the link starts the flow, and later renders don't restart it.

@@ -1,4 +1,6 @@
 import {
+  SegmentedButton,
+  SingleChoiceSegmentedButtonRow,
   Button,
   Column,
   Host,
@@ -54,6 +56,7 @@ import {
   verticalScroll,
   Shapes,
   size,
+  spring,
   tween,
   weight,
   width,
@@ -64,9 +67,9 @@ import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { corner, groupedCorners, typeScale } from "@/constants/m3";
 import { resolvedScheme } from "@/theme/appearance";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 import { M3Field } from "./fields";
-import { haptics, withHaptic } from "@/lib/haptics";
+import { haptic, haptics, withHaptic } from "@/lib/haptics";
 import { SheetHandle } from "@/components/m3/sheet-handle.android";
 import type {
   M3BannerProps,
@@ -102,13 +105,12 @@ import type {
 
 const FILL = [fillMaxSize()];
 const ARROW_BACK = require("@/assets/icons/arrow_back.xml");
-
 /**
  * Semantic state colours. Positive and warning stay fixed so "offline" never
  * reads as fine on a green wallpaper; neutral follows the palette, which is
  * why this is a function — see {@link zoneTones}.
  */
-function tones() {
+function tones(palette: typeof import("@/theme/material").palette) {
   // Fixed per scheme rather than fixed outright: a dark forest container with
   // pale green text is unreadable on a light ground. The rule the fixed values
   // exist for is unchanged — these never come from the wallpaper, so "offline"
@@ -218,6 +220,7 @@ export function M3Screen({
   refreshing,
   onRefresh,
 }: M3ScreenProps) {
+  const palette = usePalette();
   // The Compose tree draws edge to edge, so the app bar owes the status bar
   // its inset.
   const insets = useSafeAreaInsets();
@@ -340,7 +343,7 @@ export function M3Screen({
   return (
     <Host
       style={{ flex: 1 }}
-      colorScheme={resolvedScheme()}
+      colorScheme={palette.scheme}
       useViewportSizeMeasurement
     >
       <Box modifiers={FILL} contentAlignment="bottomCenter">
@@ -544,6 +547,7 @@ function M3SnackbarHost({
   request?: M3SnackbarRequest;
   bottomInset: number;
 }) {
+  const palette = usePalette();
   const host = useRef<SnackbarHostRef>(null);
   const shown = useRef<string | undefined>(undefined);
   // Callers build the request inline, so it is a new object every render. Held
@@ -616,6 +620,7 @@ function M3SnackbarHost({
 
 /** Display-scale screen headline. */
 export function M3Headline({ title, meta }: M3HeadlineProps) {
+  const palette = usePalette();
   return (
     <Column modifiers={[fillMaxWidth(), padding(0, 4, 0, meta ? 20 : 16)]}>
       <Text style={typeScale.displaySmall} color={palette.onSurface}>
@@ -632,6 +637,7 @@ export function M3Headline({ title, meta }: M3HeadlineProps) {
 
 /** Group label that sits above a connected run of rows. */
 export function M3Section({ label }: M3SectionProps) {
+  const palette = usePalette();
   return (
     <Text
       modifiers={[fillMaxWidth(), padding(4, 20, 4, 8)]}
@@ -661,7 +667,8 @@ export function M3Row({
   leadingIcon,
   trailing,
 }: M3RowProps) {
-  const badgeTone = badge ? tones()[badge.tone] : undefined;
+  const palette = usePalette();
+  const badgeTone = badge ? tones(palette)[badge.tone] : undefined;
 
   return (
     <Column
@@ -740,6 +747,7 @@ export function M3Row({
  * blank screen names what is missing instead of reading as a failure.
  */
 export function M3Empty({ title, body, icon }: M3EmptyProps) {
+  const palette = usePalette();
   return (
     <Column
       modifiers={[fillMaxWidth(), padding(24, 48, 24, 24)]}
@@ -816,6 +824,7 @@ const BREATH_STEP_MS = 120;
  * only when its view mounts (AGENTS.md); it holds still for less motion.
  */
 export function M3Skeleton({ variant = "rows", count }: M3SkeletonProps) {
+  const palette = usePalette();
   const still = useReducedMotion();
   const [step, setStep] = useState(0);
   useEffect(() => {
@@ -897,6 +906,7 @@ export function M3Skeleton({ variant = "rows", count }: M3SkeletonProps) {
  * morphs where the icon was.
  */
 export function M3Offline({ checking, onRetry }: M3OfflineProps) {
+  const palette = usePalette();
   // Compose only animates a view that mounts hidden, so it's shown a frame later.
   const [shown, setShown] = useState(false);
   useEffect(() => {
@@ -904,7 +914,7 @@ export function M3Offline({ checking, onRetry }: M3OfflineProps) {
     return () => clearTimeout(timer);
   }, []);
   return (
-    <Host style={{ flex: 1 }} colorScheme={resolvedScheme()} useViewportSizeMeasurement>
+    <Host style={{ flex: 1 }} colorScheme={palette.scheme} useViewportSizeMeasurement>
       <Box modifiers={[fillMaxSize(), background(palette.background)]} contentAlignment="center">
         <AnimatedVisibility
           visible={shown}
@@ -951,6 +961,7 @@ export function M3Button({
   disabled,
   layout = "block",
 }: M3ButtonProps) {
+  const palette = usePalette();
   const enabled = !loading && !disabled;
   const label = loading ? "Working…" : title;
   const shared =
@@ -1004,6 +1015,7 @@ export function M3Button({
 
 /** A tonal stat tile: small label over a large value. */
 export function M3Stat({ label, value }: M3StatProps) {
+  const palette = usePalette();
   return (
     <Column
       modifiers={[
@@ -1026,6 +1038,7 @@ export function M3Stat({ label, value }: M3StatProps) {
 
 /** A labelled progress track. */
 export function M3Meter({ label, pct, caption }: M3MeterProps) {
+  const palette = usePalette();
   const clamped = Math.min(100, Math.max(0, pct));
   return (
     <Column
@@ -1078,6 +1091,7 @@ export function M3StatRow({ children }: { children: React.ReactNode }) {
 
 /** Material 3 error container. Errors need to be seen, not whispered. */
 export function M3Banner({ message, onRetry, actionLabel = "Retry" }: M3BannerProps) {
+  const palette = usePalette();
   return (
     <Row
       modifiers={[
@@ -1113,6 +1127,7 @@ export function M3Banner({ message, onRetry, actionLabel = "Retry" }: M3BannerPr
  * `Host` of its own — it is already inside the screen's Compose tree.
  */
 export function M3Loading({ label }: M3LoadingProps) {
+  const palette = usePalette();
   return (
     <Column
       modifiers={[fillMaxWidth(), padding(0, 48, 0, 8)]}
@@ -1142,7 +1157,7 @@ const ZONE_GAP = 3;
  * app is running, so these are read per render. As a module constant they
  * would hold whatever the colours were at app start.
  */
-function zoneTones() {
+function zoneTones(palette: typeof import("@/theme/material").palette) {
   return [
     {
       container: palette.primaryContainer,
@@ -1167,6 +1182,7 @@ export function M3ZonePreview({
   onSelect,
   captionFor,
 }: M3ZonePreviewProps) {
+  const palette = usePalette();
   const [boxWidth, setBoxWidth] = useState(0);
   const { width: windowWidth } = useWindowDimensions();
 
@@ -1175,7 +1191,7 @@ export function M3ZonePreview({
   const contentWidth = boxWidth || windowWidth - PREVIEW_INSET;
   const canvasHeight =
     heightOverride ?? Math.round(contentWidth / SCREEN_ASPECT);
-  const zoneColours = zoneTones();
+  const zoneColours = zoneTones(palette);
 
   return (
     <Box
@@ -1238,11 +1254,12 @@ export function M3ZonePreview({
 
 /** A Material 3 filter chip. */
 export function M3Chip({ label, selected, onPress, disabled }: M3ChipProps) {
+  const palette = usePalette();
   return (
     <FilterChip
       selected={selected}
       enabled={!disabled}
-      onClick={withHaptic(onPress, "select")}
+      onClick={() => { if (!selected) haptic("selection"); onPress(); }}
       border={{
         width: 1,
         color: selected ? "#00000000" : palette.outlineVariant,
@@ -1352,6 +1369,7 @@ const HERO_SHAPES = {
  */
 /** Progress through a short flow: the current step reads as a wide pill. */
 export function M3Steps({ count, current, gap = 24 }: M3StepsProps) {
+  const palette = usePalette();
   return (
     <Row
       modifiers={[fillMaxWidth(), padding(0, 0, 0, gap)]}
@@ -1386,6 +1404,7 @@ const THUMB_SIZE = 56;
  * tonal block rather than a broken image.
  */
 export function M3Thumb({ uri, kind }: M3ThumbProps) {
+  const palette = usePalette();
   const shape = [
     size(THUMB_SIZE, THUMB_SIZE),
     clip(Shapes.RoundedCorner(corner.medium)),
@@ -1427,6 +1446,7 @@ export function M3Dialog({
   onConfirm,
   onDismiss,
 }: M3DialogProps) {
+  const palette = usePalette();
   if (!visible) return null;
 
   return (
@@ -1489,6 +1509,7 @@ export function M3PromptDialog({
   onConfirm,
   onDismiss,
 }: M3PromptDialogProps) {
+  const palette = usePalette();
   const [value, setValue] = useState(initialValue);
   useEffect(() => {
     if (visible) setValue(initialValue);
@@ -1571,6 +1592,7 @@ function HeroSlide({
   /** False when the carousel draws the icon itself, above the turning shape. */
   showIcon?: boolean;
 }) {
+  const palette = usePalette();
   const upright = rotate(counter);
 
   // The logo turns as a whole with the carousel: it *is* the shape.
@@ -1633,6 +1655,7 @@ export function M3HeroCarousel({
   current,
   size: edge = 290,
 }: M3HeroCarouselProps) {
+  const palette = usePalette();
   // Turns only ever increase, so the shape always spins forwards — deriving the
   // angle from `current` would unwind on the wrap back to the first slide.
   const [turns, setTurns] = useState(0);
@@ -1792,13 +1815,14 @@ export function M3PickerRow({
   index = 0,
   count = 1,
 }: M3PickerRowProps) {
+  const palette = usePalette();
   return (
     <M3Row
       index={index}
       count={count}
       title={label}
       meta={value ?? placeholder}
-      onPress={disabled ? undefined : onPress}
+      onPress={disabled ? undefined : withHaptic(onPress)}
       trailing={
         disabled ? undefined : (
           <Icon
@@ -1830,7 +1854,10 @@ export function M3Picker({
   emptyBody = "There is nothing here yet.",
   icon,
 }: M3PickerProps) {
+  const palette = usePalette();
   const sheet = useRef<ModalBottomSheetRef>(null);
+  const closing = useRef(false);
+  const insets = useSafeAreaInsets();
   const [query, setQuery] = useState("");
   const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const live = useRef(true);
@@ -1847,6 +1874,7 @@ export function M3Picker({
   // empty on its own; this just keeps the filter in step with it.
   useEffect(() => {
     if (!visible) setQuery("");
+    else closing.current = false;
   }, [visible]);
 
   if (!visible) return null;
@@ -1859,10 +1887,9 @@ export function M3Picker({
       )
     : options;
 
-  function choose(id: string | null) {
-    // Reported before the sheet animates away: `hide()` resolves a beat later,
-    // and a screen that navigates in that window would drop the selection.
-    onChange(id);
+  function dismiss() {
+    if (closing.current) return;
+    closing.current = true;
     const host = sheet.current;
     if (!host) {
       onDismiss();
@@ -1878,10 +1905,17 @@ export function M3Picker({
       });
   }
 
+  function choose(id: string | null) {
+    // Reported before the sheet animates away: `hide()` resolves a beat later,
+    // and a screen that navigates in that window would drop the selection.
+    onChange(id);
+    dismiss();
+  }
+
   return (
     <ModalBottomSheet
       ref={sheet}
-      onDismissRequest={onDismiss}
+      onDismissRequest={dismiss}
       containerColor={palette.surfaceContainerLow}
       contentColor={palette.onSurface}
       // A plain handle (SheetHandle): Material's ripple came out square.
@@ -1889,7 +1923,7 @@ export function M3Picker({
     >
       <SheetHandle />
       <Column
-        modifiers={[fillMaxWidth(), padding(16, 0, 16, 24), imePadding()]}
+        modifiers={[fillMaxWidth(), padding(16, 0, 16, 24 + insets.bottom), imePadding()]}
         verticalArrangement={{ spacedBy: 8 }}
       >
         <Text style={typeScale.titleLarge} color={palette.onSurface}>
@@ -1968,10 +2002,12 @@ export function M3SubmitButton({
   onPress,
   disabled,
 }: M3SubmitButtonProps) {
+  const palette = usePalette();
   const [busy, setBusy] = useState(false);
 
   async function run() {
     if (busy || disabled) return;
+    haptic();
     setBusy(true);
     const startedAt = Date.now();
     try {
@@ -2036,6 +2072,7 @@ export function M3Fab({
   expanded = true,
   tone = "primary",
 }: M3FabProps) {
+  const palette = usePalette();
   const container =
     tone === "error" ? palette.errorContainer : palette.primaryContainer;
   const content =
@@ -2067,6 +2104,7 @@ const CLOSE_ICON = require("@/assets/icons/close.xml");
  * states rather than two FABs competing.
  */
 export function M3FabMenu({ label, icon, actions }: M3FabMenuProps) {
+  const palette = usePalette();
   const [open, setOpen] = useState(false);
 
   return (
@@ -2241,6 +2279,7 @@ const GLOW_CENTRE_BLOBS = [
  * update every {@link GLOW_DRIFT_MS} rather than running on the JS thread.
  */
 export function M3Glow({ intensity = 1, placement = "screen" }: M3GlowProps) {
+  const palette = usePalette();
   const [step, setStep] = useState(0);
   const centred = placement === "centre";
   const login = placement === "login";
@@ -2314,6 +2353,7 @@ export function M3Glow({ intensity = 1, placement = "screen" }: M3GlowProps) {
  * as on the splash) on the same ground, in the same appearance.
  */
 export function M3Launch() {
+  const palette = usePalette();
   const mark =
     resolvedScheme() === "dark"
       ? require("@/assets/images/splash-icon.png")
@@ -2321,7 +2361,7 @@ export function M3Launch() {
   return (
     <Host
       style={{ flex: 1 }}
-      colorScheme={resolvedScheme()}
+      colorScheme={palette.scheme}
       useViewportSizeMeasurement
     >
       <Box
@@ -2343,4 +2383,14 @@ export function M3Launch() {
       </Box>
     </Host>
   );
+}
+
+/** Native single-choice navigation within a collection. */
+export function M3Segmented({ options, value, onChange }: import("./types").M3SegmentedProps) {
+  const palette = usePalette();
+  return <SingleChoiceSegmentedButtonRow modifiers={[fillMaxWidth(), padding(0, 0, 0, 8)]}>
+    {options.map(option => <SegmentedButton key={option.id} selected={value === option.id} onClick={() => { if (value !== option.id) { haptic("selection"); onChange(option.id); } }} colors={{ activeContainerColor: palette.secondaryContainer, activeContentColor: palette.onSecondaryContainer, inactiveContainerColor: palette.surfaceContainerLow, inactiveContentColor: palette.onSurfaceVariant }}>
+      <SegmentedButton.Label><Text>{option.label}</Text></SegmentedButton.Label>
+    </SegmentedButton>)}
+  </SingleChoiceSegmentedButtonRow>;
 }

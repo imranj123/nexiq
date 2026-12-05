@@ -17,4 +17,5 @@ export interface ReportsViewProps {
   /** Opens a screen's detail. */
   onSelectScreen: (deviceId: string) => void;
   onBack: () => void;
+  onOpenUptime: () => void;
 }

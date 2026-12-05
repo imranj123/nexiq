@@ -25,7 +25,7 @@ import {
 import { background, clip, fillMaxWidth, height, padding, Shapes, size, width } from "@expo/ui/jetpack-compose/modifiers";
 import { typeScale } from "@/constants/m3";
 import { resolvedScheme } from "@/theme/appearance";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 import { M3Glow, M3SubmitButton } from "@/components/m3";
 import type { LoginViewProps } from "./login-view-types";
 
@@ -45,7 +45,7 @@ function withAlpha(color: string, alpha: number): string {
  * app's appearance: the page background, black in dark and light in light.
  * Read per render, like every palette colour.
  */
-function tones() {
+function tones(palette: typeof import("@/theme/material").palette) {
   const dark = resolvedScheme() === "dark";
   const ground = dark ? "#000000" : palette.background;
   const ink = dark ? "#ffffff" : palette.onSurface;
@@ -82,9 +82,10 @@ export function LoginView({
   error,
   onDismissError,
 }: LoginViewProps) {
+  const palette = usePalette();
   const insets = useSafeAreaInsets();
   const slide = slides[current];
-  const t = tones();
+  const t = tones(palette);
 
   // 0 with the keyboard down, 1 with it up. Driven by the keyboard's own
   // show/hide events and eased on the UI thread.
@@ -134,14 +135,14 @@ export function LoginView({
       {/* The Material glow drifts behind the controls, as on the other flows,
           and spreads to the whole screen with the ground while typing. */}
       <Animated.View pointerEvents="none" style={[styles.glow, glowStyle]}>
-        <Host style={styles.fill} colorScheme={resolvedScheme()}>
+        <Host style={styles.fill} colorScheme={palette.scheme}>
           <M3Glow placement="login" intensity={t.dark ? 1.3 : 1} />
         </Host>
       </Animated.View>
 
       <KeyboardAvoidingView behavior="padding" style={styles.bottom}>
         <View style={{ paddingBottom: insets.bottom + 12 }}>
-          <Host matchContents={{ vertical: true }} colorScheme={resolvedScheme()}>
+          <Host matchContents={{ vertical: true }} colorScheme={palette.scheme}>
             <Column
               modifiers={[fillMaxWidth(), padding(24, 0, 24, 0)]}
               horizontalAlignment="center"
@@ -222,8 +223,9 @@ function PillField({
   onChangeText: (value: string) => void;
   onSubmit?: () => void;
 }) {
+  const palette = usePalette();
   // No `value` state: see `M3Field`. The native field owns its text.
-  const t = tones();
+  const t = tones(palette);
   return (
     <TextField
       modifiers={[fillMaxWidth()]}
@@ -270,6 +272,7 @@ function PillField({
 
 /** The current page is a stretched pill in the primary colour, the rest dots. */
 function PageDots({ count, current, idle }: { count: number; current: number; idle: string }) {
+  const palette = usePalette();
   return (
     <Row modifiers={[padding(0, 6, 0, 0)]} horizontalArrangement={{ spacedBy: 6 }}>
       {Array.from({ length: count }, (_, index) => (

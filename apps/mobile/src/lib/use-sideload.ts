@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  authorizeSetupManagement,
   getDeviceUpdate,
   getScreenOtaStatus,
   getSetupInfo,
@@ -7,9 +8,18 @@ import {
   openSetupSession,
   type OSRelease,
 } from "@/lib/api";
-import { carryBundle, deviceSideloadIO, SideloadCancelled, type SideloadIO } from "@/lib/sideload";
+import {
+  carryBundle,
+  deviceSideloadIO,
+  SideloadCancelled,
+  type SideloadIO,
+} from "@/lib/sideload";
 import type { SetupLink } from "@/lib/use-pairing";
-import { canJoin, joinSetupNetwork, leaveSetupNetwork } from "../../modules/nexiq-wifi";
+import {
+  canJoin,
+  joinSetupNetwork,
+  leaveSetupNetwork,
+} from "../../modules/nexiq-wifi";
 
 /**
  * fetch: the phone downloads the update while it's online. connect: join the
@@ -17,7 +27,8 @@ import { canJoin, joinSetupNetwork, leaveSetupNetwork } from "../../modules/nexi
  * bundle goes over in chunks. installing: the screen checks and installs it.
  * done: it restarts into the new version.
  */
-export type SideloadStep = "fetch" | "connect" | "sending" | "installing" | "done";
+export type SideloadStep =
+  "fetch" | "connect" | "sending" | "installing" | "done";
 
 /** How often to ask the screen how its install is going. */
 const STATUS_MS = 3000;
@@ -25,7 +36,8 @@ const STATUS_MS = 3000;
 const GONE_AFTER = 3;
 
 function message(err: unknown, fallback: string): string {
-  if (err instanceof LocalError && err.code === "wrong_pin") return "That PIN doesn't match the one on the screen.";
+  if (err instanceof LocalError && err.code === "wrong_pin")
+    return "That PIN doesn't match the one on the screen.";
   if (err instanceof LocalError && err.code === "locked") {
     return `Too many wrong PINs. Try again in ${err.retryAfter ?? "a few"} seconds.`;
   }
@@ -44,12 +56,20 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  *    got to when the connection drops.
  * 4. Have it installed, and follow it until it restarts.
  */
-export function useSideload(deviceId: string, io: SideloadIO = deviceSideloadIO) {
+export function useSideload(
+  deviceId: string,
+  io: SideloadIO = deviceSideloadIO,
+) {
   const [step, setStep] = useState<SideloadStep>("fetch");
   const [release, setRelease] = useState<OSRelease | null>(null);
-  const [link, setLinkState] = useState<SetupLink>({ ssid: "", psk: "", pin: "" });
+  const [link, setLinkState] = useState<SetupLink>({
+    ssid: "",
+    psk: "",
+    pin: "",
+  });
   const [sent, setSent] = useState(0);
   const [phase, setPhase] = useState("");
+  const [servicePIN, setServicePIN] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const file = useRef("");
@@ -86,7 +106,10 @@ export function useSideload(deviceId: string, io: SideloadIO = deviceSideloadIO)
         return;
       }
       setRelease(next);
-      file.current = await io.download(update.download_url, `${next.sha256}.raucb`);
+      file.current = await io.download(
+        update.download_url,
+        `${next.sha256}.raucb`,
+      );
       setStep("connect");
     } catch (err) {
       setError(message(err, "Couldn't download the update."));
@@ -100,28 +123,40 @@ export function useSideload(deviceId: string, io: SideloadIO = deviceSideloadIO)
   }, [fetchBundle]);
 
   /** Follows the install until the screen restarts (and drops its network). */
-  const follow = useCallback(async (token: string, signal: AbortSignal) => {
-    let missed = 0;
-    while (!signal.aborted) {
-      await sleep(STATUS_MS);
-      try {
-        const st = await getScreenOtaStatus(token);
-        missed = 0;
-        setPhase(st.phase);
-        if (st.phase === "failed" || st.phase === "rolled_back") {
-          setError(st.error ? `The screen couldn't install it (${st.error}).` : "The screen couldn't install it.");
-          setStep("connect");
-          return;
+  const follow = useCallback(
+    async (token: string, signal: AbortSignal) => {
+      let missed = 0;
+      while (!signal.aborted) {
+        await sleep(STATUS_MS);
+        try {
+          const st = await getScreenOtaStatus(token);
+          missed = 0;
+          setPhase(st.phase);
+          if (st.phase === "failed" || st.phase === "rolled_back") {
+            setError(
+              st.error
+                ? `The screen couldn't install it (${st.error}).`
+                : "The screen couldn't install it.",
+            );
+            setStep("connect");
+            return;
+          }
+          if (
+            st.phase === "reboot_pending" ||
+            st.phase === "confirming" ||
+            st.phase === "succeeded"
+          )
+            break;
+        } catch {
+          missed += 1;
+          if (missed >= GONE_AFTER) break;
         }
-        if (st.phase === "reboot_pending" || st.phase === "confirming" || st.phase === "succeeded") break;
-      } catch {
-        missed += 1;
-        if (missed >= GONE_AFTER) break;
       }
-    }
-    setStep("done");
-    await leave();
-  }, [leave]);
+      setStep("done");
+      await leave();
+    },
+    [leave],
+  );
 
   /** Steps 2–4. */
   const start = useCallback(async () => {
@@ -148,16 +183,24 @@ export function useSideload(deviceId: string, io: SideloadIO = deviceSideloadIO)
         return;
       }
       if (info.device_id !== deviceId) {
-        setError(`That's ${info.name || "a different screen"}. Join the network of the screen you're updating.`);
+        setError(
+          `That's ${info.name || "a different screen"}. Join the network of the screen you're updating.`,
+        );
         return;
       }
       const { token } = await openSetupSession(pin);
+      await authorizeSetupManagement(token, info, servicePIN);
+      setServicePIN("");
       setStep("sending");
       setSent(0);
       const st = await carryBundle(
         token,
         file.current,
-        { sha256: release.sha256, size: release.size, version: release.version },
+        {
+          sha256: release.sha256,
+          size: release.size,
+          version: release.version,
+        },
         { io, signal: ctl.signal, onProgress: (n) => setSent(n) },
       );
       setPhase(st.phase);
@@ -171,16 +214,19 @@ export function useSideload(deviceId: string, io: SideloadIO = deviceSideloadIO)
     } finally {
       setBusy(false);
     }
-  }, [deviceId, follow, io, link, release]);
+  }, [deviceId, follow, io, link, release, servicePIN]);
 
   const cancel = useCallback(() => {
     abort.current?.abort();
     setBusy(false);
+    setServicePIN("");
     setStep("connect");
     void leave();
   }, [leave]);
 
   return {
+    servicePIN,
+    setServicePIN,
     step,
     release,
     link,

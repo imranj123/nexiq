@@ -1,4 +1,6 @@
+import { reportOverview } from "@/lib/reports";
 import {
+  M3Button,
   M3Empty,
   M3Meter,
   M3Screen,
@@ -22,6 +24,7 @@ export function ReportsView({
   onDismissError,
   refreshing,
   onRefresh,
+  onOpenUptime,
   onBack,
 }: ReportsViewProps) {
   return (
@@ -49,7 +52,7 @@ export function ReportsView({
           body="Device uptime percentages will appear here."
         />
       ) : (
-        uptime.map((device) => (
+        reportOverview(uptime).attention.map((device) => (
           <M3Meter
             key={device.device_id}
             label={device.name || device.device_id}
@@ -58,6 +61,7 @@ export function ReportsView({
           />
         ))
       )}
+      {!loading && uptime.length ? <M3Button title={`All screen uptime (${uptime.length})`} onPress={onOpenUptime} /> : null}
     </M3Screen>
   );
 }

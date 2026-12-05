@@ -2,7 +2,7 @@ import { Column, FilterChip, Icon, Row, Text } from "@expo/ui/jetpack-compose";
 import { fillMaxWidth, padding } from "@expo/ui/jetpack-compose/modifiers";
 import type { Device } from "@/lib/api";
 import { typeScale } from "@/constants/m3";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 import { VenueButton } from "@/components/venue-button";
 import { M3Appear, M3Empty, M3Screen, M3Skeleton } from "@/components/m3";
 import {
@@ -62,6 +62,7 @@ export function FleetList({
   updates,
   freshIds,
 }: FleetListProps) {
+  const palette = usePalette();
   // Nothing loaded yet and the last try failed: say that, not "0 of 0".
   const unreachable = !!error && !updatedAt;
   // The headline climbs to its count rather than appearing at it.
@@ -122,7 +123,7 @@ export function FleetList({
           <Card
             tone="hero"
             spacing={16}
-            backdrop={<StarField total={total} online={onlineCount} />}
+            hostedBackdrop={<StarField total={total} online={onlineCount} />}
             // Connected to what needs attention, when something does.
             group={notice ? (offline > 0 ? "middle" : "bottom") : offline > 0 ? "top" : undefined}
           >
@@ -136,8 +137,8 @@ export function FleetList({
             {total > 0 ? <Ticks total={ticks} lit={Math.round((onlineCount / total) * ticks)} /> : null}
             <StatusPill
               tone="hero"
-              color={offline > 0 ? palette.error : stateColors().online}
-              label={offline > 0 ? `${offline} offline` : "All reporting"}
+              color={offline > 0 ? palette.error : stateColors(palette).online}
+              label={total === 0 ? "Ready for your first screen" : offline > 0 ? `${offline} offline` : "All reporting"}
             />
           </Card>
 
@@ -247,6 +248,7 @@ function NeedsAttention({
   onOpen: (id: string) => void;
   onShowAll: () => void;
 }) {
+  const palette = usePalette();
   if (count === 0) return null;
   const only = count === 1 ? offline[0] : undefined;
   const title = only ? `${only.name || only.id} is offline` : `${count} screens are offline`;
@@ -287,6 +289,7 @@ function ScreenCard({
   seen: string;
   onPress: () => void;
 }) {
+  const palette = usePalette();
   return (
     <Card half onPress={onPress} spacing={10}>
       <CardRow>
@@ -304,7 +307,7 @@ function ScreenCard({
         <CardCaption lines={1}>{[delivery, playlist].filter(Boolean).join(" · ")}</CardCaption>
       </Column>
       <StatusPill
-        color={device.online ? stateColors().online : stateColors().offline}
+        color={device.online ? stateColors(palette).online : stateColors(palette).offline}
         label={device.online ? "Online" : seen}
       />
     </Card>

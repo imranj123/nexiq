@@ -861,6 +861,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/devices/{id}/management-approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a fresh TV management challenge
+         * @description Needs the admin role or higher in the organization.
+         */
+        post: operations["approve-device-management"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/{id}/management-grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Authorize this phone's management session on a screen
+         * @description Needs the admin role or higher in the organization.
+         */
+        post: operations["create-device-management-grant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/devices/{id}/owner-grants": {
         parameters: {
             query?: never;
@@ -2108,6 +2148,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/platform/os-releases/{id}/rescue-approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve or revoke a rescue release */
+        post: operations["approve-rescue-release"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/platform/os-releases/{id}/yank": {
         parameters: {
             query?: never;
@@ -2123,6 +2180,31 @@ export interface paths {
          */
         post: operations["yank-os-release"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/ota-freeze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether OS updates are frozen fleet-wide */
+        get: operations["get-ota-freeze"];
+        /**
+         * Freeze OS updates fleet-wide
+         * @description Every running rollout pauses and its open offers are withdrawn. While frozen, no rollout starts or resumes and no screen can be updated by hand. Screens already installing finish.
+         */
+        put: operations["freeze-ota"];
+        post?: never;
+        /**
+         * Lift the fleet-wide freeze
+         * @description Rollouts the freeze paused stay paused: resume each one when it is safe.
+         */
+        delete: operations["thaw-ota"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3137,6 +3219,109 @@ export interface components {
             trial_ends_at?: string;
             usage: components["schemas"]["Usage"];
         };
+        CardPart: {
+            /** @enum {string} */
+            align?: "start" | "center";
+            /**
+             * Format: int32
+             * @description Gradient angle in degrees. 0 uses the fade side.
+             */
+            angle?: number;
+            /** @description #RRGGBB. */
+            color?: string;
+            /** @description Second colour, #RRGGBB or #RRGGBBAA. Empty fades to clear. */
+            end?: string;
+            /**
+             * @description Which side of the fill fades out.
+             * @enum {string}
+             */
+            fade?: "top" | "right" | "bottom" | "left";
+            /**
+             * @description Which product words to draw. text is the part's own line.
+             * @enum {string}
+             */
+            field?: "name" | "price" | "description" | "text";
+            /**
+             * Format: int32
+             * @description Gradient direction. 0 is left to right, 90 is top to bottom.
+             */
+            fill_angle?: number;
+            /** @description Gradient end, #RRGGBB or #RRGGBBAA. Empty is a solid color. */
+            fill_to?: string;
+            /**
+             * @description How a picture fills the shape.
+             * @enum {string}
+             */
+            fit?: "cover" | "contain";
+            /** Format: double */
+            h: number;
+            /** @description When true the screen does not draw this layer. */
+            hidden?: boolean;
+            id: string;
+            /** @enum {string} */
+            kind: "shape" | "text" | "image";
+            /** @description When true the designer will not move this layer. */
+            locked?: boolean;
+            /** @description A picture already in the library. */
+            media_id?: string;
+            /** @description A name in the layers list. Empty uses the kind. */
+            name?: string;
+            /**
+             * Format: int32
+             * @description 0 to 100. Empty or 0 is fully opaque.
+             */
+            opacity?: number;
+            /** @description Corners of a free outline, as a percentage of the shape. */
+            points?: components["schemas"]["CardPoint"][];
+            /**
+             * Format: int32
+             * @description Corner radius in pixels at the reference size.
+             */
+            radius?: number;
+            /**
+             * Format: int32
+             * @description Degrees clockwise. 0 is upright.
+             */
+            rotation?: number;
+            shadow?: components["schemas"]["LayerShadow"];
+            /**
+             * @description The outline a picture is clipped to.
+             * @enum {string}
+             */
+            shape?: "rect" | "round" | "circle";
+            /** Format: int32 */
+            size?: number;
+            /**
+             * @description The product photo, or a file from the library. Empty clips nothing.
+             * @enum {string}
+             */
+            source?: "product" | "media";
+            /** @description Outline colour, #RRGGBB or #RRGGBBAA. */
+            stroke?: string;
+            /**
+             * Format: int32
+             * @description Outline width in pixels at the reference size.
+             */
+            stroke_width?: number;
+            text?: string;
+            /** Format: double */
+            w: number;
+            /**
+             * @description How heavy the words are. Empty follows the look.
+             * @enum {string}
+             */
+            weight?: "regular" | "medium" | "bold";
+            /** Format: double */
+            x: number;
+            /** Format: double */
+            y: number;
+        };
+        CardPoint: {
+            /** Format: double */
+            x: number;
+            /** Format: double */
+            y: number;
+        };
         ChallengeRequest: {
             challenge: string;
         };
@@ -3188,18 +3373,26 @@ export interface components {
             workspace_id?: string;
         };
         CommandArgs: {
+            /** @enum {string} */
+            action?: "test" | "keep" | "revert" | "mirror" | "single";
+            /** @enum {string} */
+            confirm?: "erase-display";
             /**
              * @description key: which remote button was pressed.
              * @enum {string}
              */
             key?: "up" | "down" | "left" | "right" | "ok" | "back" | "home" | "settings";
+            mode?: string;
             /** @description display_power: turn the display on (true) or off (false). */
             on?: boolean;
+            /** @description identify or key: a physical HDMI port. Omit for the primary display. */
+            output?: string;
             /**
              * Format: int64
              * @description identify: how long to show the screen's name, in seconds.
              */
             seconds?: number;
+            trial_id?: string;
         };
         CommandCreate: {
             args?: components["schemas"]["CommandArgs"];
@@ -3207,7 +3400,7 @@ export interface components {
              * @description refresh re-fetches the screen's content; clear_cache drops its downloaded media; identify shows its name briefly; key is one press of the on-screen remote.
              * @enum {string}
              */
-            name: "reboot" | "display_power" | "identify" | "refresh" | "clear_cache" | "key";
+            name: "reboot" | "boot_recovery" | "factory_reset" | "display_mode" | "display_power" | "identify" | "refresh" | "clear_cache" | "key";
             /**
              * Format: int64
              * @description How long the command waits for an offline screen, in seconds (default 300).
@@ -3250,6 +3443,9 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             group_id: string | null;
+            home_preferences?: components["schemas"]["HomePreferences"];
+            /** Format: int64 */
+            home_preferences_version?: number;
             id: string;
             /**
              * Format: date-time
@@ -3272,6 +3468,12 @@ export interface components {
             name: string;
             /** @description Whether it holds a live connection now. */
             online: boolean;
+            /** @description Independent content assignments by physical HDMI port. */
+            output_assignments?: {
+                [key: string]: components["schemas"]["Target"];
+            };
+            /** Format: int64 */
+            output_assignments_version?: number;
             /** @description The playlist it shows, unless a layout is set. */
             playlist_id: string | null;
             /** @description What to seal Wi-Fi credentials to for POST /v1/devices/{id}/wifi: a P-256 key, base64 DER SPKI (protocol/wifi-seal.md). Absent on screens that can't change Wi-Fi through the cloud. */
@@ -3307,15 +3509,24 @@ export interface components {
             /** Format: date-time */
             sent_at?: string;
             /**
-             * @description queued: waiting for the screen; sent: the screen has it; then its outcome, or expired if it never answered in time.
+             * @description queued: waiting for the screen; sent: the screen has it; accepted: forwarded without execution receipt; succeeded: confirmed execution; or expired if it never answered in time.
              * @enum {string}
              */
-            status: "queued" | "sent" | "succeeded" | "failed" | "unsupported" | "expired";
+            status: "queued" | "sent" | "accepted" | "succeeded" | "failed" | "unsupported" | "expired";
         };
         DevicePatch: {
             group_id?: string | null;
+            home_preferences?: {
+                show_home: boolean;
+                show_top_shelf: boolean;
+                tiles: string[];
+            } | null;
             layout_id?: string | null;
             name?: string;
+            /** @description Replace the HDMI assignment map. Null restores legacy playback. */
+            output_assignments?: {
+                [key: string]: components["schemas"]["Target"];
+            } | null;
             playlist_id?: string | null;
             tags?: string[];
             workspace_id?: string | null;
@@ -3473,6 +3684,11 @@ export interface components {
         HandoffRedeem: {
             code: string;
         };
+        HomePreferences: {
+            show_home: boolean;
+            show_top_shelf: boolean;
+            tiles: string[];
+        };
         ImportError: {
             error: string;
             /** Format: int64 */
@@ -3495,6 +3711,9 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             group_id: string | null;
+            home_preferences?: components["schemas"]["HomePreferences"];
+            /** Format: int64 */
+            home_preferences_version?: number;
             id: string;
             /**
              * Format: date-time
@@ -3519,6 +3738,12 @@ export interface components {
             online: boolean;
             /** @description The organization it belongs to, if any. */
             org_id: string | null;
+            /** @description Independent content assignments by physical HDMI port. */
+            output_assignments?: {
+                [key: string]: components["schemas"]["Target"];
+            };
+            /** Format: int64 */
+            output_assignments_version?: number;
             /** @description The playlist it shows, unless a layout is set. */
             playlist_id: string | null;
             registered_by?: string;
@@ -3612,6 +3837,22 @@ export interface components {
         InvoicesOutputBody: {
             items: components["schemas"]["InvoiceView"][];
         };
+        LayerShadow: {
+            /**
+             * Format: int32
+             * @description Shadow blur, pixels at the reference size. Max 24.
+             */
+            blur?: number;
+            /** @description #RRGGBB or #RRGGBBAA. */
+            color?: string;
+            /**
+             * Format: int32
+             * @description Shadow offset X, pixels at the reference size.
+             */
+            x?: number;
+            /** Format: int32 */
+            y?: number;
+        };
         Layout: {
             /** Format: date-time */
             created_at?: string;
@@ -3703,6 +3944,20 @@ export interface components {
             /** @description The six-digit code from the authenticator app. */
             code?: string;
             recovery_code?: string;
+        };
+        ManagementApproval: {
+            command_id: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        ManagementApprovalRequest: {
+            nonce: string;
+        };
+        ManagementGrant: {
+            /** Format: date-time */
+            expires_at: string;
+            /** @description Short-lived signed management proof. Keep in phone memory and present only to this device over its authenticated local session. */
+            grant: string;
         };
         Me: {
             email: string;
@@ -3909,6 +4164,18 @@ export interface components {
             sections?: components["schemas"]["MenuSection"][];
         };
         MenuElement: {
+            /**
+             * @description How the words sit. Empty is start.
+             * @enum {string}
+             */
+            align?: "start" | "center";
+            /**
+             * @description This card's frame. Empty follows the board.
+             * @enum {string}
+             */
+            card?: "plain" | "filled" | "outline";
+            /** @description When set on a products layer, only products in this category are drawn. */
+            category?: string;
             /** @description #RRGGBB. Empty uses the board accent or ink. */
             color?: string;
             /**
@@ -3917,20 +4184,116 @@ export interface components {
              */
             delay?: number;
             /**
+             * Format: int32
+             * @description How long the entrance takes, in milliseconds. 0 is the usual length.
+             */
+            duration?: number;
+            /**
+             * @description How the entrance moves. Empty eases out.
+             * @enum {string}
+             */
+            ease?: "linear" | "ease" | "ease-out";
+            /**
              * @description How the piece arrives.
              * @enum {string}
              */
             enter?: "none" | "fade" | "rise" | "pop";
+            /**
+             * Format: int32
+             * @description Gradient direction. 0 is left to right, 90 is top to bottom.
+             */
+            fill_angle?: number;
+            /** @description Gradient end, #RRGGBB or #RRGGBBAA. Empty is a solid color. */
+            fill_to?: string;
+            /** @enum {string} */
+            fit?: "cover" | "contain";
             /** Format: double */
             h: number;
+            /** @description When true the screen does not draw this piece. */
+            hidden?: boolean;
             id: string;
             /** @enum {string} */
-            kind: "text" | "products" | "badge" | "bar";
+            kind: "text" | "products" | "product" | "badge" | "bar" | "shape" | "image" | "line";
+            /** @description When true the designer will not move this piece. */
+            locked?: boolean;
+            /** @description A picture from the library, for kind image. */
+            media_id?: string;
+            /** @description A name in the layers list. Empty uses the words on the piece. */
+            name?: string;
+            /**
+             * @description This card's name. Empty follows the board.
+             * @enum {string}
+             */
+            name_style?: "plain" | "banner" | "upper";
+            /**
+             * Format: int32
+             * @description 0 to 100. Empty or 0 is fully opaque.
+             */
+            opacity?: number;
+            /**
+             * @description How the next page arrives. Empty fades.
+             * @enum {string}
+             */
+            page_enter?: "none" | "fade" | "slide";
+            /**
+             * Format: int32
+             * @description Seconds before the next page. 0 stays on the first page.
+             */
+            page_every?: number;
+            /**
+             * Format: int32
+             * @description How many products are on screen at once. 0 shows them all.
+             */
+            page_size?: number;
+            /** @description The layers inside a product card. Empty keeps the preset card. */
+            parts?: components["schemas"]["CardPart"][];
+            /**
+             * @description This card's picture. Empty follows the board. inside sits the picture in the card.
+             * @enum {string}
+             */
+            photo?: "left" | "top" | "circle" | "wide" | "none" | "inside" | "cutout";
+            /**
+             * @description This card's price. Empty follows the board.
+             * @enum {string}
+             */
+            price?: "trailing" | "chip" | "banner" | "below";
+            /** @description The product a product card shows. */
+            product_id?: string;
+            /**
+             * Format: int32
+             * @description Corner radius in pixels at the reference size.
+             */
+            radius?: number;
+            /**
+             * Format: int32
+             * @description Degrees clockwise. 0 is upright.
+             */
+            rotation?: number;
+            shadow?: components["schemas"]["LayerShadow"];
+            /**
+             * @description The outline of a shape or picture on the board.
+             * @enum {string}
+             */
+            shape?: "rect" | "round" | "circle";
             /** Format: int32 */
             size?: number;
+            /** @enum {string} */
+            source?: "product" | "media";
+            /** @description Outline colour, #RRGGBB or #RRGGBBAA. */
+            stroke?: string;
+            /**
+             * Format: int32
+             * @description Outline width in pixels at the reference size.
+             */
+            stroke_width?: number;
             text?: string;
             /** Format: double */
             w: number;
+            /**
+             * @description How heavy the words are. Empty follows the look.
+             * @enum {string}
+             */
+            weight?: "regular" | "medium" | "bold";
             /** Format: double */
             x: number;
             /** Format: double */
@@ -4006,10 +4369,10 @@ export interface components {
              */
             pad?: number;
             /**
-             * @description Where the product photo sits.
+             * @description Where the product photo sits. cutout hangs a transparent picture out of the card.
              * @enum {string}
              */
-            photo?: "left" | "top" | "circle" | "wide" | "none";
+            photo?: "left" | "top" | "circle" | "wide" | "none" | "cutout";
             /**
              * @description A starting arrangement. Product fields below override it.
              * @enum {string}
@@ -4117,6 +4480,8 @@ export interface components {
             notes: string;
             /** Format: date-time */
             ready_at?: string;
+            /** Format: date-time */
+            rescue_approved_at?: string;
             sha256?: string;
             /** Format: int64 */
             size: number;
@@ -4147,6 +4512,17 @@ export interface components {
             part_size: number;
             parts: components["schemas"]["UploadPartURL"][];
             release: components["schemas"]["OSRelease"];
+        };
+        OTAFreeze: {
+            frozen: boolean;
+            /** Format: date-time */
+            frozen_at?: string;
+            frozen_by?: string;
+            reason?: string;
+        };
+        OTAFreezeRequest: {
+            /** @description Why updates stop, for the audit log and the console. */
+            reason: string;
         };
         Offer: {
             /**
@@ -4688,6 +5064,8 @@ export interface components {
             allergens: string[];
             /** Format: int32 */
             calories?: number;
+            /** @description A short group such as Burgers or Drinks. Empty means none. */
+            category?: string;
             /** Format: int64 */
             compare_at_cents?: number;
             /** Format: date-time */
@@ -4717,6 +5095,8 @@ export interface components {
             allergens?: string[];
             /** Format: int32 */
             calories?: number;
+            /** @description A short group such as Burgers or Drinks. */
+            category?: string;
             /** Format: int64 */
             compare_at_cents?: number;
             currency?: string;
@@ -4732,6 +5112,7 @@ export interface components {
             allergens?: string[];
             /** Format: int32 */
             calories?: number | null;
+            category?: string;
             /** Format: int64 */
             compare_at_cents?: number | null;
             currency?: string;
@@ -4758,6 +5139,9 @@ export interface components {
             /** @description The unit's public key (base64 DER), as nexiqd identity --json prints it at the factory. The unit's id derives from it, and with allowlist enrollment only registered keys may connect. */
             public_key?: string;
             serial: string;
+        };
+        RescueApprovalInputBody: {
+            approved: boolean;
         };
         Revoked: {
             /** Format: int64 */
@@ -5054,6 +5438,10 @@ export interface components {
         Suspension: {
             /** @description Shown to the organization's members. */
             reason: string;
+        };
+        Target: {
+            kind: string;
+            ref?: string;
         };
         TermsAcceptance: {
             /** Format: date-time */
@@ -8221,7 +8609,10 @@ export interface operations {
     "update-device": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The version (ETag) the change is based on. If the resource has changed since, the request fails with 412 version_conflict instead of overwriting the other change. */
+                "If-Match"?: string;
+            };
             path: {
                 /** @description The screen's id. */
                 id: string;
@@ -8263,6 +8654,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8481,6 +8881,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -8492,6 +8901,210 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "approve-device-management": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Any unique string, such as a UUID. Retrying the request with the same key (within a day, from the same session) returns the first response instead of doing it again. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagementApprovalRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementApproval"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "create-device-management-grant": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Any unique string, such as a UUID. Retrying the request with the same key (within a day, from the same session) returns the first response instead of doing it again. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagementApprovalRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementGrant"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14792,6 +15405,90 @@ export interface operations {
             };
         };
     };
+    "approve-rescue-release": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Any unique string, such as a UUID. Retrying the request with the same key (within a day, from the same session) returns the first response instead of doing it again. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RescueApprovalInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OSRelease"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "yank-os-release": {
         parameters: {
             query?: never;
@@ -14854,6 +15551,169 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "get-ota-freeze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OTAFreeze"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "freeze-ota": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OTAFreezeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OTAFreeze"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "thaw-ota": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

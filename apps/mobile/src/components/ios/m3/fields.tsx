@@ -17,7 +17,7 @@ import {
   textInputAutocapitalization,
 } from "@expo/ui/swift-ui/modifiers";
 import type { TextFieldRef } from "@expo/ui/swift-ui";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 import type { M3CodeFieldProps, M3FieldProps } from "../../m3/types";
 import { bare, FILL } from "../shared";
 import { CodeBoxes } from "../code-boxes";
@@ -43,6 +43,7 @@ export function M3Field({
   isError,
   onSubmit: submit,
 }: M3FieldProps) {
+  const palette = usePalette();
   const ref = useRef<TextFieldRef>(null);
 
   // `initialValue` is captured once, as the kit promises.

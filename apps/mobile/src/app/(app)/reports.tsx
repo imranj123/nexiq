@@ -1,3 +1,4 @@
+import { usePaletteRevision } from "@/theme/palette-revision";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "expo-router";
 import {
@@ -17,6 +18,7 @@ const EMPTY_SUMMARY: PlaysSummary = {
 };
 
 export default function ReportsScreen() {
+  usePaletteRevision();
   const router = useRouter();
   const [summary, setSummary] = useCached<PlaysSummary>("reports:plays", EMPTY_SUMMARY);
   const [uptime, setUptime] = useCached<UptimeDevice[]>("reports:uptime", []);
@@ -60,6 +62,7 @@ export default function ReportsScreen() {
       onRefresh={onRefresh}
       onSelectScreen={(id) => router.push({ pathname: "/(app)/device/[id]", params: { id } })}
       onBack={router.back}
+      onOpenUptime={() => router.push("/(app)/reports/uptime" as never)}
     />
   );
 }
