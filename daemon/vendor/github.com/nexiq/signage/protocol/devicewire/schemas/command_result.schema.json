@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://nexiq.app/schemas/device/v1/command_result.schema.json",
   "title": "command_result",
-  "description": "D→C: how a command went.",
+  "description": "D\u2192C: how a command went.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -13,7 +13,8 @@
       "enum": [
         "succeeded",
         "failed",
-        "unsupported"
+        "unsupported",
+        "accepted"
       ]
     },
     "error": {

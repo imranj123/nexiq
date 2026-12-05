@@ -34,6 +34,11 @@ var (
 // Reboot implements hal.Power.
 func (f Flags) Reboot() error { return f.flag("reboot") }
 
+// BootRecovery asks the root recovery service to set the boot flag and reboot.
+func (f Flags) BootRecovery() error { return f.flag("boot-recovery") }
+
+func (f Flags) BootFactoryReset() error { return f.flag("factory-reset") }
+
 // Poweroff implements hal.Power.
 func (f Flags) Poweroff() error { return f.flag("poweroff") }
 

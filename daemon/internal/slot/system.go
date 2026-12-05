@@ -67,8 +67,12 @@ type System struct {
 	// ConfirmFlag is the file nexiqd writes to ask for Confirm
 	// (/run/nexiq/confirm); Confirm removes it once done.
 	ConfirmFlag string
-	Now         func() time.Time
-	Log         *slog.Logger
+	// RaiseFloor, when set, raises the rollback floor to this system's
+	// security epoch once the slot is good (ADR 0027): the secure element's
+	// counter, which never goes down. Nil on boards without one.
+	RaiseFloor func(ctx context.Context) error
+	Now        func() time.Time
+	Log        *slog.Logger
 }
 
 func (s System) now() time.Time {
@@ -149,6 +153,13 @@ func (s System) Confirm(ctx context.Context) error {
 			return err
 		}
 	}
+	// Only now, with the slot proven, may the floor rise. A failure is
+	// logged and tried again on the next confirm: it must never undo one.
+	if s.RaiseFloor != nil {
+		if err := s.RaiseFloor(ctx); err != nil {
+			s.log().Warn("raising the rollback floor", "err", err)
+		}
+	}
 	return s.clearFlag()
 }
 
@@ -181,4 +192,41 @@ func (s System) Deadline(ctx context.Context, uptime time.Duration) (bool, error
 	}
 	s.log().Warn("the updated slot did not confirm in time: rebooting", "slot", t.Slot, "version", t.Version, "after", limit)
 	return true, s.Run.Run(ctx, "systemctl", "reboot")
+}
+
+// BootRecovery does not consume slot attempts or change their order. The flag
+// is cleared only after a successful signed repair in the recovery installer.
+func (s System) BootRecovery(ctx context.Context) error {
+	if err := s.Run.Run(ctx, "fw_setenv", "NEXIQ_RECOVERY", "1"); err != nil {
+		return err
+	}
+	return s.Run.Run(ctx, "systemctl", "reboot")
+}
+
+// BootFactoryReset records intent to ask on the physical console. Recovery
+// still requires the operator to type the destructive confirmation.
+func (s System) BootFactoryReset(ctx context.Context) error {
+	if s.Booted != "A" && s.Booted != "B" {
+		return errors.New("factory reset requires a normal boot")
+	}
+	trial, err := s.Store.Trial()
+	if err != nil {
+		return err
+	}
+	if trial != nil {
+		return errors.New("finish confirming the update before resetting")
+	}
+	f, err := os.CreateTemp("", "nexiq-factory-reset-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.WriteString("NEXIQ_RECOVERY 1\nNEXIQ_FACTORY_RESET 1\n")
+	if err = errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	if err := s.Run.Run(ctx, "fw_setenv", "-s", f.Name()); err != nil {
+		return err
+	}
+	return s.Run.Run(ctx, "systemctl", "reboot")
 }

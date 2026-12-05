@@ -9,6 +9,7 @@ package link
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -195,13 +196,22 @@ func (l *Link) Send(typ string, payload any) error { return l.Reply("", typ, pay
 
 // Reply writes a frame answering the frame with id re.
 func (l *Link) Reply(re, typ string, payload any) error {
+	env, err := devicewire.NewEnvelope(re, typ, payload)
+	if err != nil {
+		return err
+	}
+	return l.SendEnvelope(env)
+}
+
+// SendEnvelope writes a frame whose ID the caller uses to correlate a reply.
+func (l *Link) SendEnvelope(env devicewire.Envelope) error {
 	l.mu.Lock()
 	conn, online := l.conn, l.online
 	l.mu.Unlock()
 	if conn == nil || !online {
 		return ErrOffline
 	}
-	body, err := devicewire.EncodeReply(re, typ, payload)
+	body, err := json.Marshal(env)
 	if err != nil {
 		return err
 	}

@@ -1,0 +1,30 @@
+{
+  "v": 1,
+  "id": "01J8ZQ4X3N5VX2E7M9K0AB0014",
+  "type": "status",
+  "ts": "2026-11-15T10:00:00Z",
+  "payload": {
+    "display": {
+      "on": true,
+      "outputs": [
+        {
+          "port": "HDMI-A-1",
+          "connected": true,
+          "primary": true,
+          "active_mode": "1920x1080@60",
+          "mode_control": true,
+          "trial_id": "cmd_mode1",
+          "trial_state": "testing",
+          "trial_seconds": 15
+        }
+      ]
+    },
+    "system": {
+      "management_unlocked": true,
+      "can_boot_recovery": true,
+      "can_factory_reset": true,
+      "home_version": 3
+    },
+    "ntp_synced": true
+  }
+}

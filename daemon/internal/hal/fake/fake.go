@@ -166,6 +166,10 @@ var (
 // Reboot implements hal.Power.
 func (p *Power) Reboot() error { return p.ask("reboot") }
 
+func (p *Power) BootRecovery() error { return p.ask("boot_recovery") }
+
+func (p *Power) BootFactoryReset() error { return p.ask("boot_factory_reset") }
+
 // Poweroff implements hal.Power.
 func (p *Power) Poweroff() error { return p.ask("poweroff") }
 

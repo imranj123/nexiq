@@ -63,6 +63,12 @@ type Power interface {
 	Poweroff() error
 }
 
+// Recoverer asks the root service for a one-shot boot into recovery.
+type Recoverer interface{ BootRecovery() error }
+
+// FactoryResetter requests a separate local confirmation in recovery.
+type FactoryResetter interface{ BootFactoryReset() error }
+
 // Updater is the A/B update machinery (RAUC). nexiqd runs without
 // privileges, so it only asks; root services act.
 type Updater interface {

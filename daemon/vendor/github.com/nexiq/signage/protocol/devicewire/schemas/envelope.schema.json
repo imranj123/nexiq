@@ -27,6 +27,8 @@
         "released",
         "manifest_available",
         "manifest_applied",
+        "home_preferences_set",
+        "home_preferences_result",
         "command",
         "command_result",
         "status",
@@ -57,6 +59,14 @@
     "payload"
   ],
   "allOf": [
+    {
+      "if": {"properties": {"type": {"const": "home_preferences_set"}}},
+      "then": {"properties": {"payload": {"$ref": "home_preferences_set.schema.json"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "home_preferences_result"}}},
+      "then": {"properties": {"payload": {"$ref": "home_preferences_result.schema.json"}}}
+    },
     {
       "if": {
         "properties": {

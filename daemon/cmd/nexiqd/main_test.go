@@ -64,6 +64,18 @@ func TestOSRelease(t *testing.T) {
 	}
 }
 
+func TestTheFloorIsRaisedOnlyWithASecureElementAndAnEpoch(t *testing.T) {
+	if floorRaiser("software", "3") != nil || floorRaiser("", "3") != nil {
+		t.Fatal("a board without the chip raises nothing")
+	}
+	if floorRaiser("secure-element", "") != nil {
+		t.Fatal("an image without an epoch raises nothing")
+	}
+	if floorRaiser("secure-element", "3") == nil {
+		t.Fatal("a board with the chip raises its floor")
+	}
+}
+
 func TestRaucPostInstallPutsTheSlotOnTrial(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("NEXIQ_OTA_DIR", dir)

@@ -134,6 +134,40 @@ func TestConfirmThatFailsKeepsTheTrialAndTheFlag(t *testing.T) {
 	}
 }
 
+func TestTheFloorRisesOnlyAfterTheSlotIsGood(t *testing.T) {
+	s, r := system(t, "B")
+	var raised int
+	s.RaiseFloor = func(context.Context) error {
+		raised++
+		if len(r.calls) != 1 || r.calls[0] != "rauc status mark-good" {
+			t.Fatalf("the floor rose before the slot was marked good: %v", r.calls)
+		}
+		return errors.New("the chip is busy")
+	}
+	if err := s.Store.SetTrial(Trial{Slot: "B", Version: "1.5.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(s.ConfirmFlag, []byte("1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Confirm(context.Background()); err != nil {
+		t.Fatalf("a floor that couldn't rise undid the confirm: %v", err)
+	}
+	if raised != 1 {
+		t.Fatalf("raised %d times", raised)
+	}
+	if res, _ := s.Store.Result(); res == nil || res.Outcome != Succeeded {
+		t.Fatalf("result = %+v", res)
+	}
+
+	failing, fr := system(t, "B")
+	fr.err = errors.New("rauc: no")
+	failing.RaiseFloor = func(context.Context) error { t.Fatal("the floor rose although mark-good failed"); return nil }
+	if err := failing.Confirm(context.Background()); err == nil {
+		t.Fatal("a failed mark-good confirmed")
+	}
+}
+
 func TestConfirmWithoutATrialJustMarksGood(t *testing.T) {
 	s, r := system(t, "A")
 	if err := s.Confirm(context.Background()); err != nil {
@@ -200,6 +234,23 @@ func TestDeadlineCanBeShortenedForTests(t *testing.T) {
 		}
 		if got := s.Store.Deadline(); got != want {
 			t.Errorf("%q: %v, want %v", body, got, want)
+		}
+	}
+}
+
+func TestRecoveryPersistsFlagBeforeRebootAndStopsOnEnvironmentFailure(t *testing.T) {
+	for _, failed := range []bool{false, true} {
+		sys, run := system(t, "A")
+		if failed {
+			run.err = errors.New("environment write failed")
+		}
+		err := sys.BootRecovery(context.Background())
+		if failed {
+			if err == nil || len(run.calls) != 1 {
+				t.Fatalf("rebooted without durable flag: %v %v", run.calls, err)
+			}
+		} else if err != nil || len(run.calls) != 2 || run.calls[0] != "fw_setenv NEXIQ_RECOVERY 1" || run.calls[1] != "systemctl reboot" {
+			t.Fatalf("recovery sequence %v %v", run.calls, err)
 		}
 	}
 }

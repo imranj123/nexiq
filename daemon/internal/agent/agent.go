@@ -21,6 +21,7 @@ import (
 	"github.com/nexiq/signage/daemon/internal/hal"
 	"github.com/nexiq/signage/daemon/internal/identity"
 	"github.com/nexiq/signage/daemon/internal/link"
+	"github.com/nexiq/signage/daemon/internal/management"
 	"github.com/nexiq/signage/daemon/internal/manifest"
 	"github.com/nexiq/signage/daemon/internal/ota"
 	"github.com/nexiq/signage/daemon/internal/playerapi"
@@ -75,6 +76,12 @@ type Options struct {
 	// PlayerURL is the player API's base as the player reaches it, for
 	// asset URLs (http://127.0.0.1:8090).
 	PlayerURL string
+	// ManagementDir enables OS 1's private, kernel-authenticated socket. The
+	// deployed shell runs as root; development tests can explicitly select a UID.
+	ManagementDir string
+	// FactoryReset enables a local, twice-confirmed wipe on software-identity boards.
+	FactoryReset  bool
+	ManagementUID uint32
 	// SetupAddr is where the setup API listens while the setup network is
 	// up (192.168.4.1:8080); "" to not listen (tests use SetupHandler).
 	SetupAddr string
@@ -150,14 +157,17 @@ type Agent struct {
 	o   Options
 	log *slog.Logger
 
-	state     *state.Store
-	manifests *manifest.Store
-	assets    *assets.Cache
-	journal   *pop.Journal
-	link      *link.Link
-	player    *playerapi.Server
-	setupAPI  *setup.Server
-	ota       *ota.Manager
+	state         *state.Store
+	manifests     *manifest.Store
+	assets        *assets.Cache
+	journal       *pop.Journal
+	link          *link.Link
+	player        *playerapi.Server
+	systemPlayer  *playerapi.Server
+	setupAPI      *setup.Server
+	management    *management.Manager
+	managementAPI *management.Server
+	ota           *ota.Manager
 
 	playerServing atomic.Bool
 	// bleUp: the radio is serving a BLE service.
@@ -176,8 +186,12 @@ type Agent struct {
 	power         string
 	powerLow      bool
 	displayOn     bool
+	outputs       []devicewire.OutputStatus
+	outputsAt     time.Time
+	homeWrite     *homeWrite
 	identifyUntil time.Time
 	identifyTimer *time.Timer
+	identifyPort  string
 	program       playerapi.Program
 	programJSON   string
 	config        devicewire.DeviceConfig
@@ -265,7 +279,14 @@ func New(o Options) (*Agent, error) {
 		return nil, err
 	}
 	a.player = playerapi.New((*playerBackend)(a))
+	if o.ManagementDir != "" {
+		if err := a.openManagement(); err != nil {
+			_ = a.journal.Close()
+			return nil, err
+		}
+	}
 	a.setupAPI = setup.New((*setupBackend)(a))
+	a.mountManagementApproval()
 	if err := a.openOTA(bootID); err != nil {
 		_ = a.journal.Close()
 		return nil, err
@@ -301,6 +322,16 @@ func (a *Agent) Run(ctx context.Context) error {
 	defer func() { _ = a.journal.Close() }()
 
 	var player *http.Server
+	var manage *http.Server
+	if a.managementAPI != nil {
+		listener, err := management.Listen(a.o.ManagementDir)
+		if err != nil {
+			return fmt.Errorf("agent: management socket: %w", err)
+		}
+		manage = a.managementAPI.HTTPServer()
+		defer func() { _ = manage.Close() }()
+		go func() { _ = manage.Serve(listener) }()
+	}
 	if a.o.PlayerAddr != "" {
 		ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", a.o.PlayerAddr)
 		if err != nil {
@@ -328,6 +359,9 @@ func (a *Agent) Run(ctx context.Context) error {
 	if player != nil {
 		_ = player.Shutdown(stop)
 	}
+	if manage != nil {
+		_ = manage.Shutdown(stop)
+	}
 	a.exitSetup(stop)
 	wg.Wait()
 	return nil
@@ -337,6 +371,7 @@ func (a *Agent) Run(ctx context.Context) error {
 // screen can't reach the cloud, asks for a fresh pairing code when the last
 // expired, and ends identify.
 func (a *Agent) housekeeping(ctx context.Context) {
+	var managementStatus management.Status
 	t := time.NewTicker(a.o.Tick)
 	defer t.Stop()
 	grace := time.NewTimer(a.o.SetupGrace)
@@ -355,6 +390,13 @@ func (a *Agent) housekeeping(ctx context.Context) {
 				}
 			}
 		case now := <-t.C:
+			if a.management != nil {
+				current := a.management.Status()
+				if current != managementStatus {
+					managementStatus = current
+					a.publishState()
+				}
+			}
 			a.mu.Lock()
 			a.beat = now
 			expired := a.pairing != nil && !now.Before(a.pairing.ExpiresAt) && now.Sub(a.pairingAsked) > time.Minute

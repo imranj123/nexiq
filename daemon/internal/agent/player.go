@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"time"
 
 	"github.com/nexiq/signage/daemon/internal/hal"
@@ -17,23 +18,52 @@ import (
 // playerBackend is the agent as the player API's backend.
 type playerBackend Agent
 
+func (b *playerBackend) ReportOutputs(outputs []devicewire.OutputStatus) {
+	a := (*Agent)(b)
+	a.mu.Lock()
+	changed := !reflect.DeepEqual(a.outputs, outputs) || time.Since(a.outputsAt) > outputStatusTTL
+	a.outputs, a.outputsAt = outputs, time.Now()
+	a.mu.Unlock()
+	if changed {
+		kick(a.statusKick)
+	}
+}
+
 // publishState tells the player the state changed.
 func (a *Agent) publishState() {
-	a.player.Publish(playerapi.EventState, (*playerBackend)(a).State())
+	a.publishPlayer(playerapi.EventState, (*playerBackend)(a).State())
+}
+
+func (a *Agent) publishPlayer(name string, value any) {
+	a.player.Publish(name, value)
+	if a.systemPlayer != nil {
+		a.systemPlayer.Publish(name, value)
+	}
 }
 
 // State implements playerapi.Backend.
 func (b *playerBackend) State() playerapi.State {
 	a := (*Agent)(b)
 	st := a.state.Get()
+	managementState := a.managementState()
 	online := a.link.Online()
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	_, canRecover := a.o.Power.(hal.Recoverer)
+	_, canReset := a.o.Power.(hal.FactoryResetter)
 	s := playerapi.State{
 		DeviceID: a.o.Identity.ID(), Name: st.Name, Claimed: st.Claimed, Org: st.OrgName,
 		CloudOnline: online, NetworkSSID: a.ssid, Setup: a.setupState(),
-		Region: st.Region, Language: st.Language, SetupComplete: st.SetupDone,
+		Region: st.Region, Language: st.Language, Timezone: st.Timezone, SetupComplete: st.SetupDone,
 		Power: a.power, PowerLow: a.powerLow, DisplayOn: a.displayOn,
+		CanBootRecovery: a.managementAPI != nil && canRecover,
+		CanFactoryReset: st.Claimed && a.managementAPI != nil && a.o.FactoryReset && canReset,
+		Home:            &playerapi.Home{ShowHome: !st.HideHome, ShowTopShelf: !st.HideTopShelf},
+		Management:      managementState,
+	}
+	var home devicewire.HomePreferences
+	if st.Claimed && st.ManagedHome != "" && json.Unmarshal([]byte(st.ManagedHome), &home) == nil && home.Valid() {
+		s.Home = &playerapi.Home{ShowHome: home.ShowHome, ShowTopShelf: home.ShowTopShelf, CloudManaged: true, Tiles: home.Tiles, Version: st.HomeVersion}
 	}
 	if a.ble != nil {
 		b := *a.ble
@@ -43,6 +73,7 @@ func (b *playerBackend) State() playerapi.State {
 	if !a.identifyUntil.IsZero() {
 		until := a.identifyUntil
 		s.IdentifyUntil = &until
+		s.IdentifyPort = a.identifyPort
 	}
 	if !st.Claimed {
 		if a.pairing != nil && time.Now().Before(a.pairing.ExpiresAt) {
@@ -53,6 +84,10 @@ func (b *playerBackend) State() playerapi.State {
 	}
 	if ota := readOTA(a.o.DataDir); ota != nil {
 		s.OTA = ota
+	}
+	var result playerapi.UpdateResult
+	if payload := readUpdateFile(a.o.DataDir, otaResultFile); json.Unmarshal(payload, &result) == nil {
+		s.LastUpdate = &result
 	}
 	return s
 }
@@ -107,7 +142,16 @@ func (b *playerBackend) FirstFrame() {
 // Setup implements playerapi.Backend.
 func (b *playerBackend) Setup(req playerapi.SetupRequest) error {
 	a := (*Agent)(b)
+	var conflict error
 	changed, err := a.state.Update(func(s *state.State) {
+		if req.Name != "" && s.Claimed && req.Name != s.Name {
+			conflict = playerapi.ErrCloudManagedName
+			return
+		}
+		if s.Claimed && s.ManagedHome != "" && (req.ShowHome != nil || req.ShowTopShelf != nil) {
+			conflict = playerapi.ErrCloudManagedHome
+			return
+		}
 		if req.Region != "" {
 			s.Region = req.Region
 		}
@@ -120,7 +164,16 @@ func (b *playerBackend) Setup(req playerapi.SetupRequest) error {
 		if req.Done {
 			s.SetupDone = true
 		}
+		if req.ShowHome != nil {
+			s.HideHome = !*req.ShowHome
+		}
+		if req.ShowTopShelf != nil {
+			s.HideTopShelf = !*req.ShowTopShelf
+		}
 	})
+	if conflict != nil {
+		return conflict
+	}
 	if changed {
 		a.publishState()
 	}
@@ -161,7 +214,11 @@ func (b *playerBackend) EnterSetup() error {
 // readOTA is ota.json from the data directory, which the update agent
 // writes while an update is under way (ota.go).
 func readOTA(dir string) json.RawMessage {
-	b, err := os.ReadFile(filepath.Join(dir, "ota.json")) //nolint:gosec // G304: a fixed name in the daemon's data directory
+	return readUpdateFile(dir, otaFile)
+}
+
+func readUpdateFile(dir, name string) json.RawMessage {
+	b, err := os.ReadFile(filepath.Join(dir, name)) //nolint:gosec // G304: fixed names in the daemon's data directory
 	if err != nil || !json.Valid(b) {
 		return nil
 	}
@@ -188,6 +245,7 @@ func (a *Agent) about() *playerapi.About {
 		ab.StorageFreeMB, ab.StorageTotalMB = st.FreeMB, st.TotalMB
 	}
 	ab.MemoryUsedMB, ab.MemoryTotalMB = a.o.Sys.Memory()
+	ab.UptimeSeconds = a.o.Sys.Uptime()
 	if l := a.netLink; l.SSID != "" || l.IP != "" {
 		ab.WiFi = &playerapi.AboutWiFi{SSID: l.SSID, Signal: l.Signal, IP: l.IP, MAC: a.o.Sys.MAC(l.Interface)}
 	}

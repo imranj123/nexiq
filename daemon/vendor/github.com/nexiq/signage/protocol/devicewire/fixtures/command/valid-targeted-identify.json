@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "id": "01J8ZQ4X3N5VX2E7M9K0AB0220",
+  "type": "command",
+  "ts": "2026-09-26T10:00:00.000Z",
+  "payload": {
+    "command_id": "cmd_01",
+    "name": "identify",
+    "args": {
+      "seconds": 4,
+      "output": "HDMI-A-2"
+    },
+    "expires_at": "2026-09-26T10:05:00Z"
+  }
+}

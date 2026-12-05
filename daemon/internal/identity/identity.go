@@ -5,6 +5,7 @@
 package identity
 
 import (
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/rand"
 	"crypto/sha256"
@@ -30,9 +31,19 @@ var ErrReplaced = errors.New("identity: the stored key was unreadable; a new ide
 
 // Identity is the device's key and the id derived from it.
 type Identity struct {
-	key  *ecdsa.PrivateKey
+	key  crypto.Signer
 	spki []byte
 	id   string
+}
+
+// Load reads an existing identity without creating, replacing or moving it.
+// Recovery must not silently replace ownership when DATA is missing/damaged.
+func Load(dir string) (*Identity, error) {
+	raw, err := os.ReadFile(filepath.Join(dir, FileName)) //nolint:gosec // G304: fixed key name in the daemon's data directory
+	if err != nil {
+		return nil, err
+	}
+	return parse(raw)
 }
 
 // LoadOrCreate reads the key in dir, making one if there is none. A key
@@ -99,7 +110,12 @@ func parse(raw []byte) (*Identity, error) {
 }
 
 func fromKey(key *ecdsa.PrivateKey) (*Identity, error) {
-	spki, err := devicewire.PublicDER(key)
+	return FromSigner(key)
+}
+
+// FromSigner retains a signing handle, never requiring an exportable private key.
+func FromSigner(key crypto.Signer) (*Identity, error) {
+	spki, err := x509.MarshalPKIXPublicKey(key.Public())
 	if err != nil {
 		return nil, err
 	}
@@ -120,12 +136,12 @@ func (i *Identity) PublicBase64() string { return base64.StdEncoding.EncodeToStr
 
 // SignHello signs a challenge's nonce for this device and the cloud host.
 func (i *Identity) SignHello(nonce []byte, host string) ([]byte, error) {
-	return devicewire.SignHello(i.key, nonce, i.id, host)
+	return i.key.Sign(rand.Reader, devicewire.HelloDigest(nonce, i.id, host), crypto.SHA256)
 }
 
 // Sign signs message with the device's key: ECDSA P-256 over its SHA-256,
 // ASN.1 DER. The BLE setup handshake uses it (protocol/ble-setup.md).
 func (i *Identity) Sign(message []byte) ([]byte, error) {
 	sum := sha256.Sum256(message)
-	return ecdsa.SignASN1(rand.Reader, i.key, sum[:])
+	return i.key.Sign(rand.Reader, sum[:], crypto.SHA256)
 }

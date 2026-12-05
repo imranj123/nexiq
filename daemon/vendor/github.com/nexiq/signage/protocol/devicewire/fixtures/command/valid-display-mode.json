@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "id": "01J8ZQ4X3N5VX2E7M9K0AB0014",
+  "type": "command",
+  "ts": "2026-11-15T10:00:00Z",
+  "payload": {
+    "command_id": "cmd_display1",
+    "name": "display_mode",
+    "args": {
+      "action": "test",
+      "output": "HDMI-A-1",
+      "mode": "1920x1080@60"
+    },
+    "expires_at": "2026-11-15T10:00:02Z"
+  }
+}

@@ -2,12 +2,14 @@ package agent
 
 import (
 	"encoding/json"
+	"net/http"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/nexiq/signage/daemon/internal/fsutil"
 	"github.com/nexiq/signage/daemon/internal/ota"
+	"github.com/nexiq/signage/daemon/internal/playerapi"
 	"github.com/nexiq/signage/daemon/internal/slot"
 	"github.com/nexiq/signage/protocol/devicewire"
 )
@@ -48,7 +50,16 @@ func (a *Agent) openOTA(bootID string) error {
 	a.ota = m
 	up := &ota.Uploads{M: m}
 	for _, r := range up.Routes() {
-		a.setupAPI.Mount(r.Pattern, r.Handler)
+		handler := r.Handler
+		a.setupAPI.Mount(r.Pattern, func(w http.ResponseWriter, request *http.Request) {
+			if a.management != nil && request.Method != http.MethodGet && a.requireManagement(a.setupAPI.ManagementToken(request)) != nil {
+				w.Header().Set("Content-Type", "application/problem+json")
+				w.WriteHeader(http.StatusForbidden)
+				_ = json.NewEncoder(w).Encode(map[string]any{"status": 403, "code": "management_required", "detail": "Approve management with an organization owner or admin before installing updates."})
+				return
+			}
+			handler(w, request)
+		})
 	}
 	// What the player showed before a restart.
 	if s := m.Status(); s != nil {
@@ -59,9 +70,19 @@ func (a *Agent) openOTA(bootID string) error {
 	return nil
 }
 
+const otaResultFile = "ota-result.json"
+
 // publishOTA hands the update's state to the player.
 func (a *Agent) publishOTA(s *ota.Status) {
 	path := filepath.Join(a.o.DataDir, otaFile)
+	if s != nil && ota.Terminal(s.Phase) && s.Phase != ota.Cancelled {
+		result := playerapi.UpdateResult{Phase: s.Phase, Version: s.Version, FinishedAt: time.Now().UTC()}
+		if b, err := json.Marshal(result); err == nil {
+			if err := fsutil.WriteFileAtomic(filepath.Join(a.o.DataDir, otaResultFile), b, 0o600); err != nil {
+				a.log.Warn("write the last update outcome", "err", err)
+			}
+		}
+	}
 	if s == nil || ota.Terminal(s.Phase) {
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			a.log.Warn("clear the player's update state", "err", err)

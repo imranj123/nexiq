@@ -31,6 +31,54 @@ type backend struct {
 	file    string
 }
 
+func TestProtectedManagementRejectsLoopbackMutations(t *testing.T) {
+	b := &backend{}
+	handler := NewProtected(b).Handler()
+	for _, test := range []struct{ path, body string }{
+		{"setup", `{"region":"US"}`},
+		{"network-setup", `{}`},
+		{"power", `{"action":"reboot"}`},
+		{"ota", `{"download":true}`},
+		{"display", `{"on":false}`},
+	} {
+		request := httptest.NewRequest(http.MethodPost, "/v1/player/"+test.path, strings.NewReader(test.body))
+		request.Header.Set("X-Management-UID", "0")
+		request.Header.Set("Authorization", "Bearer forged")
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != http.StatusForbidden {
+			t.Errorf("%s bypassed authorization: %d", test.path, response.Code)
+		}
+	}
+	if len(b.setup) != 0 || len(b.power) != 0 || len(b.ota) != 0 || len(b.display) != 0 || b.enter != 0 {
+		t.Fatal("an unauthorized action reached the backend")
+	}
+}
+
+func TestProtectedManagementKeepsPlaybackTelemetryAndWakeAvailable(t *testing.T) {
+	b := &backend{}
+	handler := NewProtected(b).Handler()
+	for _, test := range []struct {
+		method, path, body string
+		want               int
+	}{
+		{http.MethodGet, "program", "", 200},
+		{http.MethodPost, "frame", `{}`, 403},
+		{http.MethodPost, "pop", `{"events":[]}`, 200},
+		{http.MethodPost, "display", `{"on":true}`, 204},
+	} {
+		request := httptest.NewRequest(test.method, "/v1/player/"+test.path, strings.NewReader(test.body))
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != test.want {
+			t.Errorf("%s: got %d want %d", test.path, response.Code, test.want)
+		}
+	}
+	if b.frames != 0 || len(b.display) != 1 || !b.display[0] {
+		t.Fatal("playback or wake was blocked")
+	}
+}
+
 func (b *backend) State() State {
 	return State{DeviceID: "dev", Name: "Lobby", Setup: &Setup{SSID: "NEXIQ-ABCD", PSK: "psk", PIN: "123456"}}
 }
@@ -63,7 +111,9 @@ func (b *backend) RecordPlays(ev []devicewire.PlayEvent) error {
 	return nil
 }
 
-func (b *backend) FirstFrame() { b.mu.Lock(); b.frames++; b.mu.Unlock() }
+func (b *backend) FirstFrame()                              { b.mu.Lock(); b.frames++; b.mu.Unlock() }
+func (b *backend) ReportOutputs([]devicewire.OutputStatus)  {}
+func (b *backend) SaveHome(context.Context, HomeEdit) error { return nil }
 
 func (b *backend) Setup(r SetupRequest) error {
 	b.mu.Lock()
@@ -165,11 +215,13 @@ func TestRoutes(t *testing.T) {
 		{"/v1/player/pop", `{"events":[` + strings.Repeat(`{"started_at":"2026-09-26T12:00:00Z","outcome":"played"},`, MaxPlays) + `{"started_at":"2026-09-26T12:00:00Z","outcome":"played"}]}`, 413},
 		{"/v1/player/frame", ``, 204},
 		{"/v1/player/setup", `{"region":"US","language":"en_US","done":true}`, 200},
+		{"/v1/player/setup", `{"show_home":false,"show_top_shelf":true}`, 200},
 		{"/v1/player/setup", `{"name":"` + strings.Repeat("x", 121) + `"}`, 400},
 		{"/v1/player/setup", strings.Repeat("x", 5<<10), 400},
 		{"/v1/player/display", `{"on":false}`, 204},
 		{"/v1/player/display", `{}`, 400},
 		{"/v1/player/power", `{"action":"reboot"}`, 204},
+		{"/v1/player/power", `{"action":"recovery"}`, 403},
 		{"/v1/player/power", `{"action":"explode"}`, 400},
 		{"/v1/player/ota", `{"download":true}`, 200},
 		{"/v1/player/network-setup", ``, 204},
@@ -186,8 +238,11 @@ func TestRoutes(t *testing.T) {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if len(b.plays) != 1 || b.frames != 1 || len(b.setup) != 1 || !b.setup[0].Done || len(b.power) != 1 || len(b.ota) != 1 {
+	if len(b.plays) != 1 || b.frames != 1 || len(b.setup) != 2 || !b.setup[0].Done || len(b.power) != 1 || len(b.ota) != 1 {
 		t.Fatalf("backend saw %+v", b)
+	}
+	if h := b.setup[1]; h.ShowHome == nil || *h.ShowHome || h.ShowTopShelf == nil || !*h.ShowTopShelf || b.setup[0].ShowHome != nil {
+		t.Errorf("Home preferences = %+v, %+v", b.setup[0], b.setup[1])
 	}
 }
 
@@ -271,5 +326,30 @@ func TestEvents(t *testing.T) {
 	}
 	if _, open := <-stalled; open {
 		t.Fatal("a dropped stream's channel is not closed")
+	}
+}
+
+func TestProtectedContentNeverReceivesSetupCodesInInitialOrPublishedState(t *testing.T) {
+	b := &backend{}
+	public, system := NewProtected(b), NewSystem(b)
+	if public.currentState().Setup != nil {
+		t.Fatal("content initial state leaked setup secrets")
+	}
+	if system.currentState().Setup == nil {
+		t.Fatal("trusted shell lost setup codes")
+	}
+	ch := make(chan event, 1)
+	public.subs[ch] = struct{}{}
+	state := b.State()
+	public.Publish(EventState, state)
+	var received State
+	if err := json.Unmarshal((<-ch).data, &received); err != nil {
+		t.Fatal(err)
+	}
+	if received.Setup != nil {
+		t.Fatal("content SSE update leaked setup secrets")
+	}
+	if state.Setup == nil || state.Setup.PIN != "123456" {
+		t.Fatal("redaction changed trusted state")
 	}
 }

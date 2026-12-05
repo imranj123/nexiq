@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"regexp"
 	"time"
 )
 
@@ -18,6 +19,7 @@ type Manifest struct {
 	GeneratedAt time.Time                   `json:"generated_at"`
 	Device      ManifestDevice              `json:"device"`
 	Default     Target                      `json:"default"`
+	Outputs     OutputAssignments           `json:"outputs,omitempty"`
 	Schedules   []Schedule                  `json:"schedules"`
 	Playlists   map[string]ManifestPlaylist `json:"playlists"`
 	Layouts     map[string]ManifestLayout   `json:"layouts"`
@@ -44,6 +46,38 @@ const (
 type Target struct {
 	Kind string `json:"kind"`
 	Ref  string `json:"ref,omitempty"`
+}
+
+// OutputAssignments overrides the default program on named physical ports.
+// A missing port keeps its legacy behavior. An explicit none keeps it idle.
+type OutputAssignments map[string]Target
+
+var hdmiPort = regexp.MustCompile(`^HDMI-A-[1-9][0-9]*$`)
+
+func ValidHDMIPort(port string) bool { return len(port) <= 31 && hdmiPort.MatchString(port) }
+
+func (o OutputAssignments) Valid() bool {
+	if len(o) > 2 {
+		return false
+	}
+	for port, target := range o {
+		if !ValidHDMIPort(port) || len(target.Ref) > 128 {
+			return false
+		}
+		switch target.Kind {
+		case TargetNone:
+			if target.Ref != "" {
+				return false
+			}
+		case TargetPlaylist, TargetLayout:
+			if target.Ref == "" {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // Schedule scopes.

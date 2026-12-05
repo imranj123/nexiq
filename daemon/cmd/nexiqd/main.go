@@ -14,6 +14,7 @@
 // Environment:
 //
 //	NEXIQ_CLOUD_URL       wss://devices.<domain>/v1/connect (from the image's channel)
+//	NEXIQ_IDENTITY        software (legacy default) | secure-element (no disk fallback)
 //	NEXIQ_DATA            data directory (/var/lib/nexiq)
 //	NEXIQ_RUN_DIR         power flag directory (/run/nexiq)
 //	NEXIQ_PLAYER_API      player API address (127.0.0.1:8090)
@@ -35,6 +36,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strconv"
@@ -44,6 +46,9 @@ import (
 	_ "time/tzdata" // schedules name IANA zones; don't depend on the image's zoneinfo
 
 	"github.com/nexiq/signage/daemon/internal/agent"
+	"github.com/nexiq/signage/daemon/internal/blesetup"
+	"github.com/nexiq/signage/daemon/internal/boottime"
+	"github.com/nexiq/signage/daemon/internal/fsutil"
 	"github.com/nexiq/signage/daemon/internal/hal"
 	"github.com/nexiq/signage/daemon/internal/hal/bluez"
 	"github.com/nexiq/signage/daemon/internal/hal/fake"
@@ -58,6 +63,8 @@ import (
 
 // version is stamped at build time with -ldflags "-X main.version=…".
 var version = "dev"
+
+const recoveryRunDir = "/run/nexiq"
 
 func main() {
 	os.Exit(cli(os.Args[1:], os.Stdout, os.Stderr))
@@ -74,11 +81,30 @@ func cli(args []string, stdout, stderr io.Writer) int {
 			return systemCmd(args[1:], stderr)
 		case "recovery":
 			return recoveryCmd(stderr)
+		case "recovery-install":
+			if len(args) != 2 || os.Geteuid() != 0 || slot.BootedFromProc() != slot.Recovery {
+				return 2
+			}
+			err := recoveryUpdater().Install(context.Background(), args[1])
+			if errors.Is(err, recovery.ErrInstallBusy) {
+				return 75
+			}
+			if err != nil {
+				_, _ = fmt.Fprintln(stderr, err)
+				return 1
+			}
+			return 0
+		case "rescue":
+			return publicRecoveryCmd(stderr)
+		case "recovery-network":
+			return recoveryNetworkCmd()
+		case "boot-report":
+			return bootReportCmd(args[1:], stdout, stderr)
 		case "version", "--version":
 			_, _ = fmt.Fprintln(stdout, version)
 			return 0
 		default:
-			_, _ = fmt.Fprintf(stderr, "usage: nexiqd [identity [--json] | rauc post-install | system boot|confirm|deadline | recovery | version]\n")
+			_, _ = fmt.Fprintf(stderr, "usage: nexiqd [identity [--json] | rauc post-install | system boot|confirm|deadline | boot-report [--json] [--budget S] | recovery | rescue | recovery-network | version]\n")
 			return 2
 		}
 	}
@@ -90,11 +116,60 @@ func cli(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// bootReportCmd says where this boot's time went (os/tests/hardware-checklist.md
+// adds the stopwatch for what comes before the kernel).
+func bootReportCmd(args []string, stdout, stderr io.Writer) int {
+	asJSON, budget := false, 8*time.Second
+	for i := 0; i < len(args); i++ {
+		switch {
+		case args[i] == "--json":
+			asJSON = true
+		case args[i] == "--budget" && i+1 < len(args):
+			s, err := strconv.ParseFloat(args[i+1], 64)
+			if err != nil || s <= 0 {
+				_, _ = fmt.Fprintln(stderr, "boot-report: --budget is seconds")
+				return 2
+			}
+			budget = time.Duration(s * float64(time.Second))
+			i++
+		default:
+			_, _ = fmt.Fprintln(stderr, "usage: nexiqd boot-report [--json] [--budget seconds]")
+			return 2
+		}
+	}
+	show := func(unit string, props ...string) (string, error) {
+		cmd := []string{"show", "-p", strings.Join(props, ",")}
+		if unit != "" {
+			cmd = append(cmd, unit)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		out, err := exec.CommandContext(ctx, "systemctl", cmd...).Output() //nolint:gosec // G204: fixed systemctl arguments
+		return string(out), err
+	}
+	r, err := boottime.Collect(show, envOr("NEXIQ_SHELL_RUN_DIR", "/run/nexiq-shell"))
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "boot-report:", err)
+		return 1
+	}
+	if asJSON {
+		ms := func(d time.Duration) int64 { return d.Milliseconds() }
+		_ = json.NewEncoder(stdout).Encode(map[string]int64{
+			"kernel_ms": ms(r.Kernel), "to_shell_ms": ms(r.ToShell), "first_frame_ms": ms(r.FirstFrame),
+			"to_content_ms": ms(r.ToContent), "nexiqd_ready_ms": ms(r.NexiqdReady), "total_ms": ms(r.Total),
+			"budget_ms": budget.Milliseconds(),
+		})
+		return 0
+	}
+	_, _ = fmt.Fprint(stdout, r.Text(budget))
+	return 0
+}
+
 // identityCmd prints the device's id and public key, making the key if
 // there is none yet (the factory reads it to register the unit).
 func identityCmd(args []string, stdout, stderr io.Writer) int {
-	id, err := identity.LoadOrCreate(envOr("NEXIQ_DATA", "/var/lib/nexiq"))
-	if err != nil && !errors.Is(err, identity.ErrReplaced) {
+	id, err := identity.Open(envOr("NEXIQ_DATA", "/var/lib/nexiq"), os.Getenv("NEXIQ_IDENTITY"), false)
+	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
 		return 1
 	}
@@ -136,7 +211,7 @@ func raucCmd(args []string, stdout, stderr io.Writer) int {
 // (see internal/slot.System).
 func systemCmd(args []string, stderr io.Writer) int {
 	if len(args) != 1 {
-		_, _ = fmt.Fprintln(stderr, "usage: nexiqd system boot|confirm|deadline|install")
+		_, _ = fmt.Fprintln(stderr, "usage: nexiqd system boot|confirm|deadline|install|recovery")
 		return 2
 	}
 	slog.SetDefault(slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: logLevel()})))
@@ -145,11 +220,20 @@ func systemCmd(args []string, stderr io.Writer) int {
 		Run:         slot.Exec{},
 		Booted:      slot.BootedFromProc(),
 		ConfirmFlag: filepath.Join(envOr("NEXIQ_RUN_DIR", "/run/nexiq"), "confirm"),
+		RaiseFloor:  floorRaiser(os.Getenv("NEXIQ_IDENTITY"), osRelease("/usr/lib/os-release")["NEXIQ_SECURITY_EPOCH"]),
 	}
 	ctx := context.Background()
 	step := args[0]
 	var err error
 	switch step {
+	case "factory-reset":
+		if !factoryResetSupported(osRelease("/usr/lib/os-release")["NEXIQ_BOARD"]) {
+			err = errors.New("factory reset unavailable on this board")
+		} else {
+			err = sys.BootFactoryReset(ctx)
+		}
+	case "recovery":
+		err = sys.BootRecovery(ctx)
 	case "boot":
 		err = sys.Boot(ctx)
 	case "confirm":
@@ -167,11 +251,63 @@ func systemCmd(args []string, stderr io.Writer) int {
 			Status:    filepath.Join(runDir, "install-status.json"),
 		}.Install(ctx)
 	default:
-		_, _ = fmt.Fprintln(stderr, "usage: nexiqd system boot|confirm|deadline|install")
+		_, _ = fmt.Fprintln(stderr, "usage: nexiqd system boot|confirm|deadline|install|recovery")
 		return 2
 	}
 	if err != nil {
 		slog.Error("nexiqd system failed", "step", step, "err", err)
+		return 1
+	}
+	return 0
+}
+
+// publicRecoveryCmd restores only firmware, without replacing the old identity.
+func publicRecoveryCmd(stderr io.Writer) int {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(stderr, nil)))
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	err := recovery.Public(ctx, recovery.Options{
+		URL: os.Getenv("NEXIQ_CLOUD_URL"), AllowInsecure: os.Getenv("NEXIQ_ALLOW_INSECURE") == "1",
+		Compatible: raucCompatible("/etc/rauc/system.conf"), Dir: filepath.Join(envOr("NEXIQ_DATA", "/data/nexiq/daemon"), "ota"),
+		Updater: recoveryUpdater(), Reboot: func() error { return (slot.Exec{}).Run(ctx, "reboot", "-f") },
+	}, envOr("NEXIQ_CHANNEL", "stable"))
+	if err != nil && !errors.Is(err, context.Canceled) {
+		slog.Error("firmware rescue", "err", err)
+		return 1
+	}
+	return 0
+}
+
+// Recovery networking retains a hardware key, or uses a temporary legacy key.
+// Both require local code confirmation and cannot claim an organization.
+func recoveryNetworkCmd() int {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	backendName := os.Getenv("NEXIQ_IDENTITY")
+	if backendName != "secure-element" {
+		backendName = "software"
+	}
+	id, err := identity.Open("/run/nexiq/recovery-ble", backendName, false)
+	if err != nil {
+		return 1
+	}
+	radio, err := bluez.Open(slog.Default())
+	if err != nil {
+		slog.Error("recovery Bluetooth", "err", err)
+		return 1
+	}
+	defer radio.Close()
+	backend := &recovery.NetworkSetup{Context: ctx, Net: netmgr.New(envOr("NEXIQ_WIFI_IFACE", "wlan0"), "/run/nexiq"), DeviceID: id.ID(), Board: osRelease("/usr/lib/os-release")["NEXIQ_BOARD"], Version: version}
+	server := blesetup.New(blesetup.Options{Identity: id, Backend: backend, Events: func(event blesetup.Event) {
+		path := filepath.Join(recoveryRunDir, "recovery-wifi-code")
+		if event.Code != "" && event.Until != nil {
+			_ = fsutil.WriteFileAtomic(path, fmt.Appendf(nil, "%s %d\n", event.Code, event.Until.Unix()), 0o600)
+			recoveryTTY("\033[13;10H\033[KConfirm Wi-Fi code %s in the NEXIQ app.", event.Code)
+		} else {
+			_ = os.Remove(path)
+		}
+	}})
+	if err = radio.Serve(ctx, server.Service(false, nil, time.Now().Add(10*time.Minute))); err != nil && !errors.Is(err, context.Canceled) {
 		return 1
 	}
 	return 0
@@ -186,8 +322,8 @@ func recoveryCmd(stderr io.Writer) int {
 		slog.Error("NEXIQ_CLOUD_URL is not set (the recovery init reads channel.env)")
 		return 1
 	}
-	id, err := identity.LoadOrCreate(envOr("NEXIQ_DATA", "/var/lib/nexiq"))
-	if err != nil && !errors.Is(err, identity.ErrReplaced) {
+	id, err := identity.Open(envOr("NEXIQ_DATA", "/var/lib/nexiq"), os.Getenv("NEXIQ_IDENTITY"), true)
+	if err != nil {
 		slog.Error("device identity", "err", err)
 		return 1
 	}
@@ -196,7 +332,11 @@ func recoveryCmd(stderr io.Writer) int {
 	err = recovery.Run(ctx, recovery.Options{
 		URL: cloudURL, AllowInsecure: os.Getenv("NEXIQ_ALLOW_INSECURE") == "1", Signer: id,
 		BootID: (&sysinfo.Reader{Root: "/"}).BootID(), Version: version,
-		Board: osRelease("/etc/os-release")["NEXIQ_BOARD"],
+		Board:      osRelease("/etc/os-release")["NEXIQ_BOARD"],
+		Compatible: raucCompatible("/etc/rauc/system.conf"),
+		Dir:        filepath.Join(envOr("NEXIQ_DATA", "/var/lib/nexiq"), "ota"),
+		Updater:    recoveryUpdater(),
+		Reboot:     func() error { return (slot.Exec{}).Run(ctx, "reboot", "-f") },
 	})
 	if err != nil {
 		slog.Error("recovery link", "err", err)
@@ -205,17 +345,63 @@ func recoveryCmd(stderr io.Writer) int {
 	return 0
 }
 
+func recoveryUpdater() recovery.SystemUpdater {
+	return recovery.SystemUpdater{
+		Run: slot.Exec{}, RunDir: recoveryRunDir, InstallBundle: recovery.InstallRAUC,
+		Report: reportRecovery,
+	}
+}
+
+func recoveryTTY(format string, args ...any) {
+	if _, err := os.Stat(filepath.Join(recoveryRunDir, "recovery-graphics")); err == nil {
+		return
+	}
+	tty, err := os.OpenFile("/dev/tty1", os.O_WRONLY|syscall.O_NOCTTY, 0)
+	if err != nil {
+		return
+	}
+	defer tty.Close()
+	_, _ = fmt.Fprintf(tty, format, args...)
+}
+
+func reportRecovery(phase recovery.Phase, percent int) {
+	_ = fsutil.WriteFileAtomic(filepath.Join(recoveryRunDir, "recovery-status"),
+		fmt.Appendf(nil, "%s %d\n", phase, percent), 0o600)
+	title, detail := fmt.Sprintf("Restoring software · %d%%", percent), "Keep the display connected to power."
+	if phase == recovery.Installing && percent > 0 {
+		recoveryTTY("\033[8;10H\033[2K\033[8;10H%s", title)
+		return
+	}
+	switch phase {
+	case recovery.Failed:
+		title, detail = "Recovery package could not be installed", "Check the package and try again."
+	case recovery.Complete:
+		title, detail = "Software restored", "Restarting the display."
+	}
+	recoveryTTY("\033[0m\033[2J\033[?25l\033[5;10HNEXIQ OS  /  RECOVERY\033[8;10H%s\033[10;10H%s", title, detail)
+	if phase == recovery.Complete {
+		time.Sleep(time.Second)
+	}
+}
+
+func factoryResetSupported(board string) bool {
+	switch board {
+	case "rpi3_64_os1", "rpizero2w_64_os1", "rpi4_64_os1", "rpi5_os1":
+		return osRelease("/usr/lib/nexiq/identity.env")["NEXIQ_IDENTITY"] == "software" &&
+			osRelease("/usr/lib/nexiq/data-security.env")["NEXIQ_DATA_SECURITY"] == "plaintext"
+	default:
+		return false
+	}
+}
+
 func run() error {
 	dataDir := envOr("NEXIQ_DATA", "/var/lib/nexiq")
 	cloudURL := os.Getenv("NEXIQ_CLOUD_URL")
 	if cloudURL == "" {
 		return errors.New("NEXIQ_CLOUD_URL is not set (the image's channel.env sets it)")
 	}
-	id, err := identity.LoadOrCreate(dataDir)
-	if errors.Is(err, identity.ErrReplaced) {
-		// The old key was moved aside; this is a new device to the cloud.
-		slog.Error("the device key was unreadable; made a new identity (the screen must be claimed again)", "device_id", id.ID())
-	} else if err != nil {
+	id, err := identity.Open(dataDir, os.Getenv("NEXIQ_IDENTITY"), false)
+	if err != nil {
 		return err
 	}
 
@@ -256,10 +442,12 @@ func run() error {
 		Updater: updater, OTADir: envOr("NEXIQ_OTA_DIR", slot.DefaultDir), Compatible: compatible,
 		BLE: radio, GrantKeysPath: envOr("NEXIQ_BLE_GRANT_KEYS", "/etc/nexiq/setup-grant-keys"),
 		Version: version, OSVersion: osr["VERSION_ID"], Board: osr["NEXIQ_BOARD"],
-		Slot:        slot.BootedFromProc(),
-		PlayerAddr:  envOr("NEXIQ_PLAYER_API", "127.0.0.1:8090"),
-		SetupAddr:   envOr("NEXIQ_SETUP_API", hal.SetupAddress+":8080"),
-		CacheBudget: cacheBudget(),
+		Slot:          slot.BootedFromProc(),
+		PlayerAddr:    envOr("NEXIQ_PLAYER_API", "127.0.0.1:8090"),
+		ManagementDir: os.Getenv("NEXIQ_MANAGEMENT_DIR"),
+		FactoryReset:  factoryResetSupported(osr["NEXIQ_BOARD"]),
+		SetupAddr:     envOr("NEXIQ_SETUP_API", hal.SetupAddress+":8080"),
+		CacheBudget:   cacheBudget(),
 	})
 	if err != nil {
 		return err
@@ -320,6 +508,17 @@ func raucCompatible(path string) string {
 		}
 	}
 	return ""
+}
+
+// floorRaiser raises the secure element's rollback floor to this system's
+// security epoch (ADR 0027); nil without the chip or an epoch.
+func floorRaiser(identityBackend, epoch string) func(context.Context) error {
+	if identityBackend != "secure-element" || epoch == "" {
+		return nil
+	}
+	return func(ctx context.Context) error {
+		return slot.Exec{}.Run(ctx, "nexiq-se", "raise-counter", epoch)
+	}
 }
 
 // osRelease reads KEY=value pairs from an os-release file.

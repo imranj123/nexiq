@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nexiq/signage/daemon/internal/hal"
+
 	"github.com/nexiq/signage/daemon/internal/assets"
 
 	"github.com/nexiq/signage/daemon/internal/link"
@@ -16,6 +18,7 @@ import (
 	"github.com/nexiq/signage/daemon/internal/playerapi"
 	"github.com/nexiq/signage/daemon/internal/pop"
 	"github.com/nexiq/signage/daemon/internal/schedule"
+	"github.com/nexiq/signage/daemon/internal/state"
 	"github.com/nexiq/signage/daemon/internal/sysinfo"
 	"github.com/nexiq/signage/protocol/devicewire"
 )
@@ -70,6 +73,7 @@ func (a *Agent) syncLoop(ctx context.Context) {
 }
 
 func (a *Agent) sync(ctx context.Context, want syncWant) error {
+	owner := a.state.Get().OrgID
 	token := a.link.Token()
 	if token == "" {
 		return errors.New("no access token (offline)")
@@ -102,6 +106,38 @@ func (a *Agent) sync(ctx context.Context, want syncWant) error {
 			return nil // a bad manifest won't get better by retrying
 		}
 		a.log.Info("new manifest", "version", m.Version, "etag", m.ETag)
+	}
+	// Names changed through the app are in the authenticated manifest.
+	// Apply them independently of whether the media can be downloaded.
+	m := a.manifests.Current()
+	if owner != "" && m != nil && m.Device.ID == a.o.Identity.ID() {
+		home, homeValid := "", m.Config.Home == nil
+		if m.Config.Home != nil && m.Config.Home.Valid() {
+			raw, _ := json.Marshal(m.Config.Home)
+			home = string(raw)
+			homeValid = true
+		}
+		changed, err := a.state.Update(func(s *state.State) {
+			if s.Claimed && s.OrgID == owner {
+				if m.Device.Name != "" {
+					s.Name = m.Device.Name
+				}
+				version := int64(0)
+				if m.Config.HomeVersion != nil {
+					version = *m.Config.HomeVersion
+				}
+				if homeValid && version >= s.HomeVersion {
+					s.ManagedHome = home
+					s.HomeVersion = version
+				}
+			}
+		})
+		if err != nil {
+			return err
+		}
+		if changed {
+			a.publishState()
+		}
 	}
 	return a.apply(ctx)
 }
@@ -155,6 +191,7 @@ func (a *Agent) resolve() time.Time {
 	}
 	if m != nil {
 		p.ManifestVersion = m.Version
+		p.Outputs = m.Outputs
 		p.Playlists, p.Layouts, p.Widgets = m.Playlists, m.Layouts, m.Widgets
 		for id, asset := range m.Assets {
 			path, cached := a.assets.Path(asset)
@@ -171,7 +208,7 @@ func (a *Agent) resolve() time.Time {
 	a.program, a.programJSON = p, string(raw)
 	a.mu.Unlock()
 	if changed {
-		a.player.Publish(playerapi.EventProgram, p)
+		a.publishPlayer(playerapi.EventProgram, p)
 		a.publishState()
 		kick(a.statusKick)
 	}
@@ -256,6 +293,8 @@ func (a *Agent) popLoop(ctx context.Context) {
 	}
 }
 
+const outputStatusTTL = 90 * time.Second
+
 // telemetryLoop sends status when it changes (and each new session) and
 // metrics every config.metrics_interval_s.
 func (a *Agent) telemetryLoop(ctx context.Context) {
@@ -286,10 +325,9 @@ func (a *Agent) telemetryLoop(ctx context.Context) {
 				every = next
 				metrics.Reset(every)
 			}
-			if time.Since(lastSent) < 15*time.Minute {
-				continue
+			if time.Since(lastSent) >= 15*time.Minute {
+				last = devicewire.Status{} // resend now and then
 			}
-			last = devicewire.Status{} // resend now and then
 		case <-a.statusKick:
 		}
 		if !a.link.Online() {
@@ -321,13 +359,31 @@ func (a *Agent) telemetryLoop(ctx context.Context) {
 }
 
 func (a *Agent) status() devicewire.Status {
+	access := a.managementState()
+	st := a.state.Get()
+	_, canRecovery := a.o.Power.(hal.Recoverer)
+	_, canReset := a.o.Power.(hal.FactoryResetter)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	s := devicewire.Status{
+		System: &devicewire.SystemStatus{
+			ManagementUnlocked: access != nil && access.Unlocked,
+			CanBootRecovery:    a.managementAPI != nil && canRecovery,
+			CanFactoryReset:    st.Claimed && a.managementAPI != nil && a.o.FactoryReset && canReset,
+			Power:              a.power, HomeVersion: st.HomeVersion,
+		},
 		Display:   &devicewire.DisplayStatus{On: a.displayOn},
 		NTPSynced: a.o.Sys.NTPSynced(),
 		Storage:   sysinfo.Storage(a.o.DataDir),
 		Playing:   &devicewire.Playing{Kind: a.program.Target.Kind, Ref: a.program.Target.Ref},
+	}
+	if time.Since(a.outputsAt) <= outputStatusTTL {
+		s.Display.Outputs = a.outputs
+		for _, port := range a.outputs {
+			if target, assigned := a.program.Outputs[port.Port]; port.Primary && assigned {
+				s.Playing = &devicewire.Playing{Kind: target.Kind, Ref: target.Ref}
+			}
+		}
 	}
 	change := a.wifiChangeLocked()
 	if a.ssid != "" || a.netLink.IP != "" || change != nil {

@@ -48,6 +48,8 @@ type Event struct {
 	Code string
 	// Phone is what the phone called itself.
 	Phone string
+	// Until is the deadline for a matching code or the end of a lockout.
+	Until *time.Time
 }
 
 // Identity is the device's key.
@@ -61,9 +63,10 @@ type Identity interface {
 type Owner interface {
 	// Org is the organization the screen belongs to.
 	Org() string
-	// ChangeWifi starts moving the screen to a network; WifiStatus follows
-	// it. The old network stays until the new one proves itself.
-	ChangeWifi(w setup.Wifi) error
+	// ChangeWifi starts moving the screen to a network, once management is
+	// approved when the screen asks for it; WifiStatus follows it. The old
+	// network stays until the new one proves itself.
+	ChangeWifi(ctx context.Context, w setup.Wifi, managementToken string) error
 	// WifiStatus is the last change of network, or nil.
 	WifiStatus() *devicewire.WifiChange
 	// Identify flashes the screen.
@@ -93,7 +96,9 @@ type Options struct {
 	// Owner serves the owner service; nil when unclaimed.
 	Owner Owner
 	// OTAStatus answers ota_status; nil answers {"phase": "idle"}.
-	OTAStatus func() any
+	OTAStatus           func() any
+	ManagementChallenge func() (*setup.ManagementInfo, error)
+	ApproveManagement   func(string) (string, error)
 	// Clock is the time, and whether it's synchronized (grant expiry is
 	// checked only then). Nil uses time.Now, trusted.
 	Clock func() (time.Time, bool)
@@ -188,15 +193,17 @@ func (s *Server) ownerData(orgKey []byte) []byte {
 
 // InfoDoc is the Info characteristic.
 type InfoDoc struct {
-	V          int      `json:"v"`
-	DeviceID   string   `json:"device_id"`
-	PublicKey  string   `json:"public_key"`
-	Name       string   `json:"name"`
-	Model      string   `json:"model,omitempty"`
-	Version    string   `json:"version"`
-	Claimed    bool     `json:"claimed"`
-	SetupNonce string   `json:"setup_nonce"`
-	Services   []string `json:"services"`
+	V          int                   `json:"v"`
+	DeviceID   string                `json:"device_id"`
+	PublicKey  string                `json:"public_key"`
+	Name       string                `json:"name"`
+	Model      string                `json:"model,omitempty"`
+	Version    string                `json:"version"`
+	Claimed    bool                  `json:"claimed"`
+	Recovery   bool                  `json:"recovery,omitempty"`
+	SetupNonce string                `json:"setup_nonce"`
+	Services   []string              `json:"services"`
+	Management *setup.ManagementInfo `json:"management,omitempty"`
 	// Ops are the operations an authorized phone may ask for (P14).
 	Ops []string `json:"ops,omitempty"`
 }
@@ -212,7 +219,7 @@ func (s *Server) info(owner bool) []byte {
 	}
 	b, _ := json.Marshal(InfoDoc{
 		V: Version, DeviceID: s.o.Identity.ID(), PublicKey: base64.StdEncoding.EncodeToString(s.o.Identity.PublicDER()),
-		Name: in.Name, Model: in.Board, Version: in.Version, Claimed: in.Claimed, SetupNonce: nonce, Services: []string{svc}, Ops: ops,
+		Recovery: in.Recovery, Name: in.Name, Model: in.Board, Version: in.Version, Claimed: in.Claimed, SetupNonce: nonce, Services: []string{svc}, Ops: ops, Management: in.Management,
 	})
 	return b
 }
@@ -226,7 +233,8 @@ func (s *Server) fail() {
 		now, _ := s.now()
 		s.locked = now.Add(LockFor)
 		s.failures = 0
-		s.o.Events(Event{Phase: PhaseLocked})
+		until := s.locked
+		s.o.Events(Event{Phase: PhaseLocked, Until: &until})
 	}
 }
 
@@ -275,13 +283,14 @@ type session struct {
 	nb, cb []byte
 	phone  string
 
-	open       *Opener
-	seal       *Sealer
-	code       string
-	authorized bool
-	confirmBy  time.Time
-	sendMu     sync.Mutex
-	lastStatus string
+	open            *Opener
+	seal            *Sealer
+	code            string
+	authorized      bool
+	managementToken string
+	confirmBy       time.Time
+	sendMu          sync.Mutex
+	lastStatus      string
 	// grant is the owner grant the phone presented.
 	grant    *Grant
 	lastWifi devicewire.WifiChange
@@ -457,7 +466,8 @@ func (ss *session) handshake(raw []byte) error {
 			return err
 		}
 		if !ss.owner {
-			ss.s.o.Events(Event{Phase: PhaseConfirm, Code: ss.code, Phone: ss.phone})
+			until := ss.confirmBy
+			ss.s.o.Events(Event{Phase: PhaseConfirm, Code: ss.code, Phone: ss.phone, Until: &until})
 		}
 		return nil
 	}
@@ -574,6 +584,27 @@ func (ss *session) op(req Request) (any, func(), error) {
 		return b.Status(), nil, nil
 	case "ota_status":
 		return s.o.OTAStatus(), nil, nil
+	case "management_challenge":
+		if s.o.ManagementChallenge != nil {
+			body, err := s.o.ManagementChallenge()
+			return body, nil, err
+		}
+	case "management_approve":
+		if s.o.ApproveManagement == nil {
+			break
+		}
+		var proof struct {
+			Grant string `json:"grant"`
+		}
+		if json.Unmarshal(req.Body, &proof) != nil {
+			return nil, nil, &setup.OpError{Status: 400, Code: "bad_request", Detail: "Send a management approval."}
+		}
+		token, err := s.o.ApproveManagement(proof.Grant)
+		if err != nil {
+			return nil, nil, &setup.OpError{Status: 403, Code: "management_required", Detail: "Approval expired or did not match this screen."}
+		}
+		ss.managementToken = token
+		return map[string]bool{"ok": true}, nil, nil
 	case "provision":
 		if ss.owner {
 			break
@@ -584,6 +615,7 @@ func (ss *session) op(req Request) (any, func(), error) {
 		if err := dec.Decode(&r); err != nil {
 			return nil, nil, &setup.OpError{Status: http.StatusBadRequest, Code: "bad_request", Detail: "The request is not valid JSON of the expected shape."}
 		}
+		r.ManagementToken = ss.managementToken
 		st, err := setup.Provision(b, r)
 		if err == nil {
 			ss.lastStatus = st.State
@@ -603,7 +635,7 @@ func (ss *session) op(req Request) (any, func(), error) {
 		if code, detail := setup.Validate(setup.Request{Wifi: &w}); code != "" {
 			return nil, nil, &setup.OpError{Status: http.StatusUnprocessableEntity, Code: code, Detail: detail}
 		}
-		if err := s.o.Owner.ChangeWifi(w); err != nil {
+		if err := s.o.Owner.ChangeWifi(ctx, w, ss.managementToken); err != nil {
 			return nil, nil, err
 		}
 		return map[string]bool{"accepted": true}, nil, nil

@@ -286,3 +286,46 @@ func TestClear(t *testing.T) {
 		t.Fatalf("left %v", entries)
 	}
 }
+
+func TestOnlyCompletedMediaIsSharedWithTheContentGroup(t *testing.T) {
+	dir := t.TempDir()
+	key := strings.Repeat("a", 64)
+	complete, partial, secret := filepath.Join(dir, key), filepath.Join(dir, key+".part"), filepath.Join(t.TempDir(), "identity.json")
+	for _, path := range []string{complete, partial, secret} {
+		if err := os.WriteFile(path, []byte("media"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := New(dir, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]os.FileMode{complete: 0o640, partial: 0o600, secret: 0o600} {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != want {
+			t.Errorf("%s permissions %o, want %o", path, info.Mode().Perm(), want)
+		}
+	}
+	cache, err := New(t.TempDir(), nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asset := devicewire.ManifestAsset{Kind: "image", URL: "data:text/plain;base64,bWVkaWE=", SHA256: sum("media"), Size: 5}
+	missing, failures := cache.Sync(context.Background(), map[string]devicewire.ManifestAsset{"a": asset}, Source{})
+	if len(missing) > 0 || len(failures) > 0 {
+		t.Fatalf("download: %v %v", missing, failures)
+	}
+	path, ok := cache.Path(asset)
+	if !ok {
+		t.Fatal("missing downloaded media")
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o640 {
+		t.Fatalf("downloaded permissions %o", info.Mode().Perm())
+	}
+}
