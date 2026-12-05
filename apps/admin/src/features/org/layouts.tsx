@@ -305,7 +305,7 @@ export function LayoutsPage() {
         }
       />
       {layouts.isPending ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4">
           {Array.from({ length: 4 }, (_, i) => (
             <Skeleton key={i} className="h-48 rounded-2xl" />
           ))}
@@ -315,7 +315,7 @@ export function LayoutsPage() {
           <section className="grid gap-3">
             <h2 className="text-sm font-medium text-muted-foreground">Your layouts</h2>
             {custom.length ? (
-              <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <ul className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4">
                 {custom.map(tile)}
               </ul>
             ) : (
@@ -328,7 +328,7 @@ export function LayoutsPage() {
           </section>
           <section className="grid gap-3">
             <h2 className="text-sm font-medium text-muted-foreground">Templates</h2>
-            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4">
               {templates.map(tile)}
             </ul>
           </section>

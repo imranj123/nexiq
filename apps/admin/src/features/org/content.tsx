@@ -524,7 +524,7 @@ export function ContentPage() {
             </ToggleGroup>
           </div>
           {media.isPending ? (
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4">
               {Array.from({ length: 8 }, (_, i) => (
                 <Skeleton key={i} className="aspect-[4/3] rounded-2xl" />
               ))}
@@ -546,7 +546,10 @@ export function ContentPage() {
               }
             />
           ) : (
-            <ul className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4" aria-label="Media">
+            <ul
+              className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4"
+              aria-label="Media"
+            >
               {list.map((m) => (
                 <li key={m.id} className="group overflow-hidden rounded-2xl border bg-card">
                   <button

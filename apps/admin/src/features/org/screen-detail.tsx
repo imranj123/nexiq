@@ -42,8 +42,11 @@ import {
   type Device,
 } from "./queries";
 import { ScreenUpdates } from "./updates";
+import { ScreenHome } from "./screen-home";
 
 const NONE = "__none__";
+const outputKeys = { up: "Up", down: "Down", left: "Left", right: "Right", ok: "OK", back: "Back" };
+type OutputKey = keyof typeof outputKeys;
 
 /** What a screen reports, from the v1 status and metrics messages, with the
  *  old flat keys as a fallback. */
@@ -53,6 +56,31 @@ function health(t: Record<string, unknown>) {
   const metrics = obj(t.metrics);
   const net = obj(status.net);
   const storage = obj(status.storage);
+  const reportedOutputs = obj(status.display).outputs;
+  const outputs = Array.isArray(reportedOutputs)
+    ? reportedOutputs.flatMap((value: unknown) => {
+        const output = obj(value);
+        return typeof output.port === "string" && /^HDMI-A-[1-9][0-9]*$/.test(output.port)
+          ? [
+              {
+                port: output.port,
+                connected: output.connected === true,
+                primary: output.primary === true,
+                worker:
+                  output.worker === "starting" ||
+                  output.worker === "presenting" ||
+                  output.worker === "restarting"
+                    ? output.worker
+                    : undefined,
+                mode:
+                  output.connected === true && typeof output.active_mode === "string"
+                    ? output.active_mode
+                    : "",
+              },
+            ]
+          : [];
+      })
+    : [];
   const num = (...vs: unknown[]) => vs.find((v): v is number => typeof v === "number");
   return {
     uptime: num(metrics.uptime_s, t.uptime_sec),
@@ -62,6 +90,7 @@ function health(t: Record<string, unknown>) {
     address: (net.ip ?? t.lan_ip) as string | undefined,
     cpu: num(metrics.cpu_pct),
     temp: num(metrics.temp_c),
+    outputs,
   };
 }
 
@@ -240,6 +269,98 @@ function Configuration({ device }: { device: Device }) {
   );
 }
 
+function ScreenOutputs({
+  device,
+  outputs,
+  reload,
+}: {
+  device: Device;
+  outputs: ReturnType<typeof health>["outputs"];
+  reload: () => void;
+}) {
+  const playlists = usePlaylists();
+  const layouts = useLayouts();
+  const assignments = device.output_assignments ?? {};
+  const ports = [...new Set([...outputs.map(({ port }) => port), ...Object.keys(assignments)])];
+  const options = [
+    { value: "none", label: "No content" },
+    ...(playlists.data ?? [])
+      .filter((item) => item.status === "published")
+      .map((item) => ({ value: `playlist:${item.id}`, label: `Playlist · ${item.name}` })),
+    ...(layouts.data ?? [])
+      .filter((item) => item.status === "published" && !item.is_template)
+      .map((item) => ({ value: `layout:${item.id}`, label: `Layout · ${item.name}` })),
+  ];
+  const save = useWrite(
+    ({ port, value }: { port: string; value: string }) => {
+      const next = { ...assignments };
+      if (!value) delete next[port];
+      else if (value === "none") next[port] = { kind: "none" };
+      else {
+        const [kind, ref] = value.split(":");
+        if ((kind === "layout" || kind === "playlist") && ref) next[port] = { kind, ref };
+      }
+      return unwrap(
+        client.PATCH("/v1/devices/{id}", {
+          params: {
+            ...byId(device.id).params,
+            header: { "If-Match": `"${device.output_assignments_version ?? 0}"` },
+          },
+          body: { output_assignments: next },
+        }),
+      );
+    },
+    [ok.device(device.id), ok.devicesAll],
+    "HDMI assignment saved",
+  );
+  if (ports.length === 0) return null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>HDMI assignments</CardTitle>
+        <CardDescription>
+          Assign an output its own program. Use the device default to restore its usual playback.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        {ports.map((port) => {
+          const assignment = assignments[port];
+          const value = assignment?.ref
+            ? `${assignment.kind}:${assignment.ref}`
+            : (assignment?.kind ?? "");
+          const current = outputs.find((output) => output.port === port);
+          return (
+            <Picker
+              key={port}
+              id={`assign-${port}`}
+              label={port}
+              value={value}
+              none="Use device default"
+              disabled={save.isPending || playlists.isPending || layouts.isPending}
+              hint={current?.mode || (current?.connected ? "Connected" : "Disconnected")}
+              options={
+                value && !options.some((option) => option.value === value)
+                  ? [...options, { value, label: "Previously assigned content" }]
+                  : options
+              }
+              onChange={(next) =>
+                save.mutate(
+                  { port, value: next },
+                  {
+                    onError: (error) => {
+                      if (error instanceof ApiError && error.status === 412) reload();
+                    },
+                  },
+                )
+              }
+            />
+          );
+        })}
+      </CardContent>
+    </Card>
+  );
+}
+
 export function ScreenDetailPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
@@ -268,6 +389,27 @@ export function ScreenDetailPage() {
     () => unwrap(client.DELETE("/v1/devices/{id}", byId(id))),
     [ok.devicesAll],
     "Screen removed",
+  );
+  const identifyOutput = useWrite(
+    (output: string) =>
+      unwrap(
+        client.POST("/v1/devices/{id}/commands", {
+          ...byId(id),
+          body: { name: "identify", args: { seconds: 10, output } },
+        }),
+      ),
+    [ok.commands(id)],
+    "Identify requested",
+  );
+  const keyOutput = useWrite(
+    ({ output, key }: { output: string; key: OutputKey }) =>
+      unwrap(
+        client.POST("/v1/devices/{id}/commands", {
+          ...byId(id),
+          body: { name: "key", args: { output, key } },
+        }),
+      ),
+    [ok.commands(id)],
   );
   const clearClone = useWrite(
     () => unwrap(client.DELETE("/v1/devices/{id}/clone-suspicion", byId(id))),
@@ -362,6 +504,16 @@ export function ScreenDetailPage() {
       <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
         <div className="grid content-start gap-6">
           <Configuration key={d.id + (d.name ?? "")} device={d} />
+          {can(me, "admin") && d.capabilities.includes("outputs.independent") && (
+            <ScreenOutputs device={d} outputs={h.outputs} reload={() => void device.refetch()} />
+          )}
+          {can(me, "admin") && d.home_preferences_version !== undefined && (
+            <ScreenHome
+              key={`${d.id}:${d.home_preferences_version}`}
+              device={d}
+              reload={() => void device.refetch()}
+            />
+          )}
           <CommandHistory id={d.id} />
         </div>
         <div className="grid content-start gap-6">
@@ -401,6 +553,53 @@ export function ScreenDetailPage() {
                   <dt className="text-muted-foreground">Hardware</dt>
                   <dd>{d.board || "—"}</dd>
                 </div>
+                {h.outputs
+                  .filter(({ mode }) => mode)
+                  .map(({ port, mode, primary, worker }) => (
+                    <div key={port} className="flex flex-wrap items-center justify-between gap-2">
+                      <dt className="text-muted-foreground">{port}</dt>
+                      <dd className="flex flex-wrap items-center gap-2">
+                        {mode}
+                        {worker === "restarting" && (
+                          <Badge variant="outline">Restarting content</Badge>
+                        )}
+                        {operate && d.capabilities.includes("identify.output") && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            aria-label={`Identify ${port}`}
+                            disabled={!d.online || identifyOutput.isPending}
+                            onClick={() => identifyOutput.mutate(port)}
+                          >
+                            <Locate /> Identify
+                          </Button>
+                        )}
+                      </dd>
+                      {operate &&
+                        d.online &&
+                        !primary &&
+                        worker === "presenting" &&
+                        d.capabilities.includes("outputs.independent") &&
+                        d.output_assignments?.[port] && (
+                          <details className="w-full">
+                            <summary className="cursor-pointer">Remote for {port}</summary>
+                            <div className="flex flex-wrap gap-1 pt-2">
+                              {(Object.keys(outputKeys) as OutputKey[]).map((key) => (
+                                <Button
+                                  key={key}
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={keyOutput.isPending}
+                                  onClick={() => keyOutput.mutate({ output: port, key })}
+                                >
+                                  {outputKeys[key]}
+                                </Button>
+                              ))}
+                            </div>
+                          </details>
+                        )}
+                    </div>
+                  ))}
                 <div className="flex justify-between gap-2">
                   <dt className="text-muted-foreground">Software</dt>
                   <dd>

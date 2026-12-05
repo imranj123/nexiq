@@ -1,5 +1,5 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import { CheckCheck, Eye, Monitor, Plus, Trash2, UtensilsCrossed } from "lucide-react";
+import { CheckCheck, Eye, Monitor, PenTool, Plus, Trash2, UtensilsCrossed } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useMemo, useRef, useState, useEffect, type FormEvent, type ReactNode } from "react";
 import { useBlocker, useNavigate, useParams } from "react-router-dom";
@@ -39,6 +39,7 @@ import { type BoardElement, MenuCanvas, PieceInspector } from "./menu-canvas";
 import { MenuCardEditor } from "./menu-card-editor";
 import { MenuCsvImportCard } from "./menu-csv-import";
 import { MenuLivePreview } from "./menu-live-preview";
+import { keepDesignerStyle } from "./menu-style-keep";
 import { type DraftSection } from "./menu-sections-editor";
 import { fromCents, money, toCents } from "./menu-utils";
 import { PublishState } from "./publish-state";
@@ -57,7 +58,8 @@ import {
 } from "./queries";
 
 type Preset = "list" | "deals" | "columns" | "cards";
-type Photo = "left" | "top" | "circle" | "wide" | "none";
+// "cutout" is set in the designer; the editor keeps it but does not offer it.
+type Photo = "left" | "top" | "circle" | "wide" | "none" | "cutout";
 type PriceStyle = "trailing" | "chip" | "banner" | "below";
 type NameStyle = "plain" | "banner" | "upper";
 type CardStyle = "plain" | "filled" | "outline";
@@ -1066,7 +1068,8 @@ function MenuEditor({ menu: board }: { menu: Menu }) {
         ...byVersion({ id: board.id, version: version.current }),
         body: {
           name: name.trim(),
-          style: {
+          // The designer saves more into the same style: keep it (menu-style-keep.ts).
+          style: keepDesignerStyle(board.style as Record<string, unknown> | undefined, {
             preset: style.preset,
             background: style.background || undefined,
             accent: style.accent || undefined,
@@ -1092,8 +1095,8 @@ function MenuEditor({ menu: board }: { menu: Menu }) {
             show_photos: style.show_photos,
             show_description: style.show_description,
             show_nutrition: style.show_nutrition,
-            ...(style.elements.length ? { elements: style.elements } : {}),
-          },
+            elements: style.elements,
+          }) as typeof board.style,
           sections: sections.map((s) => ({
             name: s.name.trim() || "Section",
             items: s.items.map((it) => ({ product_id: it.product_id })),
@@ -1165,6 +1168,11 @@ function MenuEditor({ menu: board }: { menu: Menu }) {
             )}
             <Button variant="outline" onClick={() => setPreviewOpen(true)}>
               <Eye /> Preview
+            </Button>
+            <Button variant="outline" asChild>
+              <Link to={`/menu/${board.id}/design`}>
+                <PenTool /> Design
+              </Link>
             </Button>
             {publisher && (
               <Button variant="default" asChild>

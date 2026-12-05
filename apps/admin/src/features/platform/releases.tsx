@@ -1,13 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Pause, Play, Rocket, Upload, X } from "lucide-react";
+import { OctagonX, Pause, Play, Rocket, Upload, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { client, unwrap, type Schemas } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DataTable } from "@/components/data-table";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,7 +33,7 @@ import { formatBytes, formatDateTime } from "@/lib/format";
 import { uploadInParts } from "@/lib/multipart";
 import { isPlatformAdmin } from "@/lib/permissions";
 import { useMe } from "@/lib/session";
-import { pk, useReleases, useRollouts } from "./queries";
+import { pk, useOTAFreeze, useReleases, useRollouts } from "./queries";
 
 type Release = Schemas["OSRelease"];
 type Rollout = Schemas["Rollout"];
@@ -412,9 +412,134 @@ function rate(n: number, of: number): string {
   return of === 0 ? "—" : `${((n / of) * 100).toFixed(1)}%`;
 }
 
+/** The fleet-wide stop: a banner while it is on, and the switch for admins. */
+function FreezeControl({ admin }: { admin: boolean }) {
+  const freeze = useOTAFreeze();
+  const qc = useQueryClient();
+  const [asking, setAsking] = useState(false);
+  const [lifting, setLifting] = useState(false);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: pk.otaFreeze });
+    void qc.invalidateQueries({ queryKey: pk.rollouts });
+  };
+  const on = useMutation({
+    mutationFn: () =>
+      unwrap(client.PUT("/v1/platform/ota-freeze", { body: { reason: reason.trim() } })),
+    meta: { success: "Updates frozen", silent: true },
+    onSuccess: () => {
+      refresh();
+      setAsking(false);
+      setReason("");
+    },
+    onError: (e) => setError(e.message),
+  });
+  const off = useMutation({
+    mutationFn: () => unwrap(client.DELETE("/v1/platform/ota-freeze")),
+    meta: { success: "Freeze lifted" },
+    onSuccess: () => {
+      refresh();
+      setLifting(false);
+    },
+  });
+  const f = freeze.data;
+  return (
+    <>
+      {f?.frozen ? (
+        <Alert variant="destructive">
+          <OctagonX />
+          <AlertTitle>OS updates are frozen fleet-wide</AlertTitle>
+          <AlertDescription>
+            <p>
+              {f.reason}
+              {f.frozen_at && ` · since ${formatDateTime(f.frozen_at)}`}
+            </p>
+            <p>
+              No rollout advances, starts or resumes, and no screen is updated by hand. Screens
+              already installing finish.
+            </p>
+            {admin && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="mt-2 w-fit"
+                onClick={() => setLifting(true)}
+              >
+                Lift the freeze
+              </Button>
+            )}
+          </AlertDescription>
+        </Alert>
+      ) : (
+        admin && (
+          <div className="flex justify-end">
+            <Button variant="destructive" className="rounded-full" onClick={() => setAsking(true)}>
+              <OctagonX /> Freeze all updates
+            </Button>
+          </div>
+        )
+      )}
+      <Dialog open={asking} onOpenChange={(v) => !v && setAsking(false)}>
+        <DialogContent>
+          <form
+            className="grid gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setError("");
+              on.mutate();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>Freeze every OS update?</DialogTitle>
+            </DialogHeader>
+            <p className="text-sm text-muted-foreground">
+              Every running rollout pauses and offers not yet installing are withdrawn, on every
+              screen. Lifting the freeze leaves rollouts paused: resume each one when it&apos;s
+              safe.
+            </p>
+            <div className="grid gap-1.5">
+              <Label htmlFor="freeze-reason">Why</Label>
+              <Textarea
+                id="freeze-reason"
+                value={reason}
+                maxLength={500}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="2026.10.0 fails to boot on some Pi 4s"
+              />
+            </div>
+            {error && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setAsking(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="destructive" disabled={on.isPending || !reason.trim()}>
+                <OctagonX /> Freeze
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <ConfirmDialog
+        open={lifting}
+        onOpenChange={setLifting}
+        title="Lift the freeze?"
+        description="Rollouts can start again. The ones the freeze paused stay paused until you resume them."
+        confirmLabel="Lift"
+        onConfirm={() => off.mutate()}
+      />
+    </>
+  );
+}
+
 export function RolloutsPage() {
   const admin = isPlatformAdmin(useMe().data);
   const rollouts = useRollouts();
+  const frozen = useOTAFreeze().data?.frozen ?? false;
   const qc = useQueryClient();
   const change = useMutation({
     mutationFn: ({ id, verb }: { id: string; verb: "pause" | "resume" | "cancel" }) => {
@@ -500,6 +625,8 @@ export function RolloutsPage() {
               <Button
                 size="sm"
                 variant="outline"
+                disabled={frozen}
+                title={frozen ? "Lift the fleet-wide freeze first" : undefined}
                 onClick={() => change.mutate({ id: r.id, verb: "resume" })}
               >
                 <Play /> Resume
@@ -523,6 +650,7 @@ export function RolloutsPage() {
         title="Rollouts"
         description="Releases going out stage by stage. A rollout halts itself when too many screens fail or roll back."
       />
+      <FreezeControl admin={admin} />
       <DataTable columns={columns} data={rollouts.data} loading={rollouts.isPending} />
     </div>
   );

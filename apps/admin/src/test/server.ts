@@ -5,7 +5,7 @@ import type { paths } from "@/api/schema.gen";
 /** Where the tests' API lives (vite.config.ts sets VITE_API_URL to it). */
 export const API = "http://api.test";
 
-type Method = "get" | "post" | "patch" | "delete";
+type Method = "get" | "post" | "put" | "patch" | "delete";
 type Json<P extends keyof paths, M extends Method> = paths[P][M] extends {
   responses: infer R;
 }
@@ -193,6 +193,7 @@ export const defaults = [
   api("get", "/v1/devices/{id}/commands", { items: [] }),
   api("get", "/v1/platform/os-releases", []),
   api("get", "/v1/platform/rollouts", []),
+  api("get", "/v1/platform/ota-freeze", { frozen: false }),
   api("get", "/v1/signup/plans", [standardPlan]),
   api("get", "/v1/platform/plans", [{ ...standardPlan, organizations: 3 }]),
   api("get", "/v1/platform/billing-settings", {
