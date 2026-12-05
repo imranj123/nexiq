@@ -1,5 +1,7 @@
 # nexiq_player
 
+Author: Arshad Aiyoob · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
 Flutter TV player for **NEXIQ Digital Signage OS**, targeting [flutter-pi](https://github.com/ardera/flutter-pi) on Raspberry Pi.
 
 ## Overview

@@ -221,18 +221,57 @@ class Program {
         ...Map<String, dynamic>.from(config),
         'menu': {
           'name': menu['name'] ?? widget['name'] ?? '',
-          'style': menu['style'],
+          'style': menu['style'] is Map ? _withPartImages(menu['style']) : menu['style'],
           'sections': sections,
         },
       },
     };
   }
 
-  /// Changes whenever what is on screen would.
+  Map<String, dynamic> _withPartImages(dynamic style) {
+    if (style is! Map) return {};
+    final next = Map<String, dynamic>.from(style);
+    final elements = style['elements'];
+    if (elements is! List) return next;
+    next['elements'] = [
+      for (final raw in elements)
+        if (raw is Map) _elementImages(Map<String, dynamic>.from(raw)) else raw,
+    ];
+    return next;
+  }
+
+  Map<String, dynamic> _elementImages(Map<String, dynamic> element) {
+    final next = Map<String, dynamic>.from(element);
+    final asset = _asset(element['media_id']);
+    if (asset != null && asset['url'] != null) next['image_url'] = asset['url'];
+    final parts = element['parts'];
+    if (parts is! List) return next;
+    next['parts'] = [
+      for (final raw in parts)
+        if (raw is Map) _partImage(Map<String, dynamic>.from(raw)) else raw,
+    ];
+    return next;
+  }
+
+  Map<String, dynamic> _partImage(Map<String, dynamic> part) {
+    final asset = _asset(part['media_id']);
+    if (asset != null && asset['url'] != null) part['image_url'] = asset['url'];
+    return part;
+  }
+
+  /// Changes whenever what is on screen would. A video's cached path counts:
+  /// the screen can only play it from the file, which arrives after the
+  /// playlist does.
   String get signature => jsonEncode([
         kind,
         ref,
         for (final s in slides())
-          [s.itemId, s.item.url, s.durationMs, s.item.layout],
+          [
+            s.itemId,
+            s.item.url,
+            s.durationMs,
+            s.item.layout,
+            if (s.item.isVideo) s.item.path,
+          ],
       ]);
 }

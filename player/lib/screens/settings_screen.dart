@@ -71,6 +71,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   _Page _page = _Page.home;
   String _updateNote = '';
   bool _checking = false;
+  bool _busy = false;
+  String? _activity;
+  String? _error;
+  VoidCallback? _retry;
+  final Map<_Page, int> _focus = {};
+
   final _name = TextEditingController();
   final _nameFocus = FocusNode();
 
@@ -94,13 +100,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _open(_Page page) {
+    if (_busy) return;
     setState(() {
+      _error = null;
+      _retry = null;
       _page = page;
       if (page == _Page.name) _name.text = _state.name;
     });
   }
 
   void _back() {
+    if (_busy) return;
     switch (_page) {
       case _Page.home:
         widget.onClose();
@@ -131,39 +141,76 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted && next != null) setState(() => _state = next);
   }
 
-  Future<void> _save({String? name, String? region, String? language}) async {
+  Future<bool> _run(
+      String activity, Future<void> Function() action, VoidCallback retry,
+      {bool waitForRestart = false}) async {
+    if (_busy) return false;
+    setState(() {
+      _busy = true;
+      _activity = activity;
+      _error = null;
+      _retry = null;
+    });
     try {
-      await widget.daemon
-          .postSetup(name: name, region: region, language: language);
-      if (!mounted) return;
+      await action();
+      if (!mounted) return false;
+      setState(() {
+        // Acknowledged power actions keep controls locked until the process
+        // stops. An HTTP acknowledgement is not proof the box restarted.
+        _busy = waitForRestart;
+        _activity = waitForRestart ? 'Waiting for the box…' : null;
+      });
+      return true;
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _activity = null;
+          _error =
+              'Couldn’t complete this action. Check the box connection and try again.';
+          _retry = retry;
+        });
+      }
+      return false;
+    }
+  }
+
+  Future<void> _save({String? name, String? region, String? language}) async {
+    final saved = await _run(
+        'Saving…',
+        () => widget.daemon
+            .postSetup(name: name, region: region, language: language),
+        () => _save(name: name, region: region, language: language));
+    if (saved && mounted) {
       _refresh();
       _open(_Page.general);
-    } catch (_) {}
+    }
   }
 
   Future<void> _setUpWifi() async {
-    try {
-      await widget.daemon.postNetworkSetup();
-    } catch (_) {
-      // Already up, or the daemon is restarting: the Wi-Fi page says which.
+    if (await _run('Starting Wi-Fi setup…', widget.daemon.postNetworkSetup,
+            _setUpWifi) &&
+        mounted) {
+      _open(_Page.wifi);
     }
-    if (mounted) _open(_Page.wifi);
   }
 
   Future<void> _sleep() async {
-    try {
-      await widget.daemon.postDisplay(false);
-    } catch (_) {}
-    if (mounted) widget.onClose();
+    if (await _run('Putting the display to sleep…',
+            () => widget.daemon.postDisplay(false), _sleep) &&
+        mounted) {
+      widget.onClose();
+    }
   }
 
   Future<void> _power(String action) async {
-    try {
-      await widget.daemon.postPower(action);
-    } catch (_) {}
+    await _run(action == 'reboot' ? 'Restarting…' : 'Shutting down…',
+        () => widget.daemon.postPower(action), () => _power(action),
+        waitForRestart: true);
   }
 
   Future<void> _checkUpdate() async {
+    if (_busy || _checking) return;
     setState(() {
       _page = _Page.update;
       _checking = true;
@@ -184,14 +231,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _chooseUpdate(bool download) async {
-    try {
-      await widget.daemon.postOta(download: download);
-    } catch (_) {}
-    if (download) {
-      await _checkUpdate();
+    if (!await _run(
+        download ? 'Starting download…' : 'Deferring update…',
+        () => widget.daemon.postOta(download: download),
+        () => _chooseUpdate(download))) {
       return;
     }
-    _open(_Page.system);
+    if (!mounted) return;
+    if (download) {
+      await _checkUpdate();
+    } else {
+      _open(_Page.system);
+    }
   }
 
   String get _title {
@@ -350,7 +401,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget? get _status {
-    if (_checking || (_page == _Page.wifi && !_state.wifiConnected)) {
+    if (_busy || _checking) return const TvActivityBar();
+    if ((_page == _Page.wifi && !_state.wifiConnected)) {
       return const SizedBox(
         width: 28,
         height: 28,
@@ -365,13 +417,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return TvStage(
-      swapKey: '${_page.name}-$_checking',
+      swapKey: _page.name,
+      initialFocus: _focus[_page] ?? 0,
+      onFocusChanged: (index) => _focus[_page] = index,
       title: _title,
-      subtitle: _subtitle,
-      onBack: _checking ? null : _back,
+      subtitle: _error ?? _activity ?? _subtitle,
+      onBack: _back,
       dense: true,
       status: _status,
-      choices: _choices,
+      choices: [
+        for (final choice in _choices)
+          TvChoice(
+              label: choice.label,
+              controller: choice.controller,
+              fieldFocus: choice.fieldFocus,
+              enabled: choice.enabled && !_busy && !_checking,
+              onActivate: choice.onActivate),
+        if (_retry != null) TvChoice(label: 'Retry', onActivate: _retry),
+      ],
     );
   }
 }

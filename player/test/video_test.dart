@@ -94,6 +94,16 @@ class FakeVideoPlatform extends VideoPlayerPlatform {
       const ColoredBox(color: Colors.blue);
 }
 
+// Controller disposal completes asynchronously; the replacement must wait
+// for it instead of allocating a second hardware decoder immediately.
+Future<void> pumpVideo(WidgetTester tester) async {
+  await tester.pump();
+  await tester.runAsync(() async {
+    await Future<void>.delayed(Duration.zero);
+  });
+  await tester.pump();
+}
+
 void main() {
   test('the hardware pipeline asks the ISP for linear RGB of this file', () {
     final pipeline = hardwareVideoPipeline('/data/nexiq/cache/ab12');
@@ -101,8 +111,13 @@ void main() {
       pipeline,
       'uridecodebin uri="file:///data/nexiq/cache/ab12" name=src ! '
       'v4l2convert output-io-mode=dmabuf-import capture-io-mode=dmabuf ! '
-      'video/x-raw,format=BGRx,width=[2,1280],height=[2,720] ! '
+      'video/x-raw,format=BGRx,width=[2,1920],height=[2,1080],'
+      'pixel-aspect-ratio=1/1 ! '
       'appsink sync=true name=sink',
+    );
+    expect(
+      hardwareVideoPipeline('/data/nexiq/cache/ab12', width: 1280, height: 720),
+      contains('width=[2,1280],height=[2,720]'),
     );
     expect(
       hardwareVideoPipeline('/data/my clip.mp4'),
@@ -122,7 +137,8 @@ void main() {
     final opened = <bool>[];
     final said = <String>[];
     platform.failOn = 'hardware';
-    VideoPlayerController open(PlaylistItem item, {bool fallback = false}) {
+    VideoPlayerController open(PlaylistItem item,
+        {bool fallback = false, int? width, int? height}) {
       opened.add(fallback);
       return fallback
           ? VideoPlayerController.file(File(item.path!))
@@ -140,6 +156,7 @@ void main() {
     ));
     await tester.pump();
     await tester.pump();
+    await pumpVideo(tester);
     expect(opened, [false, true]);
     expect(said, isEmpty, reason: 'the second way plays');
     expect(platform.sources.last.uri, 'file:///data/nexiq/cache/ab12');
@@ -208,6 +225,7 @@ void main() {
         tester,
         const PlaylistItem(durationSec: 10, kind: 'video', path: '/broken'),
       );
+      await pumpVideo(tester);
       expect(said.single, startsWith('error: '));
       expect(said.single, contains('no decoder'));
       await tester.pumpWidget(const SizedBox());
@@ -310,6 +328,7 @@ void main() {
       final (_, pops) = await start(tester, [
         {'item_id': 'i1', 'kind': 'video', 'asset': 'v1', 'duration_ms': 1000},
       ]);
+      await pumpVideo(tester);
       expect(platform.sources.map((s) => s.uri), ['file:///cache/v1']);
 
       // Its duration is no limit: it plays until it ends.
@@ -319,6 +338,7 @@ void main() {
       platform.complete(0);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
+      await pumpVideo(tester);
       expect(platform.sources.map((s) => s.uri),
           ['file:///cache/v1', 'file:///cache/v1']);
       expect(platform.playing, contains(1));
@@ -342,6 +362,7 @@ void main() {
         },
       ]);
       await tester.pump(const Duration(milliseconds: 600));
+      await pumpVideo(tester);
       expect(find.text('Welcome'), findsOneWidget);
 
       await tester.pump(const Duration(seconds: 1));

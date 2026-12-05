@@ -83,3 +83,17 @@ bool otaTakesOver(OtaStatus? ota, {required bool screenBusy}) {
   }
   return !screenBusy;
 }
+
+/// Whether content that keeps playing through an update says one is coming:
+/// while it downloads and is checked, before [otaTakesOver] takes the screen.
+bool otaDownloadShown(OtaStatus ota) =>
+    ota.phase == 'downloading' || ota.phase == 'verifying';
+
+/// The words for that, with how far the download is when the box says.
+String otaDownloadLabel(OtaStatus ota) {
+  if (ota.phase == 'verifying') return 'Checking update';
+  final p = ota.progress;
+  return p == null
+      ? 'Downloading update'
+      : 'Downloading update · ${(p * 100).round()}%';
+}
