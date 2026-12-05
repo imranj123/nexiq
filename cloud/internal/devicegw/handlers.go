@@ -69,8 +69,9 @@ func (h *Hub) baseHandlers() map[string]handler {
 			}
 			return err
 		},
-		devicewire.TypeStatus:  telemetry("status", func() any { return new(devicewire.Status) }),
-		devicewire.TypeMetrics: telemetry("metrics", func() any { return new(devicewire.Metrics) }),
+		devicewire.TypeHomePreferencesSet: h.saveTVHome,
+		devicewire.TypeStatus:             telemetry("status", func() any { return new(devicewire.Status) }),
+		devicewire.TypeMetrics:            telemetry("metrics", func() any { return new(devicewire.Metrics) }),
 		devicewire.TypeOtaState: func(ctx context.Context, s *session, env devicewire.Envelope) error {
 			var st devicewire.OtaState
 			if env.Into(&st) != nil || !slices.Contains(devicewire.OtaPhases, st.Phase) {
@@ -118,6 +119,22 @@ func (h *Hub) baseHandlers() map[string]handler {
 			return h.store.MergeTelemetry(ctx, s.deviceID, "last_event", e)
 		},
 	}
+}
+
+func (h *Hub) saveTVHome(ctx context.Context, s *session, env devicewire.Envelope) error {
+	var request devicewire.HomePreferencesSet
+	if env.Into(&request) != nil || len(request.OrganizationID) == 0 || len(request.OrganizationID) > 128 ||
+		request.Version <= 0 || !request.Preferences.Valid() {
+		return errBadFrame
+	}
+	version, err := h.store.SaveTVHome(ctx, s.deviceID, s.epoch, request)
+	result := devicewire.HomePreferencesResult{Status: devicewire.HomeSaved, Version: version}
+	if errors.Is(err, store.ErrHomeVersionConflict) {
+		result.Status = devicewire.HomeConflict
+	} else if err != nil {
+		return err
+	}
+	return h.send(s, env.ID, devicewire.TypeHomePreferencesResult, result)
 }
 
 // handle dispatches one frame from the device. A frame the gateway can't

@@ -86,6 +86,10 @@ func Build(ctx context.Context, s *store.Store, deviceID string) (*devicewire.Ma
 		Assets:    map[string]devicewire.ManifestAsset{},
 		Config:    Config,
 	}
+	m.Config.Home = d.HomePreferences
+	if d.HomePreferencesVersion > 0 {
+		m.Config.HomeVersion = &d.HomePreferencesVersion
+	}
 	err = s.Content(ctx, d.OrgID, func(q *contentdb.Queries) error {
 		return build(ctx, q, d, m)
 	})
@@ -124,6 +128,14 @@ func build(ctx context.Context, q *contentdb.Queries, d *store.Device, m *device
 		}
 		if sc.LayoutID != nil && *sc.LayoutID != "" {
 			layoutIDs = append(layoutIDs, *sc.LayoutID)
+		}
+	}
+	for _, target := range d.OutputAssignments {
+		switch target.Kind {
+		case devicewire.TargetPlaylist:
+			playlistIDs = append(playlistIDs, target.Ref)
+		case devicewire.TargetLayout:
+			layoutIDs = append(layoutIDs, target.Ref)
 		}
 	}
 	layouts, err := q.PublishedLayoutsByIDs(ctx, contentdb.PublishedLayoutsByIDsParams{OrgID: org, Ids: layoutIDs})
@@ -313,6 +325,18 @@ func build(ctx context.Context, q *contentdb.Queries, d *store.Device, m *device
 			m.Default = devicewire.Target{Kind: devicewire.TargetPlaylist, Ref: d.PlaylistID}
 		}
 	}
+	if len(d.OutputAssignments) > 0 {
+		m.Outputs = make(devicewire.OutputAssignments, len(d.OutputAssignments))
+		for port, target := range d.OutputAssignments {
+			_, hasPlaylist := m.Playlists[target.Ref]
+			_, hasLayout := m.Layouts[target.Ref]
+			if (target.Kind == devicewire.TargetPlaylist && !hasPlaylist) ||
+				(target.Kind == devicewire.TargetLayout && !hasLayout) {
+				target = devicewire.Target{Kind: devicewire.TargetNone}
+			}
+			m.Outputs[port] = target
+		}
+	}
 	for _, sc := range schedules {
 		var target devicewire.Target
 		switch {
@@ -355,6 +379,11 @@ func menuMediaIDs(snap map[string]any) []string {
 			}
 		}
 	})
+	walkCardParts(snap, func(part map[string]any) {
+		if id, ok := part["media_id"].(string); ok && id != "" {
+			ids = append(ids, id)
+		}
+	})
 	return ids
 }
 
@@ -371,6 +400,24 @@ func stampMenuChecksums(snap map[string]any, assets map[string]devicewire.Manife
 			}
 		}
 	})
+}
+
+func walkCardParts(snap map[string]any, fn func(map[string]any)) {
+	style, _ := snap["style"].(map[string]any)
+	elements, _ := style["elements"].([]any)
+	for _, raw := range elements {
+		el, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		fn(el)
+		parts, _ := el["parts"].([]any)
+		for _, raw := range parts {
+			if part, ok := raw.(map[string]any); ok {
+				fn(part)
+			}
+		}
+	}
 }
 
 func walkMenuItems(snap map[string]any, fn func(map[string]any)) {
@@ -414,7 +461,7 @@ func deliver(a *contentdb.MediaAsset, rends map[string]*contentdb.MediaRendition
 	var want []string
 	switch a.Kind {
 	case "video":
-		want = []string{VideoProfile(board), "h264", "original"}
+		want = []string{VideoProfile(board), "h264", "h264-720", "original"}
 	default:
 		want = []string{"image", "original"}
 	}
@@ -427,10 +474,11 @@ func deliver(a *contentdb.MediaAsset, rends map[string]*contentdb.MediaRendition
 	return devicewire.ManifestAsset{}, false
 }
 
-// VideoProfile is the rendition a board decodes in hardware: HEVC on the
-// Pi 5, which has no H.264 decoder; H.264 on the Pi 3, Zero 2 W and Pi 4,
-// and on anything unknown (simulators).
+// VideoProfile matches the decoder and the playback budget of the board.
 func VideoProfile(board string) string {
+	if strings.HasPrefix(board, "rpi3_") || strings.HasPrefix(board, "rpizero2w_") {
+		return "h264-720"
+	}
 	if strings.HasPrefix(board, "rpi5") {
 		return "hevc"
 	}

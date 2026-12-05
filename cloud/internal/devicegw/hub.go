@@ -590,6 +590,15 @@ func (h *Hub) WriteLocal(deviceID string, body []byte) error {
 	return s.write(body)
 }
 
+// WriteLiveLocal holds the original session pointer, never a replacement.
+func (h *Hub) WriteLiveLocal(deviceID, sessionID string, body []byte, expires time.Time) error {
+	s := h.session(deviceID)
+	if s == nil || s.id != sessionID {
+		return devicebus.ErrOffline
+	}
+	return s.writeUntil(body, expires)
+}
+
 // Supersede implements devicebus.Local. A notice can arrive late, after a
 // newer session attached here: only a session older than the notice's is
 // closed.

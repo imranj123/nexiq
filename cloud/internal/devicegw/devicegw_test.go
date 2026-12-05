@@ -3,10 +3,12 @@ package devicegw_test
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -91,6 +93,9 @@ func (c *cluster) replica(t *testing.T, instance string, edit ...func(*devicegw.
 	mux.Handle("/v1/connect", hub)
 	mux.HandleFunc("/v1/device/manifest", hub.ServeManifest)
 	mux.HandleFunc("/v1/device/assets/{sha256}", hub.ServeAsset)
+	mux.HandleFunc("/v1/device/recovery/offer", hub.ServeRecoveryOffer)
+	mux.HandleFunc("/v1/rescue/{compatible}/{channel}/offer", hub.ServePublicRescue)
+	mux.HandleFunc("/v1/rescue/releases/{release}/bundle", hub.ServePublicRescueBundle)
 	mux.HandleFunc("/v1/device/ota/{offer}/bundle", hub.ServeBundle)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(func() {
@@ -356,15 +361,22 @@ func TestTelemetryIsKeptAndABadFrameIsAnswered(t *testing.T) {
 	c := newCluster(t)
 	r := c.replica(t, "gw-1")
 	d := devicetest.New(t).MustConnect(r.url)
-	d.Send(devicewire.TypeStatus, devicewire.Status{NTPSynced: true, Net: &devicewire.NetStatus{SSID: "Acme Guest", Signal: 70}})
+	d.Send(devicewire.TypeStatus, devicewire.Status{
+		NTPSynced: true, Net: &devicewire.NetStatus{SSID: "Acme Guest", Signal: 70},
+		Display: &devicewire.DisplayStatus{On: true, Outputs: []devicewire.OutputStatus{
+			{Port: "HDMI-A-1", Connected: true, Primary: true, ActiveMode: "1920 × 1080 · 60 Hz"},
+		}},
+	})
 	d.Send(devicewire.TypeMetrics, devicewire.Metrics{CPUPct: 12.5, MemUsedMB: 300, MemTotalMB: 4000, UptimeS: 99})
 	eventually(t, "telemetry", func() bool {
-		var ssid string
+		var ssid, port, mode string
 		var uptime float64
 		_ = c.pool.QueryRow(context.Background(),
-			`SELECT COALESCE(telemetry->'status'->'net'->>'ssid', ''), COALESCE((telemetry->'metrics'->>'uptime_s')::float, 0)
-			   FROM devices WHERE id = $1`, d.ID).Scan(&ssid, &uptime)
-		return ssid == "Acme Guest" && uptime == 99
+			`SELECT COALESCE(telemetry->'status'->'net'->>'ssid', ''), COALESCE((telemetry->'metrics'->>'uptime_s')::float, 0),
+			        COALESCE(telemetry#>>'{status,display,outputs,0,port}', ''),
+			        COALESCE(telemetry#>>'{status,display,outputs,0,active_mode}', '')
+			   FROM devices WHERE id = $1`, d.ID).Scan(&ssid, &uptime, &port, &mode)
+		return ssid == "Acme Guest" && uptime == 99 && port == "HDMI-A-1" && mode == "1920 × 1080 · 60 Hz"
 	})
 	d.SendRaw([]byte(`{"type":"heartbeat","payload":{}}`))
 	var e devicewire.Error
@@ -400,6 +412,48 @@ func TestAccessTokens(t *testing.T) {
 }
 
 // ── Manifest ─────────────────────────────────────────────────────────
+
+func TestTVHomeUpdatesOnlyItsCurrentManagedPolicy(t *testing.T) {
+	c := newCluster(t)
+	r := c.replica(t, "gw-1")
+	d := devicetest.New(t)
+	c.pairAndClaim(t, r, d, c.acme)
+	ctx := context.Background()
+	start := &devicewire.HomePreferences{ShowHome: true, ShowTopShelf: true, Tiles: []string{"settings", "playback"}}
+	before, err := c.store.UpdateDevice(ctx, c.acme.ID, d.ID, store.DevicePatch{HomeSet: true, HomePreferences: start})
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit := devicewire.HomePreferencesSet{
+		OrganizationID: c.acme.ID, Version: before.HomePreferencesVersion,
+		Preferences: devicewire.HomePreferences{Tiles: []string{"network", "settings"}},
+	}
+	send := func(e devicewire.HomePreferencesSet, status string) devicewire.HomePreferencesResult {
+		t.Helper()
+		env, _ := devicewire.NewEnvelope("", devicewire.TypeHomePreferencesSet, e)
+		raw, _ := json.Marshal(env)
+		d.SendRaw(raw)
+		var result devicewire.HomePreferencesResult
+		reply := d.Expect(devicewire.TypeHomePreferencesResult, &result)
+		if reply.Re != env.ID || result.Status != status {
+			t.Fatalf("unexpected Home reply: %+v", reply)
+		}
+		return result
+	}
+	if _, err := c.store.SaveTVHome(ctx, d.ID, -1, edit); !errors.Is(err, store.ErrHomeVersionConflict) {
+		t.Fatalf("a superseded connection could write Home: %v", err)
+	}
+	wrong := edit
+	wrong.OrganizationID = "org_other"
+	send(wrong, devicewire.HomeConflict)
+	saved := send(edit, devicewire.HomeSaved)
+	send(edit, devicewire.HomeConflict)
+	if response, m := d.Manifest(r.srv.URL, ""); response.StatusCode != http.StatusOK ||
+		m.Config.HomeVersion == nil || *m.Config.HomeVersion != saved.Version ||
+		m.Config.Home == nil || !slices.Equal(m.Config.Home.Tiles, edit.Preferences.Tiles) {
+		t.Fatalf("saved policy missing from manifest: %d %+v", response.StatusCode, m)
+	}
+}
 
 func TestAClaimedDeviceFetchesItsManifest(t *testing.T) {
 	c := newCluster(t)

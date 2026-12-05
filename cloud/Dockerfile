@@ -1,7 +1,9 @@
 # syntax=docker/dockerfile:1.7
 # The NEXIQ cloud image: one binary (api, gateway, worker, migrate) with the
 # admin web app embedded, plus nexiqctl; and the media worker's image (the
-# media-worker target, with ffmpeg). Build from the repository root:
+# media-worker target, with ffmpeg). Author: Arshad Aiyoob
+# https://github.com/arshadaiyoob
+# Build from the repository root:
 #
 #   docker build -f cloud/Dockerfile --build-arg VERSION=v1.2.3 -t nexiq-cloud .
 #

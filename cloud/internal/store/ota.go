@@ -44,32 +44,33 @@ var ErrReleaseExists = errors.New("store: that version exists for that board fam
 
 // Release is one signed update bundle.
 type Release struct {
-	ID           string     `json:"id"`
-	Version      string     `json:"version"`
-	Compatible   string     `json:"compatible"`
-	Channel      string     `json:"channel"`
-	Status       string     `json:"status"`
-	BundleKey    string     `json:"-"`
-	UploadID     string     `json:"-"`
-	SHA256       string     `json:"sha256,omitempty"`
-	Size         int64      `json:"size,omitempty"`
-	DeclaredSize int64      `json:"declared_size"`
-	Notes        string     `json:"notes"`
-	Error        string     `json:"error,omitempty"`
-	CreatedBy    string     `json:"created_by,omitempty"`
-	CreatedAt    time.Time  `json:"created_at"`
-	ReadyAt      *time.Time `json:"ready_at,omitempty"`
-	YankedAt     *time.Time `json:"yanked_at,omitempty"`
+	RescueApprovedAt *time.Time `json:"rescue_approved_at,omitempty"`
+	ID               string     `json:"id"`
+	Version          string     `json:"version"`
+	Compatible       string     `json:"compatible"`
+	Channel          string     `json:"channel"`
+	Status           string     `json:"status"`
+	BundleKey        string     `json:"-"`
+	UploadID         string     `json:"-"`
+	SHA256           string     `json:"sha256,omitempty"`
+	Size             int64      `json:"size,omitempty"`
+	DeclaredSize     int64      `json:"declared_size"`
+	Notes            string     `json:"notes"`
+	Error            string     `json:"error,omitempty"`
+	CreatedBy        string     `json:"created_by,omitempty"`
+	CreatedAt        time.Time  `json:"created_at"`
+	ReadyAt          *time.Time `json:"ready_at,omitempty"`
+	YankedAt         *time.Time `json:"yanked_at,omitempty"`
 }
 
 const releaseColumns = `id, version, compatible, channel, status, bundle_key, COALESCE(upload_id, ''),
 	COALESCE(sha256, ''), COALESCE(size, 0), declared_size, notes, COALESCE(error, ''), COALESCE(created_by, ''),
-	created_at, ready_at, yanked_at`
+	created_at, ready_at, yanked_at, rescue_approved_at`
 
 func scanRelease(row rowScanner) (*Release, error) {
 	r := &Release{}
 	err := row.Scan(&r.ID, &r.Version, &r.Compatible, &r.Channel, &r.Status, &r.BundleKey, &r.UploadID, &r.SHA256,
-		&r.Size, &r.DeclaredSize, &r.Notes, &r.Error, &r.CreatedBy, &r.CreatedAt, &r.ReadyAt, &r.YankedAt)
+		&r.Size, &r.DeclaredSize, &r.Notes, &r.Error, &r.CreatedBy, &r.CreatedAt, &r.ReadyAt, &r.YankedAt, &r.RescueApprovedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -349,6 +350,7 @@ func (s *Store) OTACandidates(ctx context.Context, r *Rollout) ([]OTACandidate, 
 
 // Attempt is one screen's run through an update offer.
 type Attempt struct {
+	Rescue      bool       `json:"rescue"`
 	OfferID     string     `json:"offer_id"`
 	RolloutID   string     `json:"rollout_id,omitempty"`
 	ReleaseID   string     `json:"release_id"`
@@ -371,12 +373,12 @@ func (a *Attempt) Finished() bool { return a.FinishedAt != nil }
 
 const attemptColumns = `offer_id, COALESCE(rollout_id, ''), release_id, device_id, COALESCE(org_id, ''), from_version,
 	phase, progress, COALESCE(slot, ''), COALESCE(error_code, ''), COALESCE(requested_by, ''), offered_at, updated_at,
-	finished_at, COALESCE(error, '')`
+	finished_at, COALESCE(error, ''), rescue`
 
 func scanAttempt(row rowScanner) (*Attempt, error) {
 	a := &Attempt{}
 	err := row.Scan(&a.OfferID, &a.RolloutID, &a.ReleaseID, &a.DeviceID, &a.OrgID, &a.FromVersion, &a.Phase, &a.Progress,
-		&a.Slot, &a.ErrorCode, &a.RequestedBy, &a.OfferedAt, &a.UpdatedAt, &a.FinishedAt, &a.Error)
+		&a.Slot, &a.ErrorCode, &a.RequestedBy, &a.OfferedAt, &a.UpdatedAt, &a.FinishedAt, &a.Error, &a.Rescue)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}

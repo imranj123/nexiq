@@ -325,6 +325,13 @@ func (s *server) deletePlaylist(ctx context.Context, in *idMatchInput) (*struct{
 		if len(names) > 0 {
 			return inUse("The published layout " + quoteList(names) + " shows it. Publish it without this first.")
 		}
+		devices, err := tx.DevicesShowing(ctx, orgID(ctx), "playlist_id", in.ID)
+		if err != nil {
+			return err
+		}
+		if len(devices) > 0 {
+			return inUse("Screens are showing it. Remove it from there first.")
+		}
 		if err := gone("The playlist")(q.DeletePlaylist(ctx, contentdb.DeletePlaylistParams{OrgID: orgID(ctx), ID: in.ID})); err != nil {
 			return err
 		}

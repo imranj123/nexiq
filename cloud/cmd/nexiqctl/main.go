@@ -20,6 +20,7 @@ import (
 	"github.com/nexiq/signage/cloud/internal/auth"
 	"github.com/nexiq/signage/cloud/internal/config"
 	"github.com/nexiq/signage/cloud/internal/db"
+	"github.com/nexiq/signage/cloud/internal/jobs"
 	"github.com/nexiq/signage/cloud/internal/storage"
 	"github.com/nexiq/signage/cloud/internal/store"
 )
@@ -29,7 +30,7 @@ func main() {
 		usage()
 	}
 	switch os.Args[1] {
-	case "create-platform-admin", "create-master-admin", "seed-demo", "seed-review", "os-release":
+	case "create-platform-admin", "create-master-admin", "seed-demo", "seed-review", "os-release", "media-optimize-720":
 	default:
 		usage()
 	}
@@ -165,6 +166,23 @@ func run(ctx context.Context, cmd string, args []string) error {
 		fmt.Printf("registered %s %s on %s: %s (%d bytes, sha256 %s)\n", rel.Compatible, rel.Version, rel.Channel,
 			rel.ID, rel.Size, rel.SHA256)
 
+	case "media-optimize-720":
+		fs := flag.NewFlagSet(cmd, flag.ExitOnError)
+		org := fs.String("org", "", "organization ID")
+		asset := fs.String("asset", "", "stored video asset ID")
+		_ = fs.Parse(args)
+		if *org == "" || *asset == "" {
+			return errors.New("-org and -asset are required")
+		}
+		queue, err := jobs.NewQueue(pool)
+		if err != nil {
+			return err
+		}
+		if err := queue.OptimizeVideo720(ctx, s, *org, *asset); err != nil {
+			return err
+		}
+		fmt.Printf("Queued 720p optimization for %s\n", *asset)
+
 	default:
 		usage()
 	}
@@ -213,6 +231,7 @@ func usage() {
 	fmt.Fprintln(os.Stderr, "       nexiqctl seed-demo      (development only)")
 	fmt.Fprintln(os.Stderr, "       nexiqctl seed-review -email <address> [-password <p>]   (password on stdin by default)")
 	fmt.Fprintln(os.Stderr, "       nexiqctl os-release import -file <bundle.raucb> -version <v> -compatible <c> [-channel dev|beta|stable] [-notes <n>]")
+	fmt.Fprintln(os.Stderr, "       nexiqctl media-optimize-720 -org <org> -asset <id>")
 	os.Exit(2)
 }
 

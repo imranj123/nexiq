@@ -324,6 +324,7 @@ func register(api huma.API, d Deps) {
 	s.registerOTA(api)
 	s.registerDevices(api)
 	s.registerBLE(api)
+	s.registerManagement(api)
 	s.registerClaimIntents(api)
 	s.registerInventory(api)
 	s.registerCatalog(api)

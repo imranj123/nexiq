@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -232,8 +233,9 @@ func scaleFilter(w, h int) string {
 // Profiles of the video renditions: what each screen family decodes in
 // hardware.
 const (
-	ProfileH264 = "h264" // Pi 3, Zero 2 W, Pi 4: up to 1080p30
-	ProfileHEVC = "hevc" // Pi 5: up to 2160p60
+	ProfileH264720 = "h264-720" // Pi 3 and Zero 2 W: up to 720p30
+	ProfileH264    = "h264"     // Pi 4: up to 1080p30
+	ProfileHEVC    = "hevc"     // Pi 5 decoder: up to 2160p60
 )
 
 // Video makes a rendition of the video at in.
@@ -242,15 +244,22 @@ func (t *Tool) Video(ctx context.Context, in string, info Info, profile string) 
 	var w, h int
 	fps := "30"
 	switch profile {
-	case ProfileH264:
-		w, h = box(info, 1920, 1080)
-		codec = []string{"-c:v", "libx264", "-profile:v", "high", "-level:v", "4.1", "-preset", "medium", "-crf", "21"}
+	case ProfileH264, ProfileH264720:
+		maxWidth, maxHeight, level := 1920, 1080, "4.1"
+		if profile == ProfileH264720 {
+			maxWidth, maxHeight, level = 1280, 720, "3.1"
+		}
+		w, h = box(info, maxWidth, maxHeight)
+		codec = []string{"-c:v", "libx264", "-profile:v", "high", "-level:v", level, "-preset", "medium", "-crf", "21"}
 	case ProfileHEVC:
 		w, h = box(info, 3840, 2160)
 		fps = "60"
+		// x265's own CPU detection exits with "Failed to genrate CPU mask" when
+		// the container's affinity mask is empty (Docker Desktop). An explicit
+		// pool uses the count Go already sees.
 		codec = []string{
 			"-c:v", "libx265", "-profile:v", "main", "-preset", "medium", "-crf", "24",
-			"-tag:v", "hvc1", "-x265-params", "log-level=error",
+			"-tag:v", "hvc1", "-x265-params", "log-level=error:pools=" + strconv.Itoa(runtime.NumCPU()),
 		}
 	default:
 		return Output{}, fmt.Errorf("media: no profile %q", profile)

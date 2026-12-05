@@ -210,3 +210,38 @@ func TestALateNoticeForAnOlderSessionClosesNothing(t *testing.T) {
 		t.Fatalf("socket ended with %v, want %d", err, devicewire.CloseReplaced)
 	}
 }
+
+func TestLiveKeysFenceOldSessionsAndDiscardExpiredMessages(t *testing.T) {
+	c := newCluster(t)
+	r := c.replica(t, "gw-live")
+	d := devicetest.New(t)
+	c.pairAndClaim(t, r, d, c.acme)
+	ctx := context.Background()
+	// These cannot be claimed by this socket, even when its doorbell rings.
+	for _, stale := range []struct {
+		session string
+		expiry  time.Time
+	}{
+		{"replaced-session", time.Now().Add(time.Minute)},
+		{"", time.Now().Add(-time.Second)},
+	} {
+		body, _ := devicewire.Encode(devicewire.TypeCommand, devicewire.Command{CommandID: "stale", Name: "key", ExpiresAt: stale.expiry})
+		if _, err := c.pool.Exec(ctx, `INSERT INTO device_outbox (device_id, body, expires_at, session_id)
+            VALUES ($1,$2,$3,COALESCE(NULLIF($4,''),(SELECT session_id FROM device_sessions WHERE device_id=$1)))`, d.ID, body, stale.expiry, stale.session); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, key := range []string{"up", "ok", "back"} {
+		if err := c.bus.Deliver(ctx, d.ID, devicewire.TypeCommand, devicewire.Command{CommandID: key, Name: "key", ExpiresAt: time.Now().Add(2 * time.Second)}); err != nil {
+			t.Fatal(err)
+		}
+		var command devicewire.Command
+		d.Expect(devicewire.TypeCommand, &command)
+		if command.CommandID != key {
+			t.Fatalf("got %q, want %q", command.CommandID, key)
+		}
+	}
+	if n := count(t, c.pool, `SELECT count(*) FROM device_outbox WHERE device_id=$1 AND body->'payload'->>'command_id'='stale' AND delivered_at IS NOT NULL`, d.ID); n != 0 {
+		t.Fatal("stale key delivered")
+	}
+}

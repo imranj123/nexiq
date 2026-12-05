@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -113,12 +114,95 @@ func TestDevicePatch(t *testing.T) {
 	}
 }
 
+func TestDeviceHomePreferences(t *testing.T) {
+	link := newFakeLink()
+	f := newAPIFixture(t, link)
+	link.online[f.acmeDeviceID] = true
+	path := "/v1/devices/" + f.acmeDeviceID
+	body := `{"home_preferences":{"show_home":true,"show_top_shelf":false,"tiles":["settings","output"]}}`
+	saved := f.acme(t, http.MethodPatch, path, body)
+	if saved.code != http.StatusOK {
+		t.Fatalf("set Home: %d %s", saved.code, saved.raw)
+	}
+	version := int64(saved.body["home_preferences_version"].(float64))
+	if m := f.manifest(t, f.acmeDeviceID); m.Config.Home == nil || m.Config.Home.Tiles[0] != "settings" {
+		t.Fatalf("manifest Home: %+v", m.Config.Home)
+	}
+	if res := f.acme(t, http.MethodPatch, path, `{"home_preferences":{"show_home":true,"show_top_shelf":true,"tiles":["output"]}}`); res.code != http.StatusUnprocessableEntity {
+		t.Fatalf("missing Settings tile accepted: %d %s", res.code, res.raw)
+	}
+	if res := f.acmeIf(t, http.MethodPatch, path, strconv.FormatInt(version-1, 10), `{"home_preferences":null}`); res.code != http.StatusPreconditionFailed {
+		t.Fatalf("stale Home edit accepted: %d %s", res.code, res.raw)
+	}
+	if res := f.acmeIf(t, http.MethodPatch, path, strconv.FormatInt(version, 10), `{"home_preferences":null}`); res.code != http.StatusOK {
+		t.Fatalf("clear Home: %d %s", res.code, res.raw)
+	}
+	if m := f.manifest(t, f.acmeDeviceID); m.Config.Home != nil {
+		t.Fatalf("Home not cleared: %+v", m.Config.Home)
+	}
+}
+
 func TestDevicePatchRejectsAnotherOrgsPlaylist(t *testing.T) {
 	f := newAPIFixture(t, nil)
 	theirs := f.globexMade(t, "/v1/playlists", `{"name":"Theirs"}`)
 	res := f.acme(t, http.MethodPatch, "/v1/devices/"+f.acmeDeviceID, `{"playlist_id":"`+theirs+`"}`)
 	if res.code != http.StatusBadRequest || res.problem(t) != "invalid_reference" {
 		t.Fatalf("%d %s", res.code, res.raw)
+	}
+}
+
+func TestIndependentHDMIAssignments(t *testing.T) {
+	link := newFakeLink()
+	f := newAPIFixture(t, link)
+	link.online[f.acmeDeviceID] = true
+	path := "/v1/devices/" + f.acmeDeviceID
+	const idle = `{"output_assignments":{"HDMI-A-2":{"kind":"none"}}}`
+	if res := f.acme(t, http.MethodPatch, path, idle); res.code != http.StatusUnprocessableEntity {
+		t.Fatalf("legacy screen accepted assignments: %d %s", res.code, res.raw)
+	}
+	if _, err := f.platform.Exec(context.Background(),
+		`UPDATE devices SET capabilities = ARRAY['outputs.independent'] WHERE id = $1`, f.acmeDeviceID); err != nil {
+		t.Fatal(err)
+	}
+	publisher := f.member(t, "publisher@acme.test", store.RolePublisher)
+	if res := do(t, f.h, http.MethodPatch, path, publisher, "acme", idle); res.code != http.StatusForbidden {
+		t.Fatalf("publisher could manage outputs: %d %s", res.code, res.raw)
+	}
+	media := f.made(t, "/v1/media", `{"name":"Window","url":"https://cdn.test/window.png"}`)
+	f.stored(t, media)
+	pl := f.made(t, "/v1/playlists", `{"name":"Window","items":[{"asset_id":"`+media+`","duration_sec":10}]}`)
+	assign := `{"output_assignments":{"HDMI-A-2":{"kind":"playlist","ref":"` + pl + `"}}}`
+	if res := f.acme(t, http.MethodPatch, path, assign); res.code != http.StatusBadRequest {
+		t.Fatalf("draft accepted: %d %s", res.code, res.raw)
+	}
+	if res := f.acme(t, http.MethodPost, "/v1/playlists/"+pl+"/publish", ""); res.code != http.StatusOK {
+		t.Fatalf("publish: %d %s", res.code, res.raw)
+	}
+	current := f.acme(t, http.MethodGet, path, "")
+	version := int64(current.body["output_assignments_version"].(float64))
+	saved := f.acmeIf(t, http.MethodPatch, path, strconv.FormatInt(version, 10), assign)
+	if saved.code != http.StatusOK {
+		t.Fatalf("assign: %d %s", saved.code, saved.raw)
+	}
+	m := f.manifest(t, f.acmeDeviceID)
+	if m.Default.Kind != devicewire.TargetNone || m.Outputs["HDMI-A-2"].Ref != pl || len(m.Playlists[pl].Items) != 1 {
+		t.Fatalf("assignment did not bring its program into the manifest: %+v", m)
+	}
+	if res := f.acmeIf(t, http.MethodPatch, path, strconv.FormatInt(version, 10), idle); res.code != http.StatusPreconditionFailed {
+		t.Fatalf("stale HDMI edit accepted: %d %s", res.code, res.raw)
+	}
+	if res := f.acme(t, http.MethodDelete, "/v1/playlists/"+pl, ""); res.code != http.StatusConflict {
+		t.Fatalf("deleted the assigned program: %d %s", res.code, res.raw)
+	}
+	if res := f.acme(t, http.MethodPost, path+"/commands", `{"name":"key","args":{"key":"left","output":"HDMI-A-2"}}`); res.code != http.StatusAccepted ||
+		!strings.Contains(res.raw, `"output":"HDMI-A-2"`) {
+		t.Fatalf("key target dropped: %d %s", res.code, res.raw)
+	}
+	if res := f.acmeIf(t, http.MethodPatch, path, strconv.FormatInt(version+1, 10), `{"output_assignments":null}`); res.code != http.StatusOK {
+		t.Fatalf("clear: %d %s", res.code, res.raw)
+	}
+	if m := f.manifest(t, f.acmeDeviceID); len(m.Outputs) != 0 {
+		t.Fatalf("cleared output retained: %+v", m.Outputs)
 	}
 }
 
@@ -180,6 +264,26 @@ func TestClaimAttemptsAreRateLimited(t *testing.T) {
 	}
 	if res.code != http.StatusTooManyRequests || res.problem(t) != "rate_limited" || res.header.Get("Retry-After") == "" {
 		t.Fatalf("15th guess: %d %v %s", res.code, res.header, res.raw)
+	}
+}
+
+func TestIdentifyTargetsOnlySupportedHDMIOutputs(t *testing.T) {
+	f := newAPIFixture(t, newFakeLink())
+	path := "/v1/devices/" + f.acmeDeviceID + "/commands"
+	const targeted = `{"name":"identify","args":{"output":"HDMI-A-2"}}`
+	if res := f.acme(t, http.MethodPost, path, targeted); res.code != http.StatusUnprocessableEntity {
+		t.Fatalf("legacy device accepted an output target: %d %s", res.code, res.raw)
+	}
+	if _, err := f.platform.Exec(context.Background(),
+		`UPDATE devices SET capabilities = ARRAY['identify.output'] WHERE id = $1`, f.acmeDeviceID); err != nil {
+		t.Fatal(err)
+	}
+	if res := f.acme(t, http.MethodPost, path, targeted); res.code != http.StatusAccepted ||
+		!strings.Contains(res.raw, `"output":"HDMI-A-2"`) {
+		t.Fatalf("output target was dropped: %d %s", res.code, res.raw)
+	}
+	if res := f.acme(t, http.MethodPost, path, `{"name":"reboot","args":{"output":"HDMI-A-2"}}`); res.code != http.StatusUnprocessableEntity {
+		t.Fatalf("non-Identify action accepted an output target: %d %s", res.code, res.raw)
 	}
 }
 
@@ -369,5 +473,36 @@ func TestCloneSuspicionIsShownAndCleared(t *testing.T) {
 	res := f.acme(t, http.MethodDelete, path+"/clone-suspicion", "")
 	if res.code != http.StatusOK || res.body["clone_suspected_at"] != nil {
 		t.Fatalf("clear: %d %s", res.code, res.raw)
+	}
+}
+
+func TestRecoveryCommandRequiresAdmin(t *testing.T) {
+	f := newAPIFixture(t, newFakeLink())
+	path := "/v1/devices/" + f.acmeDeviceID + "/commands"
+	publisher := f.member(t, "publisher@acme.test", store.RolePublisher)
+	if res := do(t, f.h, http.MethodPost, path, publisher, "acme", `{"name":"boot_recovery"}`); res.code != http.StatusForbidden {
+		t.Fatalf("publisher recovery %d %s", res.code, res.raw)
+	}
+	if res := f.acme(t, http.MethodPost, path, `{"name":"boot_recovery"}`); res.code != http.StatusAccepted {
+		t.Fatalf("owner recovery %d %s", res.code, res.raw)
+	}
+}
+
+func TestDisplayAndFactoryResetAreProtectedAndValidateIntent(t *testing.T) {
+	f := newAPIFixture(t, newFakeLink())
+	path := "/v1/devices/" + f.acmeDeviceID + "/commands"
+	publisher := f.member(t, "mode-publisher@acme.test", store.RolePublisher)
+	for _, body := range []string{`{"name":"display_mode","args":{"action":"test","output":"HDMI-A-1","mode":"720p"}}`, `{"name":"factory_reset","args":{"confirm":"erase-display"}}`} {
+		if res := do(t, f.h, http.MethodPost, path, publisher, "acme", body); res.code != http.StatusForbidden {
+			t.Fatalf("publisher protected control: %d %s", res.code, res.raw)
+		}
+	}
+	for _, body := range []string{`{"name":"factory_reset"}`, `{"name":"display_mode","args":{"action":"test"}}`, `{"name":"display_mode","args":{"action":"keep"}}`} {
+		if res := f.acme(t, http.MethodPost, path, body); res.code != http.StatusUnprocessableEntity {
+			t.Fatalf("invalid control: %d %s", res.code, res.raw)
+		}
+	}
+	if res := f.acme(t, http.MethodPost, path, `{"name":"display_mode","args":{"action":"test","output":"HDMI-A-1","mode":"720p"}}`); res.code != http.StatusConflict {
+		t.Fatalf("offline mode queued: %d %s", res.code, res.raw)
 	}
 }

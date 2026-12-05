@@ -28,8 +28,9 @@ type wireConn interface {
 }
 
 type outgoing struct {
-	data []byte
-	done chan error // nil when nobody waits
+	data    []byte
+	expires time.Time
+	done    chan error // nil when nobody waits
 }
 
 // session is one device socket. A single writer goroutine owns writes, as
@@ -75,8 +76,12 @@ func (s *session) enqueue(o outgoing) error {
 
 // write queues a frame and waits until it is on the wire.
 func (s *session) write(data []byte) error {
+	return s.writeUntil(data, time.Time{})
+}
+
+func (s *session) writeUntil(data []byte, expires time.Time) error {
 	done := make(chan error, 1)
-	if err := s.enqueue(outgoing{data: data, done: done}); err != nil {
+	if err := s.enqueue(outgoing{data: data, done: done, expires: expires}); err != nil {
 		return err
 	}
 	// The writer answers every frame it takes, and shutdown answers every
@@ -91,7 +96,17 @@ func (s *session) writer() {
 	for {
 		select {
 		case o := <-s.out:
-			err := s.conn.SetWriteDeadline(time.Now().Add(writeWait))
+			if !o.expires.IsZero() && !time.Now().Before(o.expires) {
+				if o.done != nil {
+					o.done <- errors.New("live input expired")
+				}
+				continue
+			}
+			deadline := time.Now().Add(writeWait)
+			if !o.expires.IsZero() && o.expires.Before(deadline) {
+				deadline = o.expires
+			}
+			err := s.conn.SetWriteDeadline(deadline)
 			if err == nil {
 				err = s.conn.WriteMessage(websocket.TextMessage, o.data)
 			}

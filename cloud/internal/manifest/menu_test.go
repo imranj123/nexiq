@@ -15,8 +15,18 @@ func TestMenuSnapshotNamesItsPictures(t *testing.T) {
 				},
 			},
 		},
+		"style": map[string]any{
+			"elements": []any{
+				map[string]any{
+					"media_id": "med_board",
+					"parts": []any{
+						map[string]any{"media_id": "med_logo"},
+					},
+				},
+			},
+		},
 	}
-	if got := menuMediaIDs(snap); len(got) != 2 || got[0] != "med_1" || got[1] != "med_2" {
+	if got := menuMediaIDs(snap); len(got) != 4 || got[0] != "med_1" || got[1] != "med_2" || got[2] != "med_board" || got[3] != "med_logo" {
 		t.Fatalf("media ids: %v", got)
 	}
 	sha, motion := "abc", "def"

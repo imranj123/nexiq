@@ -99,6 +99,13 @@ func TestLargeVideosAreScaledIntoTheirBoxPortraitToo(t *testing.T) {
 	if out.Width != 1080 || out.Height != 1920 {
 		t.Fatalf("h264 of a 1440×2560 source: %d×%d", out.Width, out.Height)
 	}
+	out, err = m.Video(ctx, src, info, media.ProfileH264720)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Width != 720 || out.Height != 1280 {
+		t.Fatalf("h264-720 of a 1440×2560 source: %d×%d", out.Width, out.Height)
+	}
 }
 
 func TestPicturesAreShownAsTheyAreUnlessTooLarge(t *testing.T) {

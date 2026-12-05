@@ -15,8 +15,9 @@ import (
 
 // Kinds.
 const (
-	Setup = "setup"
-	Owner = "owner"
+	Setup      = "setup"
+	Owner      = "owner"
+	Management = "management"
 )
 
 // TTL is how long a grant is good for. The screen's nonce makes it single
@@ -33,6 +34,8 @@ type Grant struct {
 	Org     string `json:"org"`
 	User    string `json:"sub"`
 	Expires int64  `json:"exp"`
+	// Role is set on a management grant (protocol/ble-setup.md).
+	Role string `json:"role,omitempty"`
 	// Scopes limit an owner grant (ScopeRemote, ScopeWifi).
 	Scopes []string `json:"scp,omitempty"`
 }

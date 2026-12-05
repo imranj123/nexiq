@@ -122,3 +122,21 @@ func TestWritesArriveInOrder(t *testing.T) {
 		t.Fatalf("written = %q", conn.written)
 	}
 }
+
+func TestExpiredLiveInputIsDiscardedBeforeSocketWrite(t *testing.T) {
+	conn := newFastConn()
+	s := newSession("session", "device", 1, "boot", conn)
+	defer s.shutdown(0, "")
+	go s.writer()
+	if err := s.writeUntil([]byte("stale key"), time.Now().Add(-time.Second)); err == nil {
+		t.Fatal("expired input reported delivered")
+	}
+	if err := s.writeUntil([]byte("fresh key"), time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	conn.mu.Lock()
+	defer conn.mu.Unlock()
+	if len(conn.written) != 1 || string(conn.written[0]) != "fresh key" {
+		t.Fatalf("writes = %q", conn.written)
+	}
+}

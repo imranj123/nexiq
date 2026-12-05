@@ -97,7 +97,7 @@ func init() {
 	add(public(), "get-meta")
 	// Bluetooth: admins set pre-assigned screens up; members who publish
 	// reach screens the organization owns.
-	add(org(store.RoleAdmin), "create-ble-setup-grant")
+	add(org(store.RoleAdmin), "create-ble-setup-grant", "approve-device-management", "create-device-management-grant")
 	add(org(store.RolePublisher), "create-ble-owner-grant", "get-org-ble")
 	// Signing in and the flows around it.
 	add(public(), "login", "logout", "verify-mfa", "enroll-mfa-start", "enroll-mfa-confirm",
@@ -184,7 +184,7 @@ func init() {
 		"list-orgs", "get-platform-org", "list-platform-org-members", "list-platform-org-workspaces",
 		"list-staff", "list-support-sessions", "search-audit", "list-staff-invites",
 		"list-plans", "get-platform-org-billing", "get-billing-settings",
-		"list-os-releases", "list-rollouts", "get-rollout", "list-platform-device-updates")
+		"list-os-releases", "list-rollouts", "get-rollout", "list-platform-device-updates", "get-ota-freeze")
 	add(staff(), "start-support-session", "end-support-session")
 	// Signage-aware dunning: an organization that has not paid keeps its
 	// screens playing, but after 14 days can no longer edit, and after 30
@@ -219,8 +219,8 @@ func init() {
 		"create-platform-org", "update-platform-org", "change-org-slug", "suspend-org", "reactivate-org",
 		"delete-org", "restore-org", "invite-staff", "update-staff", "revoke-staff-invite", "check-slug",
 		"create-plan", "update-plan", "update-platform-org-billing", "move-plan-subscribers", "update-billing-settings",
-		"create-os-release", "sign-os-release-parts", "complete-os-release-upload", "yank-os-release",
-		"create-rollout", "pause-rollout", "resume-rollout", "cancel-rollout")
+		"approve-rescue-release", "create-os-release", "sign-os-release-parts", "complete-os-release-upload", "yank-os-release",
+		"create-rollout", "pause-rollout", "resume-rollout", "cancel-rollout", "freeze-ota", "thaw-ota")
 }
 
 // Caller is who is asking, as far as authorization cares.

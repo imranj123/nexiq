@@ -95,9 +95,14 @@ func (o *OTA) now() time.Time {
 
 // Offer builds the offer message for an attempt.
 func Offer(a *store.Attempt, rel *store.Release, mandatory bool, windowStart, windowEnd string) devicewire.OtaOffer {
+	authorization := "fleet_policy"
+	if a.RequestedBy != "" && a.RolloutID == "" {
+		authorization = "management"
+	}
 	offer := devicewire.OtaOffer{
 		OfferID: a.OfferID, Version: rel.Version, Channel: rel.Channel, Compatible: rel.Compatible,
 		Bundle: devicewire.Bundle{SHA256: rel.SHA256, Size: rel.Size}, Mandatory: mandatory,
+		Authorization: authorization,
 	}
 	if windowStart != "" && windowEnd != "" {
 		offer.Window = &devicewire.Window{Start: windowStart, End: windowEnd}
@@ -113,6 +118,11 @@ func (o *OTA) Tick(ctx context.Context) error {
 		o.Log.InfoContext(ctx, "ota attempts expired", "count", n)
 	}
 	if err := o.abortStaleUploads(ctx); err != nil {
+		return err
+	}
+	// A fleet-wide freeze stops every rollout where it stands: no stage
+	// advances and no screen is offered anything until it is lifted.
+	if frozen, err := o.Store.OTAFrozen(ctx); err != nil || frozen != nil {
 		return err
 	}
 	rollouts, err := o.Store.RunningRollouts(ctx)

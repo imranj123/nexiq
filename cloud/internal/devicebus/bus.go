@@ -100,10 +100,10 @@ func (b *Bus) Deliver(ctx context.Context, deviceID, typ string, payload any) er
 	deadline := time.Now().Add(b.DeliverTimeout)
 	wait := 5 * time.Millisecond
 	for {
-		var claimed, delivered, failed bool
+		var claimed, delivered, failed, expired bool
 		err := b.pool.QueryRow(ctx,
-			`SELECT claimed_at IS NOT NULL, delivered_at IS NOT NULL, failed_at IS NOT NULL
-			 FROM device_outbox WHERE id = $1`, id).Scan(&claimed, &delivered, &failed)
+			`SELECT claimed_at IS NOT NULL, delivered_at IS NOT NULL, failed_at IS NOT NULL, expires_at <= now()
+			 FROM device_outbox WHERE id = $1`, id).Scan(&claimed, &delivered, &failed, &expired)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			return ErrOffline
@@ -111,7 +111,7 @@ func (b *Bus) Deliver(ctx context.Context, deviceID, typ string, payload any) er
 			return err
 		case delivered:
 			return nil
-		case failed:
+		case failed || expired:
 			return ErrOffline
 		}
 
@@ -152,9 +152,11 @@ func (b *Bus) enqueue(ctx context.Context, deviceID, typ string, payload any) (i
 		return 0, fmt.Errorf("devicebus: encode %s: %w", typ, err)
 	}
 	var id *int64
-	err = b.pool.QueryRow(ctx,
-		`SELECT device_outbox_send($1, $2, make_interval(secs => $3))`,
-		deviceID, body, messageTTL.Seconds()).Scan(&id)
+	if command, ok := payload.(devicewire.Command); typ == devicewire.TypeCommand && ok && command.Name == devicewire.CommandKey {
+		err = b.pool.QueryRow(ctx, `SELECT device_outbox_send_live($1, $2, $3)`, deviceID, body, command.ExpiresAt).Scan(&id)
+	} else {
+		err = b.pool.QueryRow(ctx, `SELECT device_outbox_send($1, $2, make_interval(secs => $3))`, deviceID, body, messageTTL.Seconds()).Scan(&id)
+	}
 	if err != nil {
 		return 0, fmt.Errorf("devicebus: queue %s for %s: %w", typ, deviceID, err)
 	}
