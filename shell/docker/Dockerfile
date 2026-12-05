@@ -13,4 +13,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 ENV EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1
+
+# Build as a normal user by default. The content-identity test checks that the
+# shell drops root before it opens content, so it needs root: CI's test step
+# asks for it with `--user 0`, and the test skips without it.
+RUN useradd -m -u 1000 -s /bin/sh builder
+USER builder
 WORKDIR /shell

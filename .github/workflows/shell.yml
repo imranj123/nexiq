@@ -28,8 +28,9 @@ jobs:
       - name: Headless graphics, focus and authorization regressions with ASan and UBSan
         env:
           RHEA: ${{ matrix.rhea }}
+        # Root, so the content-identity test can check the shell drops it.
         run: |
-          docker run --rm -v "$PWD:/repo" -w /repo/shell -e RHEA nexiq-shell-build sh -euc '
+          docker run --rm --user 0 -v "$PWD:/repo" -w /repo/shell -e RHEA nexiq-shell-build sh -euc '
             cmake --preset test -DNEXIQ_RHEA_SETTINGS="$RHEA" -DCMAKE_CXX_FLAGS_DEBUG="-O0 -g1" -DCMAKE_C_FLAGS_DEBUG="-O0 -g1"
             cmake --build build/test --parallel 2
             ctest --preset test --output-on-failure
@@ -38,7 +39,7 @@ jobs:
         env:
           RHEA: ${{ matrix.rhea }}
         run: |
-          docker run --rm -v "$PWD:/repo" -w /repo/shell -e RHEA nexiq-shell-build sh -euc '
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/repo" -w /repo/shell -e RHEA nexiq-shell-build sh -euc '
             cmake --preset device -DNEXIQ_RHEA_SETTINGS="$RHEA"
             cmake --build --preset device --parallel 2
           '
