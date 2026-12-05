@@ -45,6 +45,12 @@
     "default": {
       "$ref": "defs.schema.json#/$defs/target"
     },
+    "outputs": {
+      "type": "object",
+      "maxProperties": 2,
+      "propertyNames": {"pattern": "^HDMI-A-[1-9][0-9]{0,24}$"},
+      "additionalProperties": {"$ref": "defs.schema.json#/$defs/target"}
+    },
     "schedules": {
       "type": "array",
       "items": {

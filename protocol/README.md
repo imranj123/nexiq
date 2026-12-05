@@ -1,5 +1,7 @@
 # Contracts
 
+Author: Arshad Aiyoob · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
 Every interface between NEXIQ's parts is written down here. Each is checked
 against the code in CI, so none can silently drift.
 
@@ -8,9 +10,12 @@ against the code in CI, so none can silently drift.
 | [`cloud-openapi.yaml`](cloud-openapi.yaml) | the consoles, the mobile app, API clients ↔ the cloud | the cloud's Huma operations (code first, [ADR 0004](../docs/adr/0004-code-first-openapi.md)) | `nexiq-cloud openapi` must reproduce it byte for byte (`cloud/internal/api/spec_test.go`, and the image job); `apps/admin` and `apps/mobile` compile against clients generated from it (`npm run gen:api`) |
 | [`devicewire/`](devicewire) | a screen (nexiqd) ↔ the cloud's device gateway | the JSON Schemas in [`devicewire/schemas`](devicewire/schemas); [`asyncapi.yaml`](devicewire/asyncapi.yaml) lists the messages ([ADR 0012](../docs/adr/0012-device-protocol-v1.md)) | the module's tests validate every fixture; the cloud's and the daemon's tests validate every frame they send (`devicewire/wiretest`) |
 | [`local-openapi.yaml`](local-openapi.yaml) | the phone ↔ a screen in setup mode (`192.168.4.1:8080`, on its own Wi-Fi) | nexiqd's `internal/setup` | the daemon's setup tests, and the mobile app's client tests |
-| [`player-openapi.yaml`](player-openapi.yaml) | nexiqd ↔ the TV player (`127.0.0.1:8090`, SSE) | nexiqd's `internal/playerapi` | the daemon's player API tests, and the player's fake-daemon tests |
+| [`player-openapi.yaml`](player-openapi.yaml) | nexiqd ↔ the TV player (`127.0.0.1:8090`, SSE) | nexiqd's `internal/playerapi` | the daemon's player API tests, the player's fake-daemon tests, and the shell's tests against [`player-fixtures/`](player-fixtures) |
+| [`shell-preview/`](shell-preview) | an agent or developer ↔ `nexiq-preview` (NEXIQ OS 1 screens without a TV) | the JSON Schemas in [`shell-preview/schemas`](shell-preview/schemas) | the shell's tests validate every fixture and every rendered tree |
 | [`wifi-seal.md`](wifi-seal.md) | the phone → a screen, through the cloud: Wi-Fi credentials the cloud relays but can't read | the spec, and the vectors in `wifi-seal/vectors.json` | the daemon's `internal/wifiseal` tests generate them, `wifi-seal/check.mjs` re-checks them with Node's crypto, and the mobile app's sealer must reproduce them |
 | [`ble-setup.md`](ble-setup.md) | the phone ↔ a screen over Bluetooth LE (setting it up; reaching one it owns) | the spec, and the vectors in `ble-setup/vectors.json` | Go, Swift, Kotlin and TS tests all check the vectors ([ADR 0018](../docs/adr/0018-ble-setup.md)) |
+
+The opt-in OS 1 private socket is described in [management-openapi.yaml](management-openapi.yaml) and [ADR 0030](../docs/adr/0030-protected-local-management.md). `state-management.json` exercises its additive public status. It never replaces the phone setup API or grants setup tokens management authority.
 
 ## Media delivery
 
@@ -30,6 +35,22 @@ connects to.
 3. The screen checks the file against the checksum before it keeps it.
 
 Media from before P8 keeps an absolute `url` and `sha256: null` until the cloud has imported it.
+
+## HDMI assignments
+
+The device's optional `output_assignments` map keys published targets by DRM
+port ID, such as `HDMI-A-2`. Owner and admin clients send the last observed
+`output_assignments_version` as `If-Match` when replacing the map. An explicit
+`none` target makes that port idle. With no override, the primary follows the
+existing device program and its schedules. An assignment on the other port
+selects independent playback for that port. An empty map restores the legacy
+primary or locally selected mirrored behavior.
+
+The manifest and local player program carry that map as `outputs`. A live key
+with no target follows the existing primary route. Keys addressed to an active
+independent secondary reach its content process. Home and Settings stay on the
+primary. The display's `worker` status reports whether that process is starting,
+presenting frames, or restarting.
 
 ## OS updates
 
@@ -73,3 +94,7 @@ See [ADR 0015](../docs/adr/0015-ota-updates.md).
 
 The legacy device wire (`/v1/device/ws`, `protocol/device-gateway.yaml`) was removed in P6. See
 ADR 0012.
+
+## Phone system operations
+
+`display_mode` is a live-only owner/admin command. Daemon authorization and the existing shell-owned KMS trial protect changes; `keep`/`revert` name the original trial ID. `status.display.outputs` adds safe control support, actual playback mode and trial receipts. `status.system` reports management lock, recovery/reset capability, power and applied Home version without credentials. See ADR 0034. Existing devices can omit all of these fields.

@@ -1,0 +1,13 @@
+: keepalive
+
+event: state
+data: {"device_id":"dev","name":"Lobby","claimed":true,"cloud_online":true,
+data: "network_ssid":"","region":"LK","language":"en","setup_complete":true,"power":"","display_on":true}
+
+event: command
+data: {"name":"refresh"}
+
+event: x
+
+data: plain
+

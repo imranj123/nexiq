@@ -1,0 +1,8 @@
+{
+  "screen": "sample",
+  "fixture": "second",
+  "time_ms": 0,
+  "size": { "width": 1280, "height": 720 },
+  "board": "pi3",
+  "reduced_motion": false
+}

@@ -59,8 +59,50 @@ type Org struct {
 
 // DeviceConfig is how the cloud wants a device to behave.
 type DeviceConfig struct {
-	MetricsIntervalS int  `json:"metrics_interval_s"`
-	Pop              bool `json:"pop"`
+	MetricsIntervalS int              `json:"metrics_interval_s"`
+	Pop              bool             `json:"pop"`
+	Home             *HomePreferences `json:"home,omitempty"`
+	HomeVersion      *int64           `json:"home_version,omitempty"`
+}
+
+type HomePreferencesSet struct {
+	OrganizationID string          `json:"organization_id"`
+	Version        int64           `json:"version"`
+	Preferences    HomePreferences `json:"preferences"`
+}
+
+type HomePreferencesResult struct {
+	Status  string `json:"status"`
+	Version int64  `json:"version,omitempty"`
+}
+
+const (
+	HomeSaved    = "saved"
+	HomeConflict = "conflict"
+)
+
+// HomePreferences is the cloud-managed order of the visible service tiles.
+type HomePreferences struct {
+	ShowHome     bool     `json:"show_home"`
+	ShowTopShelf bool     `json:"show_top_shelf"`
+	Tiles        []string `json:"tiles" minItems:"1" maxItems:"6"`
+}
+
+// Valid keeps management reachable and rejects ambiguous tile orders.
+func (p HomePreferences) Valid() bool {
+	seen := make(map[string]bool, len(p.Tiles))
+	for _, tile := range p.Tiles {
+		switch tile {
+		case "playback", "network", "cloud", "output", "storage", "settings":
+		default:
+			return false
+		}
+		if seen[tile] {
+			return false
+		}
+		seen[tile] = true
+	}
+	return seen["settings"]
 }
 
 // AccessToken authorizes the device's HTTPS calls (the manifest). The cloud
@@ -177,7 +219,9 @@ type Command struct {
 
 // Command outcomes.
 const (
-	CommandSucceeded   = "succeeded"
+	CommandSucceeded = "succeeded"
+	// Accepted confirms forwarding to the player, without execution receipt.
+	CommandAccepted    = "accepted"
 	CommandFailed      = "failed"
 	CommandUnsupported = "unsupported"
 )
@@ -226,9 +270,35 @@ type WifiChange struct {
 
 // DisplayStatus is the attached screen.
 type DisplayStatus struct {
-	On     bool `json:"on"`
-	Width  int  `json:"width,omitempty"`
-	Height int  `json:"height,omitempty"`
+	On      bool           `json:"on"`
+	Width   int            `json:"width,omitempty"`
+	Height  int            `json:"height,omitempty"`
+	Outputs []OutputStatus `json:"outputs,omitempty"`
+}
+
+// OutputStatus is the shell's last measured state for a physical output.
+// DisplayModeRequest is a live, owner-authorized mode operation. Confirmations
+// name the original trial; unrelated or delayed requests cannot keep a new mode.
+type DisplayModeRequest struct {
+	Action    string `json:"action"`
+	Output    string `json:"output,omitempty"`
+	Mode      string `json:"mode,omitempty"`
+	TrialID   string `json:"trial_id,omitempty"`
+	RequestID string `json:"request_id,omitempty"`
+}
+
+type OutputStatus struct {
+	Playback     string   `json:"playback,omitempty"`
+	ModeControl  bool     `json:"mode_control,omitempty"`
+	TrialID      string   `json:"trial_id,omitempty"`
+	TrialState   string   `json:"trial_state,omitempty"`
+	TrialSeconds int      `json:"trial_seconds,omitempty"`
+	Port         string   `json:"port"`
+	Connected    bool     `json:"connected"`
+	Primary      bool     `json:"primary"`
+	ActiveMode   string   `json:"active_mode,omitempty"`
+	Modes        []string `json:"modes,omitempty"`
+	Worker       string   `json:"worker,omitempty"` // starting | presenting | restarting
 }
 
 // StorageStatus is the data partition.
@@ -245,7 +315,16 @@ type Playing struct {
 }
 
 // Status is sent when any of it changes.
+type SystemStatus struct {
+	ManagementUnlocked bool   `json:"management_unlocked"`
+	CanBootRecovery    bool   `json:"can_boot_recovery"`
+	CanFactoryReset    bool   `json:"can_factory_reset"`
+	Power              string `json:"power,omitempty"`
+	HomeVersion        int64  `json:"home_version"`
+}
+
 type Status struct {
+	System    *SystemStatus  `json:"system,omitempty"`
 	Net       *NetStatus     `json:"net,omitempty"`
 	Display   *DisplayStatus `json:"display,omitempty"`
 	NTPSynced bool           `json:"ntp_synced"`
@@ -335,13 +414,16 @@ type Window struct {
 
 // OtaOffer offers an update.
 type OtaOffer struct {
-	OfferID    string  `json:"offer_id"`
-	Version    string  `json:"version"`
-	Channel    string  `json:"channel"`
-	Compatible string  `json:"compatible"`
-	Bundle     Bundle  `json:"bundle"`
-	Mandatory  bool    `json:"mandatory"`
-	Window     *Window `json:"window,omitempty"`
+	// Recovery marks a separately approved rescue release.
+	Recovery      bool    `json:"recovery,omitempty"`
+	Authorization string  `json:"authorization,omitempty"`
+	OfferID       string  `json:"offer_id"`
+	Version       string  `json:"version"`
+	Channel       string  `json:"channel"`
+	Compatible    string  `json:"compatible"`
+	Bundle        Bundle  `json:"bundle"`
+	Mandatory     bool    `json:"mandatory"`
+	Window        *Window `json:"window,omitempty"`
 }
 
 // OtaCancel withdraws an offer.
@@ -368,27 +450,29 @@ type OtaState struct {
 
 // Payloads maps each message type to a new value of its payload type.
 var Payloads = map[string]func() any{
-	TypeChallenge:          func() any { return new(Challenge) },
-	TypeHello:              func() any { return new(Hello) },
-	TypeWelcome:            func() any { return new(Welcome) },
-	TypeAccessToken:        func() any { return new(AccessToken) },
-	TypeGoaway:             func() any { return new(Goaway) },
-	TypeError:              func() any { return new(Error) },
-	TypePairingCode:        func() any { return new(PairingCode) },
-	TypePairingCodeRequest: func() any { return new(PairingCodeRequest) },
-	TypeClaimed:            func() any { return new(Claimed) },
-	TypeClaimRejected:      func() any { return new(ClaimRejected) },
-	TypeReleased:           func() any { return new(Released) },
-	TypeManifestAvailable:  func() any { return new(ManifestAvailable) },
-	TypeManifestApplied:    func() any { return new(ManifestAppliedReport) },
-	TypeCommand:            func() any { return new(Command) },
-	TypeCommandResult:      func() any { return new(CommandResult) },
-	TypeStatus:             func() any { return new(Status) },
-	TypeMetrics:            func() any { return new(Metrics) },
-	TypeEvent:              func() any { return new(Event) },
-	TypePopBatch:           func() any { return new(PopBatch) },
-	TypePopAck:             func() any { return new(PopAck) },
-	TypeOtaOffer:           func() any { return new(OtaOffer) },
-	TypeOtaCancel:          func() any { return new(OtaCancel) },
-	TypeOtaState:           func() any { return new(OtaState) },
+	TypeChallenge:             func() any { return new(Challenge) },
+	TypeHello:                 func() any { return new(Hello) },
+	TypeWelcome:               func() any { return new(Welcome) },
+	TypeAccessToken:           func() any { return new(AccessToken) },
+	TypeGoaway:                func() any { return new(Goaway) },
+	TypeError:                 func() any { return new(Error) },
+	TypePairingCode:           func() any { return new(PairingCode) },
+	TypePairingCodeRequest:    func() any { return new(PairingCodeRequest) },
+	TypeClaimed:               func() any { return new(Claimed) },
+	TypeClaimRejected:         func() any { return new(ClaimRejected) },
+	TypeReleased:              func() any { return new(Released) },
+	TypeManifestAvailable:     func() any { return new(ManifestAvailable) },
+	TypeManifestApplied:       func() any { return new(ManifestAppliedReport) },
+	TypeHomePreferencesSet:    func() any { return new(HomePreferencesSet) },
+	TypeHomePreferencesResult: func() any { return new(HomePreferencesResult) },
+	TypeCommand:               func() any { return new(Command) },
+	TypeCommandResult:         func() any { return new(CommandResult) },
+	TypeStatus:                func() any { return new(Status) },
+	TypeMetrics:               func() any { return new(Metrics) },
+	TypeEvent:                 func() any { return new(Event) },
+	TypePopBatch:              func() any { return new(PopBatch) },
+	TypePopAck:                func() any { return new(PopAck) },
+	TypeOtaOffer:              func() any { return new(OtaOffer) },
+	TypeOtaCancel:             func() any { return new(OtaCancel) },
+	TypeOtaState:              func() any { return new(OtaState) },
 }

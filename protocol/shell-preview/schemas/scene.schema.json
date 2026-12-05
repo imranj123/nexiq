@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexiq.app/schemas/shell-preview/scene.json",
+  "title": "Scene",
+  "description": "What nexiq-preview renders: a screen in a state, at a moment, on a board.",
+  "type": "object",
+  "required": ["screen"],
+  "additionalProperties": false,
+  "properties": {
+    "screen": { "type": "string", "description": "Registry id, e.g. setup.region (nexiq-preview list)." },
+    "fixture": { "type": "string", "description": "A named sample state of the screen. Default: default." },
+    "state": { "type": "object", "description": "The state itself, instead of a fixture." },
+    "focus": { "type": "string", "description": "Id of the focused item." },
+    "time_ms": { "type": "integer", "minimum": 0, "description": "Milliseconds after the screen appeared." },
+    "size": {
+      "type": "object",
+      "required": ["width", "height"],
+      "additionalProperties": false,
+      "properties": {
+        "width": { "type": "integer", "minimum": 16, "maximum": 7680 },
+        "height": { "type": "integer", "minimum": 16, "maximum": 4320 }
+      }
+    },
+    "board": { "type": "string", "enum": ["pi3", "pi4", "pi5", "cm5", "zero2w"] },
+    "reduced_motion": { "type": "boolean" }
+  }
+}

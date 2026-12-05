@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexiq.app/schemas/shell-preview/tree.json",
+  "title": "Layer tree",
+  "description": "What is on screen after a render, for an agent to check without reading pixels.",
+  "type": "object",
+  "required": ["scene", "size", "root"],
+  "additionalProperties": false,
+  "properties": {
+    "scene": { "$ref": "scene.json" },
+    "size": {
+      "type": "object",
+      "required": ["width", "height"],
+      "properties": { "width": { "type": "integer" }, "height": { "type": "integer" } }
+    },
+    "root": { "$ref": "#/$defs/layer" }
+  },
+  "$defs": {
+    "layer": {
+      "type": "object",
+      "required": ["bounds", "opacity", "children"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "description": "The view's id, when it has one." },
+        "bounds": {
+          "type": "array",
+          "description": "x, y, width, height on screen, in design pixels (720 to the screen's height), before transforms.",
+          "items": { "type": "number" },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "opacity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "fill": { "type": "string", "description": "#RRGGBBAA, when filled." },
+        "radius": { "type": "number" },
+        "scale": { "type": "number" },
+        "text": { "type": "string" },
+        "image": { "type": "boolean", "description": "Shows a picture or video." },
+        "focused": { "type": "boolean" },
+        "animating": { "type": "boolean", "description": "Something about it is still moving." },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/layer" } }
+      }
+    }
+  }
+}

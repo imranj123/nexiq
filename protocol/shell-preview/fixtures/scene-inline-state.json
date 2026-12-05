@@ -1,0 +1,6 @@
+{
+  "screen": "sample",
+  "state": { "title": "Where is this display?", "choices": ["Bar", "Patio"], "picked": 0 },
+  "focus": "Bar",
+  "size": { "width": 1920, "height": 1080 }
+}

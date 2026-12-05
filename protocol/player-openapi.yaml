@@ -10,6 +10,16 @@ info:
     It listens on 127.0.0.1:8090 only and has no route that touches the
     device's identity or its cloud link.
 
+    When state.management.required is true, configuration, sleep, power, network
+    setup and OTA choices require the private management socket and its bearer
+    (management-openapi.yaml). Loopback requests to those routes return 403.
+    Status, content telemetry, assets and display wake remain available. The
+    loopback state stream omits setup, pairing and BLE details on protected
+    devices. The trusted shell receives those details over the private socket
+    and alone can report a successful UI frame for boot health.
+    The trusted shell may finish initial or unclaimed setup without a management
+    session. That exception excludes Home preferences.
+
     The player follows `GET /v1/player/events`, a server-sent event stream:
     on connect the daemon sends the current `state` and `program`, then each
     again whenever it changes, and `command` events for the player to act on.
@@ -107,6 +117,39 @@ paths:
       operationId: postFrame
       responses:
         "204": { description: Recorded }
+  /v1/player/outputs:
+    post:
+      summary: Report DRM connector inventory from the trusted shell on the private socket
+      operationId: postOutputs
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              maxItems: 16
+              items:
+                type: object
+                required: [port, connected, primary]
+                properties:
+                  port: { type: string, pattern: "^[a-zA-Z][a-zA-Z0-9-]{0,30}$" }
+                  connected: { type: boolean }
+                  primary: { type: boolean }
+                  playback: { enum: [single, mirrored, independent] }
+                  mode_control: { type: boolean }
+                  trial_id: { type: string, maxLength: 128 }
+                  trial_state: { enum: [idle, testing, kept, restored, failed] }
+                  trial_seconds: { type: integer, minimum: 0, maximum: 15 }
+                  active_mode: { type: string, maxLength: 64 }
+                  worker: { enum: [starting, presenting, restarting], description: State of the output's independent content process }
+                  modes:
+                    type: array
+                    maxItems: 128
+                    items: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        "204": { description: Recorded }
+        "400": { description: Invalid connector inventory }
+        "403": { description: The caller is outside the trusted system socket }
   /v1/player/setup:
     post:
       summary: Save the TV's first-run settings
@@ -122,9 +165,12 @@ paths:
                 language: { type: string, maxLength: 16 }
                 name: { type: string, maxLength: 120, description: Used until the screen is claimed }
                 done: { type: boolean, description: The first-run screens are finished }
+                show_home: { type: boolean, description: "NEXIQ OS 1: the remote's Home opens Home (else the control strip)" }
+                show_top_shelf: { type: boolean, description: "NEXIQ OS 1: Home shows the Now playing card" }
       responses:
         "200": { description: Saved }
         "400": { description: "A value is too long, or the body is not JSON" }
+        "409": { description: The name or Home preferences are managed by the organization }
   /v1/player/network-setup:
     post:
       summary: Raise the setup network again (someone at the screen wants another Wi-Fi)
@@ -132,9 +178,41 @@ paths:
       responses:
         "204": { description: The setup network is coming up; state events carry its details }
         "409": { description: It is already up }
+  /v1/player/home:
+    post:
+      summary: Save the cloud-managed Home policy over an owner-authorized system session
+      operationId: postHome
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, preferences]
+              properties:
+                version: { type: integer, minimum: 1 }
+                preferences:
+                  type: object
+                  required: [show_home, show_top_shelf, tiles]
+                  properties:
+                    show_home: { type: boolean }
+                    show_top_shelf: { type: boolean }
+                    tiles:
+                      type: array
+                      minItems: 1
+                      maxItems: 6
+                      uniqueItems: true
+                      contains: { const: settings }
+                      items: { enum: [playback, network, cloud, output, storage, settings] }
+      responses:
+        "204": { description: Cloud confirmation saved on the device }
+        "400": { description: Invalid Home policy }
+        "403": { description: An owner-authorized system session is required }
+        "409": { description: The Home policy has changed }
+        "503": { description: Cloud confirmation was unavailable }
   /v1/player/power:
     post:
-      summary: Restart or shut down
+      summary: Restart, shut down, or enter signed software recovery
       operationId: postPower
       requestBody:
         required: true
@@ -144,10 +222,13 @@ paths:
               type: object
               required: [action]
               properties:
-                action: { enum: [reboot, shutdown] }
+                action: { enum: [reboot, shutdown, recovery, factory-reset] }
+                confirm: { enum: [erase-display], description: Required when asking for the physical factory reset prompt. }
       responses:
         "204": { description: "The power screen shows (state.power), then the device acts" }
         "400": { description: Unknown action }
+        "403": { description: Owner authorization required. Recovery always requires the private management socket and an active owner session. }
+        "409": { description: Recovery or factory reset is unavailable or confirmation is missing }
   /v1/player/ota:
     post:
       summary: Record Download or Later for an offered update
@@ -198,10 +279,18 @@ components:
           description: Why a phone's claim intent was not accepted
         region: { type: string }
         language: { type: string }
+        timezone: { type: string, description: Configured IANA time zone }
         setup_complete: { type: boolean }
-        power: { enum: [reboot, shutdown, ""] }
+        power: { enum: [reboot, shutdown, recovery, factory-reset, ""] }
+        can_boot_recovery:
+          type: boolean
+          description: Signed software recovery can be requested through owner management.
+        can_factory_reset:
+          type: boolean
+          description: Owner management can request a separate physical confirmation in recovery.
         display_on: { type: boolean, description: False while the cloud has the display off }
         identify_until: { type: string, format: date-time, description: Show the screen's name until then }
+        identify_output: { type: string, description: The HDMI port being identified }
         about:
           type: object
           description: The box, for Settings > General > About. Absent fields are unknown.
@@ -210,6 +299,7 @@ components:
             os_version: { type: string }
             daemon_version: { type: string }
             player_version: { type: string }
+            uptime_seconds: { type: integer, minimum: 0 }
             storage_free_mb: { type: integer }
             storage_total_mb: { type: integer }
             memory_used_mb: { type: integer }
@@ -235,6 +325,47 @@ components:
             error: { type: string, description: "What went wrong, for people" }
             deferred_until: { type: string, format: date-time, description: When a deferred update goes on }
             sideload: { type: boolean, description: The bundle came from a phone }
+            install_window:
+              type: object
+              required: [start, end]
+              properties:
+                start: { type: string, description: Device-local HH:MM }
+                end: { type: string, description: Device-local HH:MM }
+        last_update:
+          type: object
+          description: Most recent completed update, independent of any active offer.
+          required: [phase, finished_at]
+          properties:
+            phase: { enum: [succeeded, failed, rolled_back] }
+            version: { type: string }
+            finished_at: { type: string, format: date-time }
+        management:
+          type: object
+          description: "Optional OS 1 management status; no bearer or PIN material. Absent for legacy images."
+          required: [required, unlocked, pin_configured]
+          properties:
+            required: { type: boolean }
+            unlocked: { type: boolean }
+            pin_configured: { type: boolean }
+            retry_after_s: { type: integer, minimum: 0 }
+            challenge:
+              type: object
+              required: [nonce, expires_at]
+              properties:
+                nonce: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+                expires_at: { type: string, format: date-time }
+        home:
+          type: object
+          description: "NEXIQ OS 1's Home preferences (Settings > Home). Shown unless set otherwise."
+          required: [show_home, show_top_shelf]
+          properties:
+            show_home: { type: boolean }
+            show_top_shelf: { type: boolean }
+            cloud_managed: { type: boolean }
+            version: { type: integer, minimum: 1 }
+            tiles:
+              type: array
+              items: { enum: [playback, network, cloud, output, storage, settings] }
         ble:
           type: object
           description: "Bluetooth setup (protocol/ble-setup.md). Absent on hardware without Bluetooth, or once the screen is claimed."
@@ -245,6 +376,7 @@ components:
               description: "advertising: ask for a phone to come close. confirm: show code. locked: too many wrong codes, for a few minutes."
             code: { type: string, pattern: "^[0-9]{4}$", description: "The digits to match on the phone, in confirm" }
             phone: { type: string, maxLength: 40, description: What the connected phone calls itself }
+            until: { type: string, format: date-time, description: Matching code deadline or lockout end }
     Program:
       type: object
       required: [manifest_version, target, playlists, layouts, widgets, assets]
@@ -257,6 +389,15 @@ components:
             kind: { enum: [playlist, layout, none] }
             ref: { type: string }
         schedule_id: { type: string, description: The schedule showing the target; absent for the default }
+        outputs:
+          type: object
+          description: Port-specific targets from the applied manifest
+          additionalProperties:
+            type: object
+            required: [kind]
+            properties:
+              kind: { enum: [playlist, layout, none] }
+              ref: { type: string }
         until: { type: string, format: date-time, description: When the program may next change }
         playlists: { type: object, description: As in the manifest }
         layouts: { type: object, description: As in the manifest }

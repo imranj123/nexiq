@@ -238,7 +238,11 @@ func TestManifestETagIgnoresVersionAndTime(t *testing.T) {
 
 func TestCommandsAndPhasesMatchTheSchemas(t *testing.T) {
 	for _, name := range devicewire.Commands {
-		raw, _ := devicewire.Encode(devicewire.TypeCommand, devicewire.Command{CommandID: "c", Name: name, ExpiresAt: time.Now()})
+		c := devicewire.Command{CommandID: "c", Name: name, ExpiresAt: time.Now()}
+		if name == devicewire.CommandManagementApprove {
+			c.Args = json.RawMessage(`{"grant":"` + strings.Repeat("a", 100) + `"}`)
+		}
+		raw, _ := devicewire.Encode(devicewire.TypeCommand, c)
 		wiretest.Frame(t, raw)
 	}
 	for _, p := range devicewire.OtaPhases {

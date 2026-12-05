@@ -1,0 +1,21 @@
+{
+  "manifest_version": 2,
+  "target": { "kind": "playlist", "ref": "pl" },
+  "schedule_id": "sch_1",
+  "until": "2026-10-22T18:00:00Z",
+  "playlists": {
+    "pl": {
+      "name": "Menu",
+      "items": [
+        { "item_id": "i1", "kind": "image", "asset": "a1", "duration_ms": 8000 },
+        { "item_id": "i2", "kind": "video", "asset": "v1" }
+      ]
+    }
+  },
+  "layouts": {},
+  "widgets": { "w": { "name": "Clock", "type": "clock", "config": {} } },
+  "assets": {
+    "a1": { "kind": "image", "name": "a.png", "url": "http://127.0.0.1:8090/v1/player/assets/a1", "path": "/data/nexiq/cache/a1", "cached": true },
+    "v1": { "kind": "video", "name": "v.mp4", "url": "http://127.0.0.1:8090/v1/player/assets/v1", "cached": false }
+  }
+}

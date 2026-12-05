@@ -1,0 +1,26 @@
+{
+  "scene": { "screen": "sample", "fixture": "default" },
+  "size": { "width": 1280, "height": 720 },
+  "root": {
+    "bounds": [0, 0, 1280, 720],
+    "opacity": 1,
+    "children": [
+      {
+        "bounds": [0, 0, 1280, 720],
+        "opacity": 1,
+        "children": [
+          { "bounds": [457.5, 292, 365, 53], "opacity": 1, "text": "Where is this display?", "children": [] },
+          {
+            "id": "Lobby",
+            "bounds": [256, 393, 240, 64],
+            "opacity": 1,
+            "fill": "#FFFFFFF0",
+            "radius": 14,
+            "focused": true,
+            "children": [{ "bounds": [342, 410, 68, 29], "opacity": 1, "text": "Lobby", "children": [] }]
+          }
+        ]
+      }
+    ]
+  }
+}

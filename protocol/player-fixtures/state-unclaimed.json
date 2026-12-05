@@ -1,0 +1,20 @@
+{
+  "device_id": "dev_7Q2",
+  "name": "",
+  "claimed": false,
+  "cloud_online": true,
+  "network_ssid": "",
+  "region": "",
+  "language": "",
+  "setup_complete": false,
+  "power": "",
+  "display_on": true,
+  "setup": {
+    "ssid": "NEXIQ-7Q2",
+    "psk": "harbour-lamp-4471",
+    "pin": "482915",
+    "url": "nexiq://setup?device=dev_7Q2&pin=482915&psk=harbour-lamp-4471&ssid=NEXIQ-7Q2"
+  },
+  "pairing": { "code": "KX4D-92PL", "claim_url": "https://nexiq.app/claim/KX4D-92PL", "expires_at": "2026-10-22T12:30:00Z" },
+  "ble": { "phase": "confirm", "until": "2026-11-08T08:01:00Z", "code": "4821", "phone": "Arshad's iPhone" }
+}
