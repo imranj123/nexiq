@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         # The two platforms the flasher ships on (ADR 0033). Windows is only built and tested here.
-        os: [macos-14, windows-2022]
+        os: [macos-15, windows-2022]
     defaults:
       run:
         working-directory: apps/flasher
