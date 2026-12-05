@@ -15,8 +15,20 @@ sed -n '/-----BEGIN X509 CRL-----/,/-----END X509 CRL-----/p' "$KEYRING" >"$work
 openssl x509 -in "$work/root.pem" -noout -text | grep -q 'CA:TRUE' || { echo "verify: the keyring's certificate isn't a CA" >&2; exit 1; }
 openssl crl -in "$work/crl.pem" -CAfile "$work/root.pem" -noout 2>&1 | grep -q 'verify OK' \
 	|| { echo "verify: the CRL isn't signed by the root" >&2; exit 1; }
-openssl verify -CAfile "$work/root.pem" -CRLfile "$work/crl.pem" -crl_check -purpose codesign "$SIGNER" >/dev/null \
-	|| { echo "verify: the signer doesn't chain to the root for code signing, or is revoked" >&2; exit 1; }
+if ! chain="$(openssl verify -CAfile "$work/root.pem" -CRLfile "$work/crl.pem" -crl_check "$SIGNER" 2>&1)"; then
+	if grep -q 'certificate revoked' <<<"$chain"; then echo "verify: the signer is revoked" >&2
+	else echo "verify: the signer doesn't chain to the root: $chain" >&2; fi
+	exit 1
+fi
+# Code signing, as units check it (check-purpose=codesign): an extended key
+# usage of Code Signing and a key usage of Digital Signature. Checked here
+# rather than with -purpose codesign, which OpenSSL only has from 3.2 (Ubuntu
+# 24.04, where CI runs, has 3.0).
+usage="$(openssl x509 -in "$SIGNER" -noout -ext extendedKeyUsage,keyUsage 2>/dev/null || true)"
+if ! grep -q 'Code Signing' <<<"$usage" || ! grep -q 'Digital Signature' <<<"$usage"; then
+	echo "verify: the signer isn't issued for code signing" >&2
+	exit 1
+fi
 secs=$((DAYS * 86400))
 openssl x509 -in "$SIGNER" -noout -checkend "$secs" >/dev/null || { echo "verify: the signer lapses within $DAYS days" >&2; exit 1; }
 openssl x509 -in "$work/root.pem" -noout -checkend "$secs" >/dev/null || { echo "verify: the root lapses within $DAYS days" >&2; exit 1; }

@@ -21,20 +21,46 @@ openssl req -new -key "$T/kms.key" -subj "/CN=csr" -out "$T/signer.csr" 2>/dev/n
 if bash $C/issue-signer.sh "$T/root" "$T/signer.csr" "$T/signing.cert.pem" >/dev/null 2>&1; then pass 'the signer is issued'; else fail 'issue-signer.sh'; fi
 openssl x509 -in "$T/signing.cert.pem" -noout -text | grep -q 'Code Signing' && pass 'for code signing only' || fail 'no codeSigning EKU'
 if bash $C/verify.sh "$T/root/keyring.pem" "$T/signing.cert.pem" >/dev/null 2>&1; then pass 'keyring and signer verify'; else fail 'verify.sh on a good pair'; fi
-NEXIQ_ALLOW_REHEARSAL=0 bash $C/verify.sh "$T/root/keyring.pem" "$T/signing.cert.pem" >/dev/null 2>&1 \
-	&& fail 'a rehearsal root passed for release' || pass 'a rehearsal root never passes for release'
-bash $C/verify.sh "$T/root/keyring.pem" "$T/signing.cert.pem" 800 >/dev/null 2>&1 \
-	&& fail 'a CRL lapsing within the margin passed' || pass 'a CRL lapsing soon fails verification'
+# Each refusal must be for its own reason: a verify.sh that refused everything
+# (as an OpenSSL without the codesign purpose did) would otherwise pass these.
+refused_for() { # refused_for REASON NAME -- verify.sh ARGS
+	local reason="$1" name="$2"; shift 3
+	if "$@" >"$T/why" 2>&1; then fail "$name: it passed"
+	elif grep -q "$reason" "$T/why"; then pass "$name"
+	else fail "$name, but for another reason: $(cat "$T/why")"; fi
+}
+refused_for 'REHEARSAL root' 'a rehearsal root never passes for release' -- \
+	env NEXIQ_ALLOW_REHEARSAL=0 bash $C/verify.sh "$T/root/keyring.pem" "$T/signing.cert.pem"
+# A keyring whose CRL lapses in 30 days, inside verify.sh's 180-day margin
+# while the signer (two years) is well outside it.
+openssl ca -config "$T/root/ca.cnf" -gencrl -crldays 30 -passin env:NEXIQ_CEREMONY_PASS -out "$T/short.crl.pem" 2>/dev/null
+cat "$T/root/root-ca.cert.pem" "$T/short.crl.pem" >"$T/short-keyring.pem"
+refused_for 'the CRL lapses' 'a CRL lapsing soon fails verification' -- \
+	bash $C/verify.sh "$T/short-keyring.pem" "$T/signing.cert.pem"
+
+# A certificate from the same root that isn't for code signing (a TLS server's).
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$T/tls.key" 2>/dev/null
+openssl req -new -key "$T/tls.key" -subj "/CN=tls" -out "$T/tls.csr" 2>/dev/null
+printf 'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n' >"$T/tls.ext"
+openssl x509 -req -in "$T/tls.csr" -CA "$T/root/root-ca.cert.pem" -CAkey "$T/root/root-ca.key.pem" \
+	-passin env:NEXIQ_CEREMONY_PASS -CAcreateserial -days 365 -extfile "$T/tls.ext" -out "$T/tls.cert.pem" 2>/dev/null
+refused_for "isn't issued for code signing" 'a signer not issued for code signing fails verification' -- \
+	bash $C/verify.sh "$T/root/keyring.pem" "$T/tls.cert.pem"
 
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$T/rsa.key" 2>/dev/null
 openssl req -new -key "$T/rsa.key" -subj "/CN=rsa" -out "$T/rsa.csr" 2>/dev/null
 bash $C/issue-signer.sh "$T/root" "$T/rsa.csr" "$T/rsa.cert.pem" >/dev/null 2>&1 && fail 'an RSA signer was issued' || pass 'only an ECDSA P-256 signer is issued'
 
 if bash $C/renew-crl.sh "$T/root" "$T/signing.cert.pem" >/dev/null 2>&1; then pass 'the CRL is renewed with a revocation'; else fail 'renew-crl.sh'; fi
-bash $C/verify.sh "$T/root/keyring.pem" "$T/signing.cert.pem" >/dev/null 2>&1 && fail 'a revoked signer verified' || pass 'a revoked signer fails verification'
+refused_for 'the signer is revoked' 'a revoked signer fails verification' -- \
+	bash $C/verify.sh "$T/root/keyring.pem" "$T/signing.cert.pem"
 
 # Off rehearsal, a machine with a live interface is refused (when it has one).
-if ls /sys/class/net 2>/dev/null | grep -qv '^lo$' && grep -qv down /sys/class/net/*/operstate 2>/dev/null; then
+online_iface=0
+for iface in /sys/class/net/*; do
+	[ "${iface##*/}" = lo ] || [ ! -e "$iface/operstate" ] || grep -qx down "$iface/operstate" || online_iface=1
+done
+if [ "$online_iface" = 1 ]; then
 	NEXIQ_CEREMONY_REHEARSAL=0 bash $C/root.sh "$T/online" >/dev/null 2>&1 && fail 'a root made on a networked machine' \
 		|| pass 'the root is refused on a networked machine'
 fi
