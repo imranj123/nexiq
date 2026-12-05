@@ -1,11 +1,11 @@
 import { useCallback, useRef } from "react";
 import { Stack } from "expo-router";
-import { ContentUnavailableView, HStack, Image, Picker, ProgressView, Spacer, Text, VStack } from "@expo/ui/swift-ui";
+import { ContentUnavailableView, HStack, Image, Picker, ProgressView, Spacer, Text } from "@expo/ui/swift-ui";
 import { font, foregroundStyle, frame, pickerStyle, tag } from "@expo/ui/swift-ui/modifiers";
-import { M3ZonePreview } from "@/components/m3";
+import { M3ZonePreview, M3Skeleton } from "@/components/m3";
 import { haptic } from "@/lib/haptics";
 import type { LayoutsViewProps } from "../layouts-view-types";
-import { Card, CardCaption, CardPage, CardTitle } from "./surfaces";
+import { Card, CardPage, CardTitle } from "./surfaces";
 import { FILL } from "./shared";
 
 export function LayoutsView(props: LayoutsViewProps) {
@@ -38,10 +38,7 @@ export function LayoutsView(props: LayoutsViewProps) {
         <Text modifiers={[tag("templates")]}>{`Templates (${props.templateCount})`}</Text>
       </Picker>
       {props.loading ? (
-        <VStack spacing={12} modifiers={[frame({ maxWidth: FILL })]}>
-          <ProgressView />
-          <CardCaption>Loading layouts…</CardCaption>
-        </VStack>
+        <M3Skeleton variant="rows" />
       ) : props.matches.length === 0 ? (
         <ContentUnavailableView title={props.query.trim() ? "No Matching Layouts" : props.isTemplate ? "No Templates" : "No Layouts Yet"} systemImage="rectangle.split.2x1" description={props.query.trim() ? "Try another name or template type." : "Use New layout to create a blank layout or start from a template."} />
       ) : props.matches.map((layout) => (

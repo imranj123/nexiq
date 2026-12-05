@@ -1,4 +1,4 @@
-import { M3Banner, M3Button, M3Empty, M3FabMenu, M3Loading, M3Row, M3Screen, M3Section } from "@/components/m3";
+import { M3Banner, M3Button, M3Empty, M3FabMenu, M3Row, M3Screen, M3Section, M3Skeleton } from "@/components/m3";
 import type { PlaylistEditorViewProps } from "./playlist-editor-view-types";
 
 function iconFor(kind: PlaylistEditorViewProps["items"][number]["kind"]) {
@@ -11,7 +11,7 @@ export function PlaylistEditorView(props: PlaylistEditorViewProps) {
   if (props.loading) {
     return (
       <M3Screen title="Playlist" onBack={props.onBack}>
-        <M3Loading label="Loading playlist…" />
+        <M3Skeleton variant="detail" />
       </M3Screen>
     );
   }

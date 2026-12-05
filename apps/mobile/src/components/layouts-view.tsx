@@ -1,4 +1,4 @@
-import { M3Button, M3ChipRow, M3Empty, M3Fab, M3Loading, M3Row, M3Screen, M3Section, M3Segmented, M3ZonePreview } from "@/components/m3";
+import { M3Button, M3ChipRow, M3Empty, M3Fab, M3Row, M3Screen, M3Section, M3Segmented, M3ZonePreview, M3Skeleton } from "@/components/m3";
 import { M3Field } from "@/components/m3/fields";
 import type { LayoutsViewProps } from "./layouts-view-types";
 
@@ -20,7 +20,7 @@ export function LayoutsView(props: LayoutsViewProps) {
       sheet={props.sheet}
       fab={<M3Fab label="New layout" icon={require("@/assets/icons/add.xml")} onPress={props.onNew} />}
     >
-      {props.loading ? <M3Loading label="Loading layouts…" /> : <>
+      {props.loading ? <M3Skeleton variant="rows" /> : <>
         <M3Section label={`${props.matches.length} ${props.isTemplate ? "templates" : "layouts"}${props.query.trim() ? " found" : ""}`} />
         {props.matches.length === 0 ? <M3Empty icon={require("@/assets/icons/dashboard.xml")} title={props.query.trim() ? "No matching layouts" : props.isTemplate ? "No templates" : "No layouts yet"} body={props.query.trim() ? "Try another name or template type." : "Use New layout to create a blank layout or start from a template."} /> : props.visible.map((layout, index) => (
           <M3Row

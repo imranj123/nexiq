@@ -1,4 +1,5 @@
-import { Button, ContentUnavailableView, Divider, ProgressView, Spacer, Text, VStack } from "@expo/ui/swift-ui";
+import { M3Skeleton } from "@/components/m3";
+import { Button, ContentUnavailableView, Divider, Spacer, Text, VStack } from "@expo/ui/swift-ui";
 import { buttonStyle, font, frame } from "@expo/ui/swift-ui/modifiers";
 import { Card, CardCaption, CardPage, CardRow, CardTitle, IconBubble } from "./surfaces";
 import { FILL } from "./shared";
@@ -16,10 +17,7 @@ export function UptimeView(props: UptimeViewProps) {
       search={{ placeholder: "Find a screen", onChangeText: props.onQuery }}
     >
       {props.loading ? (
-        <VStack spacing={12} modifiers={[frame({ maxWidth: FILL })]}>
-          <ProgressView />
-          <CardCaption>Loading uptime…</CardCaption>
-        </VStack>
+        <M3Skeleton variant="rows" />
       ) : props.matches.length === 0 ? (
         <ContentUnavailableView
           title={props.query.trim() ? "No Matching Screens" : "No Uptime Yet"}

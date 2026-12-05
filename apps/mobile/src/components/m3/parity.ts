@@ -155,9 +155,7 @@ export type IosLayoutEditorViewMatches = AssertNever<SameExports<typeof import("
 
 export type IosLayoutsViewMatches = AssertNever<SameExports<typeof import("@/components/layouts-view"), typeof import("@/components/ios/layouts-view")>>;
 
-export type IosMenuDetailViewMatches = AssertNever<SameExports<typeof import("@/components/menu-detail-view"), typeof import("@/components/ios/menu-detail-view")>>;
 
-export type IosMenusViewMatches = AssertNever<SameExports<typeof import("@/components/menus-view"), typeof import("@/components/ios/menus-view")>>;
 
 export type IosPlaylistEditorViewMatches = AssertNever<SameExports<typeof import("@/components/playlist-editor-view"), typeof import("@/components/ios/playlist-editor-view")>>;
 

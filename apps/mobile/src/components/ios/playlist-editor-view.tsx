@@ -1,3 +1,4 @@
+import { M3Skeleton } from "@/components/m3";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { View } from "react-native";
 import { Stack } from "expo-router";
@@ -20,7 +21,7 @@ export function PlaylistEditorView(props: PlaylistEditorViewProps) {
   const groupedSurface = useGroupedSurface();
   const insets = useSafeAreaInsets();
   if (props.loading) {
-    return <CardPage title="Playlist"><ProgressView /><Text>Loading playlist…</Text></CardPage>;
+    return <CardPage title="Playlist"><M3Skeleton variant="detail" /></CardPage>;
   }
   if (props.missing) {
     return <CardPage title="Playlist">

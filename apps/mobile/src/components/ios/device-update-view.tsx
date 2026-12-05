@@ -1,5 +1,6 @@
+import { M3Skeleton } from "@/components/m3";
 import { Button, ContentUnavailableView, Divider, HStack, Image, ProgressView, Spacer, Text, VStack } from "@expo/ui/swift-ui";
-import { buttonStyle, controlSize, disabled as disabledModifier, font, foregroundStyle, frame, padding, tint } from "@expo/ui/swift-ui/modifiers";
+import { buttonStyle, controlSize, disabled as disabledModifier, font, foregroundStyle, frame, tint } from "@expo/ui/swift-ui/modifiers";
 import { usePalette } from "@/theme/use-palette";
 import { describeUpdate, formatBytes } from "@/components/device-format";
 import { notesLines } from "@/lib/update-steps";
@@ -28,10 +29,7 @@ export function DeviceUpdateView({
   if (loading) {
     return (
       <CardPage title="Software Update" onRefresh={onRefresh} refreshing={refreshing}>
-        <VStack spacing={12} modifiers={[frame({ maxWidth: FILL }), padding({ top: 80 })]}>
-          <ProgressView />
-          <CardCaption>Checking for updates…</CardCaption>
-        </VStack>
+        <M3Skeleton variant="detail" />
       </CardPage>
     );
   }

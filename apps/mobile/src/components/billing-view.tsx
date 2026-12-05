@@ -1,4 +1,4 @@
-import { M3Banner, M3Button, M3Loading, M3Row, M3Screen, M3Section } from "@/components/m3";
+import { M3Banner, M3Button, M3Row, M3Screen, M3Section, M3Skeleton } from "@/components/m3";
 import { addCardLabel, billingDay, billingStanding, formatMoney, isSubscribed, planPrice } from "@/lib/billing";
 import type { BillingViewProps } from "./billing-view-types";
 
@@ -26,7 +26,7 @@ export function BillingView({
   if (!b) {
     return (
       <M3Screen title="Billing" onBack={onBack}>
-        {failed ? <M3Banner message={failed} onRetry={onRetry} /> : <M3Loading label="Loading billing" />}
+        {failed ? <M3Banner message={failed} onRetry={onRetry} /> : <M3Skeleton variant="detail" />}
       </M3Screen>
     );
   }

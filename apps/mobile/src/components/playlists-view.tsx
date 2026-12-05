@@ -1,4 +1,4 @@
-import { M3Chip, M3ChipRow, M3Empty, M3Fab, M3Loading, M3Row, M3Screen } from "@/components/m3";
+import { M3Chip, M3ChipRow, M3Empty, M3Fab, M3Row, M3Screen, M3Skeleton } from "@/components/m3";
 import { formatLoop, loopSeconds, stateLabel } from "@/lib/playlist";
 import type { PlaylistFilter, PlaylistsViewProps } from "./playlists-view-types";
 
@@ -27,7 +27,7 @@ export function PlaylistsView(props: PlaylistsViewProps) {
           <M3Chip key={filter.key} label={filter.label} selected={props.filter === filter.key} onPress={() => props.onFilter(filter.key)} />
         ))}
       </M3ChipRow>
-      {props.loading ? <M3Loading label="Loading playlists…" /> : props.shown.length === 0 ? (
+      {props.loading ? <M3Skeleton variant="rows" /> : props.shown.length === 0 ? (
         <M3Empty
           icon={require("@/assets/icons/playlist_play.xml")}
           title={empty ? "No playlists yet" : "Nothing here"}

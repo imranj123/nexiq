@@ -1,7 +1,7 @@
 import { Stack } from "expo-router";
-import { Button, ContentUnavailableView, HStack, Menu, ProgressView, Spacer, Text, VStack } from "@expo/ui/swift-ui";
+import { Button, ContentUnavailableView, HStack, Menu, ProgressView, Spacer, Text } from "@expo/ui/swift-ui";
 import { buttonStyle, contentShape, shapes, disabled as disabledModifier, padding, font, foregroundStyle, frame } from "@expo/ui/swift-ui/modifiers";
-import { M3ZonePreview } from "@/components/m3";
+import { M3ZonePreview, M3Skeleton } from "@/components/m3";
 import { usePalette } from "@/theme/use-palette";
 import type { LayoutContentMode, LayoutEditorViewProps } from "../layout-editor-view-types";
 import type { FitMode } from "@/lib/api";
@@ -24,10 +24,7 @@ export function LayoutEditorView(props: LayoutEditorViewProps) {
   if (props.loading) {
     return (
       <CardPage title="Layout">
-        <VStack spacing={12} modifiers={[frame({ maxWidth: FILL })]}>
-          <ProgressView />
-          <CardCaption>Loading layout…</CardCaption>
-        </VStack>
+        <M3Skeleton variant="detail" />
       </CardPage>
     );
   }

@@ -1,4 +1,5 @@
-import { ContentUnavailableView, Divider, HStack, Image, ProgressView, Spacer, Text, VStack } from "@expo/ui/swift-ui";
+import { M3Skeleton } from "@/components/m3";
+import { ContentUnavailableView, Divider, HStack, Image, Spacer, Text, VStack } from "@expo/ui/swift-ui";
 import { font, foregroundStyle, frame, padding } from "@expo/ui/swift-ui/modifiers";
 import { outcome } from "@/lib/update-steps";
 import type { UpdateHistoryViewProps } from "../update-history-view-types";
@@ -21,10 +22,7 @@ export function UpdateHistoryView({ loading, attempts, error, refreshing, onRefr
   return (
     <CardPage title="Update History" refreshing={refreshing} onRefresh={onRefresh} snackbar={{ message: error, actionLabel: "Retry", onAction: onRetry, onDismiss: onDismissError }}>
       {loading ? (
-        <VStack spacing={12} modifiers={[frame({ maxWidth: FILL }), padding({ top: 80 })]}>
-          <ProgressView />
-          <CardCaption>Loading the history…</CardCaption>
-        </VStack>
+        <M3Skeleton variant="rows" />
       ) : attempts.length === 0 ? (
         <ContentUnavailableView title="No Updates Yet" systemImage="clock.arrow.circlepath" description="Updates sent to this screen show here, with how each one went." />
       ) : (

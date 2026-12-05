@@ -1,4 +1,4 @@
-import { M3Button, M3ChipRow, M3Empty, M3Loading, M3Row, M3Screen, M3Section } from "@/components/m3";
+import { M3Button, M3ChipRow, M3Empty, M3Row, M3Screen, M3Section, M3Skeleton } from "@/components/m3";
 import { M3Field } from "@/components/m3/fields";
 import type { UptimeViewProps } from "./uptime-view-types";
 
@@ -14,7 +14,7 @@ export function UptimeView(props: UptimeViewProps) {
       headerMode="filters"
       header={<M3Field label="Find a screen" initialValue={props.query} onChangeText={props.onQuery} />}
     >
-      {props.loading ? <M3Loading label="Loading uptime…" /> : <>
+      {props.loading ? <M3Skeleton variant="rows" /> : <>
         <M3Section label={`${props.matches.length} of ${props.total} screens`} />
         {!props.visible.length ? (
           <M3Empty title={props.query.trim() ? "No matching screens" : "No uptime yet"} body={props.query.trim() ? "Try another screen name." : "Uptime appears when screens report to the cloud."} />

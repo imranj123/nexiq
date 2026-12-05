@@ -1,3 +1,4 @@
+import { M3Skeleton } from "@/components/m3";
 import { Stack } from "expo-router";
 import { ContentUnavailableView, HStack, Image, Picker, ProgressView, Spacer, Text, VStack } from "@expo/ui/swift-ui";
 import { font, foregroundStyle, frame, pickerStyle, tag } from "@expo/ui/swift-ui/modifiers";
@@ -29,10 +30,7 @@ export function PlaylistsView(props: PlaylistsViewProps) {
         <Text modifiers={[tag("published")]}>Published</Text>
       </Picker>
       {props.loading ? (
-        <VStack spacing={12} modifiers={[frame({ maxWidth: FILL })]}>
-          <ProgressView />
-          <CardCaption>Loading playlists…</CardCaption>
-        </VStack>
+        <M3Skeleton variant="rows" />
       ) : props.shown.length === 0 ? (
         <ContentUnavailableView
           title={empty ? "No Playlists Yet" : "Nothing Here"}

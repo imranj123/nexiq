@@ -1,4 +1,4 @@
-import { M3Empty, M3Loading, M3Row, M3Screen } from "@/components/m3";
+import { M3Empty, M3Row, M3Screen, M3Skeleton } from "@/components/m3";
 import { outcome } from "@/lib/update-steps";
 import type { UpdateHistoryViewProps } from "./update-history-view-types";
 
@@ -15,7 +15,7 @@ const RUNNING: Record<string, string> = {
 export function UpdateHistoryView({ loading, attempts, error, refreshing, onRefresh, onBack, onRetry, onDismissError }: UpdateHistoryViewProps) {
   return (
     <M3Screen title="Update History" onBack={onBack} refreshing={refreshing} onRefresh={onRefresh} snackbar={{ message: error, actionLabel: "Retry", onAction: onRetry, onDismiss: onDismissError }}>
-      {loading ? <M3Loading label="Loading the history…" /> : attempts.length === 0 ? (
+      {loading ? <M3Skeleton variant="rows" /> : attempts.length === 0 ? (
         <M3Empty icon={require("@/assets/icons/history.xml")} title="No updates yet" body="Updates sent to this screen show here, with how each one went." />
       ) : attempts.map((attempt, index) => {
         const end = outcome(attempt);

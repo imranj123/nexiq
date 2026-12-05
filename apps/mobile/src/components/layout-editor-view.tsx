@@ -1,11 +1,11 @@
-import { M3Banner, M3Button, M3Empty, M3Fab, M3Loading, M3PickerRow, M3Screen, M3Section, M3ZonePreview } from "@/components/m3";
+import { M3Banner, M3Button, M3Empty, M3Fab, M3PickerRow, M3Screen, M3Section, M3ZonePreview, M3Skeleton } from "@/components/m3";
 import type { LayoutEditorViewProps } from "./layout-editor-view-types";
 
 export function LayoutEditorView(props: LayoutEditorViewProps) {
   if (props.loading) {
     return (
       <M3Screen title="Layout" onBack={props.onBack}>
-        <M3Loading label="Loading layout…" />
+        <M3Skeleton variant="detail" />
       </M3Screen>
     );
   }

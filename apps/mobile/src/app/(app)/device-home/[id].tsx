@@ -3,10 +3,10 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   M3Banner,
   M3Button,
-  M3Loading,
   M3Row,
   M3Screen,
   M3Section,
+  M3Skeleton,
 } from "@/components/m3";
 import { useLiveRefresh } from "@/lib/live-refresh";
 import { homeDelivery } from "@/lib/os1-status";
@@ -115,7 +115,7 @@ export default function DeviceHomePreferences() {
         message ? (
           <M3Banner message={message} onRetry={() => void load()} />
         ) : (
-          <M3Loading />
+          <M3Skeleton variant="detail" />
         )
       ) : (
         <>

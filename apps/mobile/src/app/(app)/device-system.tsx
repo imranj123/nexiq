@@ -4,12 +4,12 @@ import {
   M3Banner,
   M3Button,
   M3Dialog,
-  M3Loading,
   M3Picker,
   M3PickerRow,
   M3Row,
   M3Screen,
   M3Section,
+  M3Skeleton,
 } from "@/components/m3";
 import {
   controlDeviceDisplay,
@@ -172,7 +172,7 @@ export default function DeviceSystem() {
         error ? (
           <M3Banner message={error} onRetry={() => void load()} />
         ) : (
-          <M3Loading />
+          <M3Skeleton variant="detail" />
         )
       ) : (
         <>
