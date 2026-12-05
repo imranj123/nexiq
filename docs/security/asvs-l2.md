@@ -1,5 +1,7 @@
 # OWASP ASVS 4.0.3, level 2
 
+Author: Arshad Aiyoob · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
 How NEXIQ's cloud, consoles and apps meet each ASVS chapter at level 2, with where to look. **Gaps**
 are listed with an owner and whether they block launch. Re-run this review before launch and after
 any change to authentication, sessions or access control. Last pass: 2026-09-28 (P12).

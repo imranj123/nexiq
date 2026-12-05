@@ -4,11 +4,14 @@
 
 # Privacy notice
 
+Author: Arshad Aiyoob · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
 NEXIQ runs digital signage: the screens in a venue, and the consoles and app that manage them. This
 notice covers the people who use NEXIQ's consoles and app: our customers' staff. It doesn't cover the
 public who look at the screens; screens don't collect data about viewers.
 
-**Who we are:** [NEXIQ legal entity, registered address], the controller of account data. For the
+**Who we are:** Arshad Aiyoob (NEXIQ; legal entity pending counsel),
+https://github.com/arshadaiyoob, the controller of account data. For the
 content and screens an organization manages, the organization is the controller and we are its
 processor (see the Data Processing Agreement).
 

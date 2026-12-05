@@ -5,11 +5,14 @@
 
 # Terms of service
 
+Author: Arshad Aiyoob · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
 ## 1. The service
 
 NEXIQ provides software for digital signage: a cloud service with consoles and an app for managing
 content and screens, and software that runs on screens ("the screen software"). These terms are
-between [NEXIQ legal entity] and the organization that signs up ("you").
+between Arshad Aiyoob (NEXIQ; legal entity pending counsel) and the organization that signs up
+("you"). GitHub: [arshadaiyoob](https://github.com/arshadaiyoob).
 
 ## 2. Accounts
 

@@ -1,8 +1,10 @@
 # Threat model
 
+Author: Arshad Aiyoob · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
 What NEXIQ protects, where trust changes hands, what can go wrong at each boundary (STRIDE), what
 answers it, and what risk is left. Review it whenever a phase adds a boundary or an asset. Last
-reviewed 2026-09-28 (P13: Bluetooth setup).
+reviewed 2026-09-30 (live remote, cloud rescue, DATA consent, CM5 signing/encryption and offline verified payloads).
 
 ## Assets
 
@@ -15,6 +17,8 @@ reviewed 2026-09-28 (P13: Bluetooth setup).
 | Bluetooth keys | The grant signing key (Ed25519, in the secret manager) lets a phone into a screen without the code; each organization's beacon key recognizes its screens (sealed with the data key) |
 | Venue Wi-Fi passwords | Sent to a screen during setup; a leak opens the venue's network |
 | Signing keys | Image signing (cosign keyless), the OTA root and intermediate (ADR 0009), the store signing keys (in EAS) |
+| Rollback floor | The secure element's monotonic counter 1 (ADR 0027): an attacker who could lower it could boot an old, vulnerable release. Only root raises it, after a confirmed boot |
+| CM5 boot and storage secrets | Future customer boot/FIT signing keys authenticate executable images; the board-unique OTP secret unlocks encrypted DATA. These differ from the OTA PKI and public serial number |
 | Billing | Customers and subscriptions at the provider (payments.lk, or Stripe); a screen lent without a card, or a wrong charge, costs us or the customer |
 | Availability | Screens keep playing offline; the consoles, the API and the gateway need to be up |
 | Personal data | Members' names, emails, IPs in the audit log (GDPR) |
@@ -30,6 +34,8 @@ reviewed 2026-09-28 (P13: Bluetooth setup).
  phone ─── Bluetooth LE (signed handshake, code or grant) ─ nexiqd ─ BlueZ (D-Bus)
  CI ─ GHCR (signed images) ─ deploy (OIDC) ─ cluster        CI ─ EAS ─ stores
  staff ─ admin. console ─ support sessions ─ an organization
+ screen (nexiq-content) ─ HTTPS ─ Open-Meteo (weather widgets only)
+ developer ─ LAN, token ─ nexiq-shell's preview (development images only)
 ```
 
 ## Threats and controls
@@ -115,6 +121,49 @@ hello.
 | I/T | Uploaded files running as the console | Media is served from a separate registrable domain (`nexiq-usercontent.net`). The console's CSP | — |
 | I | Secrets at rest | TOTP secrets are sealed with AES-GCM under the data key (rotation supported). Secrets come from a secret manager through External Secrets; the chart holds none | Database backups contain sealed secrets (the key isn't in them) |
 
+### 6b. Screen ↔ the public weather service
+
+A weather widget's card looks its place up at Open-Meteo, from the screen, as OS 0's player did
+(`shell/src/content/weather.cpp`).
+
+| STRIDE | Threat | Control | Residual |
+|---|---|---|---|
+| T | False weather on a screen | HTTPS only (`CURLOPT_PROTOCOLS_STR`), certificates verified against the image's CA bundle. Only numbers, a WMO code and a city name are read, and the name is drawn as plain text | A compromised Open-Meteo could show a wrong temperature or city name |
+| D | A slow or unreachable service | Lookups run off the drawing thread with an 8-second timeout and a 1 MiB cap; a failed refresh keeps the last answer, otherwise the card says it can't reach weather | — |
+| I | What the lookup reveals | The widget's place name and the screen's public address go to Open-Meteo, every ten minutes while it shows | Inherent to the widget; organizations that mind don't use it |
+
+### 6c. Developer ↔ a development screen's preview
+
+A development image starts the shell with its preview on port 8091 (`shell/PREVIEW.md`): what the
+panel shows, and keys as from the remote.
+
+| STRIDE | Threat | Control | Residual |
+|---|---|---|---|
+| S/E | Someone on the LAN drives the screen | Every call needs the token: 128 random bits made at each start, shown only in the journal and on Settings › About, compared in constant time | Anyone at the TV or with the journal can read it (as they can press its keys) |
+| I | Someone on the LAN sees the screen | The same token | — |
+| D | A client holds the shell's loop | One client at a time, 1 MiB bodies, a 5-second limit on a slow client; served between frames | A determined client can slow the preview, not playback's decoders |
+| E | The preview on a release image | Release post-build removes `nexiq-preview` and the drop-in (tested); the shell listens only when started with `--preview-port`. The code is in the binary, dormant | A changed unit on a compromised root, which is outside this boundary |
+
+`nexiq-preview serve` on a developer's machine listens on 127.0.0.1, and needs a token on any other
+address.
+
+### 6d. Hosted Rhea system UI (development proof, 2026-10-31)
+
+The opt-in Settings prototype links an immutable Rhea source subset inside the
+shell (ADR 0029). NEXIQ creates its widget tree from existing controller data;
+remote XML, scripts and executable UI definitions are not accepted. The web and
+Vulkan components and host XML compiler are disabled. Text uses the existing
+FreeType/HarfBuzz service. Rhea is an in-process native dependency: a memory bug
+can still crash or compromise the shell; this is not a new isolation boundary.
+
+The host copies frame packets, bounds-checks instance ranges and texture writes,
+and rejects unsupported drawing commands. Native and Linux sanitizer/pixel tests
+cover lifecycle and composition. The normal build is unchanged, and OS assembly
+rejects an installed proof marker in release flavour, including reused targets.
+Pi 3 performance, supported-language coverage and production migration remain
+explicit open gates. This prototype adds no management authorization; the
+approved daemon session/socket work is still required before claiming that control.
+
 ### 7. Build and release
 
 | STRIDE | Threat | Control | Residual |
@@ -124,9 +173,119 @@ hello.
 | T | Poisoned dependencies or workflows | Lockfiles; Renovate; osv-scanner, Trivy, Semgrep, gitleaks. zizmor checks the workflows: pinned third-party actions, no caches in release workflows | A malicious release of a direct dependency |
 | T | Mobile builds | Store credentials only in EAS. Production builds refuse prerelease dependencies. Updates reach production only after approval | — |
 
+## Appliance hardening: implemented boundaries and open gates
+
+| Boundary / asset | Implemented control | Remaining risk / gate |
+|---|---|---|
+| Phone navigation keys → live socket | Ordered mobile queue, fixed two-second server expiry, captured session and write-time expiry; no reconnect replay. Accepted is distinct from executed | Physical reconnect/latency validation; acceptance cannot prove a player handled the key |
+| Staff → rescue approval | Staff-only audited approval separate from normal rollout; exact board/channel, withdrawn/halted releases excluded, download authorization rechecked | Presigned URLs already issued remain valid until expiry; signing-key compromise |
+| Anonymous firmware rescue → signed installer | Firmware-only metadata, no organization/device credentials or attempt records; HTTPS and existing checksum/RAUC verification | Anonymous discovery proves no genuine hardware; RAUC verifies bundles, not installed root blocks |
+| Local owner → DATA recreation | Explicit local erase phrase; BLE backend offers only network setup and cannot claim/format; remote recovery is admin-only | Physical consent/BLE/network/watchdog failure-path testing remains open |
+| Root units → recovery / release image | Persistent recovery flag before reboot, install lock and counter restoration after success; built-root audit for shells/SSH/keyring/watchdog/U-Boot interruption | Built image and GPIO/watchdog bench evidence remains required; unsigned legacy storage can bypass these controls |
+| DATA identity → hardware signer | Explicit backend, fixed public-key/sign helper, locked config/data/slot checks, locally verified and serialized signatures; no hardware-to-software fallback | Opt-in component, target/I²C/slot-policy bench validation pending. Normal legacy boot now refuses damaged keys rather than silently replacing them |
+| CM5 board secret → encrypted DATA | Opt-in `cm5-luks2` profile: root-only read-only OTP adapter, LUKS2 unlock, temporary secret cleanup and explicit consent recreation; shared by normal boot/recovery, no plaintext fallback | Default legacy/development profile remains plaintext. Target/OTP/factory and cloned-storage tests are open. Pi OTP is readable by privileged software, not an isolated keystore; unsigned boot can extract the secret on the original board |
+| Signed FIT metadata → installed root | Separate offline payload tooling authenticates kernel/initramfs/CM5 DTB together; strict signed metadata drives read-only dm-verity root with restart-on-corruption. Host corruption, signature, parser and boot-selection tests pass | **No production boot chain yet.** Current images still boot unsigned squashfs. Required trusted U-Boot control DTB/boot policy, Pi boot signature/counter-signature, RAUC layout, display fixups and actual target/CM5 tests remain open (the rollback floor is in the metadata and initramfs: ADR 0027); release builds are blocked |
+| Storage access → an old, vulnerable release | Installs are floored by RAUC's `min-bundle-version`; nexiqd refuses an older offer. Each release has a security epoch (ADR 0027); root raises the ATECC608's monotonic counter to it after a confirmed boot, and the verified initramfs refuses a lower epoch, failing closed on an unreadable chip | Protects nothing until the verified boot chain runs on hardware (phase D). Boards without the chip have the install floor only. Bench acceptance pending |
+| Factory → irrevocable key commitment | Dry-run tool verifies signed artifact bytes, unit identity/evidence binding and exclusive draft records; sacrificial-unit acceptance remains required before OTP | An opaque signature and operator evidence do not prove a boot chain. No flashing/OTP/shipped record is executed or certified by the tool; secure-element non-exportability and EEPROM rescue remain bench gates; source/UI copying remains possible |
+
+[Boot trust](../adr/0019-cm5-boot-trust.md), [DATA encryption](../adr/0020-board-bound-data.md),
+[hardware identity](../adr/0021-hardware-device-identity.md) and
+[independent recovery](../adr/0022-independent-appliance-recovery.md) record the intended trust chain.
+No hardware guarantee is inferred from host tests.
+
+### Independent RK3588 consumer revision — proposed boundary
+
+The owner selected an independent proprietary Nexiq Board redesign
+([ADR 0028](../adr/0028-nexiq-consumer-hardware-and-boot-trust.md)). This adds a
+future RK3588 ROM-root signing key, signed DDR/initial firmware, factory/service
+USB path and device rollback state to the assets under review. No RK3588 BSP,
+ROM-root trust integration or fused-unit evidence is implemented by that decision.
+The existing GPL-derived CAD is preserved separately and remains unreleased.
+
+The additional RK3566 single-HDMI option has the same intended consumer security
+boundary but needs independent SoC/ROM-specific mechanisms and evidence. Its key
+formats, provisioning, fallback and rollback policy cannot inherit RK3588 claims.
+
+Before freezing the schematic, select recovery entry/storage, debug restrictions
+and protected rollback state. Then authenticate all executable/configuration
+stages through the installed root. Treat MaskROM/RockUSB, any DFU transport,
+mutable environment, removable/alternate media and internal debug pads as bypass
+candidates. Recovery must verify compatible signed packages before activation;
+generic DFU raw/script/OTP targets are not an acceptable customer restore policy.
+OTA signatures and existing CM5 host tests do not establish this chain. Positive
+unfused tests precede separately authorized sacrificial-unit provisioning; fused
+rejection/recovery tests precede any production provisioning authorization. Review
+the final software licences against the owner-only signing requirement before
+locking devices; source delivery and applicable installation-information duties
+remain obligations, not vulnerabilities to bypass.
+
+### OS 1 local management (ADR 0030)
+
+Entering signed recovery from the TV requires a valid owner session on the
+private management socket, even on builds that allow legacy power requests.
+The request can only enter the existing root-owned recovery service. Package
+verification, rollback policy and any separately confirmed DATA recreation
+stay in the recovery environment.
+
+Factory reset is restricted to supported software-identity Pi images and the
+owner-authorized local management socket. The request only sets boot intent.
+Before starting networking or mounting DATA, recovery requires the physical
+operator to enter the erase phrase. Cancel clears the intent without formatting
+storage. Secure-element and encrypted DATA profiles require separate qualification.
+
+Assets added: service PIN hash/failure budget, signed approval challenge, and
+memory-only bearer. The daemon, rather than a hidden TV control, checks authority.
+The private socket checks kernel peer identity; loopback content cannot perform
+protected writes. Phone grants must have the distinct management purpose, correct
+owner binding, current challenge and admin/owner role. Sessions are time bounded
+and invalidated on lock/reboot/ownership change. Credentials never enter public
+state, previews or logs. Failed credential persistence locks management closed.
+
+Home edits from the TV require the owner session on the private socket. The
+gateway trusts the authenticated daemon for this device-scoped edit. The write
+is restricted to the current organization, connection epoch and existing
+managed policy revision. The daemon keeps the confirmed value until a reply
+matches its request. A stale manifest cannot replace a newer confirmed policy.
+
+The OS 1 image runs `nexiq-content` with a dedicated uid, read access to completed
+media and access to the render and video devices. The public stream omits pairing
+and setup secrets. Only the private socket can report UI boot health. The shell
+checks content buffer dimensions, bounds and file descriptors before importing
+or mapping them. Shared memory must be sealed against growth and shrinkage. The
+shell retains the last usable frame if a replacement buffer set fails.
+
+HDMI assignments are tenant-scoped and editable by organization admins and
+owners. The cloud validates published references before including them in the
+device's authenticated manifest. Each independent worker gets a separate
+surface channel. Worker status comes from the trusted shell socket. A live
+secondary key must name a connected output with an assigned, presenting worker.
+System actions still use the primary shell and its existing authorization.
+
+Phone setup and owner BLE grants authorize their own transport. A fresh signed
+management grant or an owner service PIN separately upgrades an individual setup
+session. Locking or changing ownership revokes it. Manual update requests require
+management. A signed update delegated by fleet rollout policy can run unattended.
+Legacy storage permits offline PIN hash attacks. Custom-board protected storage
+and authenticated boot require independent evidence. A compromised content process
+can still falsify playback telemetry or wake the display.
+
+### Restricted OS 1 developer image (ADR 0031)
+
+A separate dev-channel build requires password-protected local root sign-in.
+The shell and daemon wait for the root-owned activation file. The image does not
+run the LAN preview. Developer fixtures run without a device daemon and cannot
+change setup or owner state. Build credentials stay outside the repository and
+release builds reject the profile. Physical replacement of a legacy Pi SD card
+is outside the console gate.
+
 ## Out of scope, and why
 
-- **Physical attacks on a screen** beyond key theft (for example, replacing the SD card with our
-  image). Secure boot is hardware-dependent and is on the device roadmap.
+- **Invasive physical attacks and compromised signed runtime software.** Storage substitution and
+  cloning are now explicit CM5 acceptance goals, with controls still pending; legacy boards retain
+  this risk. Hardware identity authenticates a key, not the source/UI or runtime integrity.
 - **Customer-side content decisions.** What an organization chooses to show is theirs; the acceptable
   use policy and takedown process cover abuse.
+
+### Phone system controls (15 November 2026)
+
+Display mode commands require an organization owner/admin, live gateway delivery with a two-second expiry, and an independently unlocked daemon management session. Only the trusted shell changes KMS. Keep/revert binds to the original trial ID; the device restores automatically after fifteen seconds even if the phone, cloud or network fails. Content cannot publish trusted output receipts. Reset requests retain explicit phone consent and separate physical recovery confirmation. Telemetry exposes safe state only, never management bearers or PIN material. See ADR 0034.
