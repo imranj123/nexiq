@@ -1,0 +1,67 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "dev",
+      "displayName": "Window on a developer machine",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/dev",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "test",
+      "displayName": "Headless, with sanitizers (Linux, CI)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/test",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "NEXIQ_DRM": "OFF",
+        "NEXIQ_WINDOW": "OFF",
+        "NEXIQ_HEADLESS": "ON",
+        "NEXIQ_SANITIZE": "ON"
+      }
+    },
+    {
+      "name": "device",
+      "displayName": "DRM/KMS for the appliance",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/device",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "NEXIQ_ASSET_DIR": "/usr/share/nexiq-shell",
+        "NEXIQ_DRM": "ON",
+        "NEXIQ_WINDOW": "OFF",
+        "NEXIQ_HEADLESS": "ON",
+        "NEXIQ_PREVIEW": "ON",
+        "NEXIQ_TESTS": "OFF"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "dev", "configurePreset": "dev" },
+    { "name": "test", "configurePreset": "test" },
+    { "name": "device", "configurePreset": "device" }
+  ],
+  "testPresets": [
+    { "name": "dev", "configurePreset": "dev", "output": { "outputOnFailure": true } },
+    { "name": "test", "configurePreset": "test", "output": { "outputOnFailure": true } }
+  ],
+  "workflowPresets": [
+    {
+      "name": "dev",
+      "steps": [
+        { "type": "configure", "name": "dev" },
+        { "type": "build", "name": "dev" },
+        { "type": "test", "name": "dev" }
+      ]
+    },
+    {
+      "name": "test",
+      "steps": [
+        { "type": "configure", "name": "test" },
+        { "type": "build", "name": "test" },
+        { "type": "test", "name": "test" }
+      ]
+    }
+  ]
+}

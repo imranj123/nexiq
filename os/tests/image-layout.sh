@@ -76,6 +76,7 @@ assert_grep "$OV/usr/lib/systemd/system/nexiq-data-format.service" '^Before=syst
 assert_grep "$OV/usr/lib/systemd/system/nexiq-data-format.service" 'ExecStart=/bin/sh /usr/lib/nexiq/prepare-data\.sh$' 'unit runs prepare-data.sh'
 assert_grep "$PD" 'mkfs\.ext4 .*-E nodiscard' 'no discard on first-boot format'
 assert_grep "$PD" 'blkid -p -o value -s TYPE' 'formats only a partition with no filesystem TYPE'
+assert_grep "$PD" 'NEXIQ_DATA_INITIALIZED' 'previously initialized DATA requires local erase consent'
 assert_no_grep "$PD" 'rc" -eq 2'                'not blkid exit status (0 on any partition)'
 # Growing rewrites p4's entry only, without re-reading the busy disk.
 assert_grep "$PD" "sfdisk --no-reread --no-tell-kernel -q -N 4"  'grows p4 alone, keeping its start'
@@ -103,6 +104,7 @@ assert_grep "$PB" 'machine-id'            'machine-id generated per device, not 
 assert_grep "$PI" 'splash\.bmp'           'post-image builds the splash'
 assert_grep "$PI" 'NEXIQ_BOARD'           'post-image selects the board config.txt'
 assert_grep "$PI" 'rpi-firmware/config\.txt' 'board config.txt replaces the upstream one'
+assert_grep "$PI" 'BOARD_BASE%_os1'          'OS 1 variants select their physical board firmware files'
 assert_grep "$PI" 'genimage'              'post-image runs genimage'
 assert_grep "$PI" 'boot\.scr'             'boot script included in the boot partition'
 assert_grep "$PI" 'BMP3:'                 'splash written as an uncompressed BMP for U-Boot'

@@ -220,6 +220,7 @@ def main() -> int:
     ap.add_argument("--manifest", default=os.path.join(HERE, "files.txt"))
     ap.add_argument("--init", default=os.path.join(HERE, "init"))
     ap.add_argument("--readelf", default=os.environ.get("READELF", "readelf"))
+    ap.add_argument("--accounts", help="directory with passwd and group from the finished rootfs")
     args = ap.parse_args()
 
     a = Archive(args.target, args.readelf)
@@ -244,6 +245,9 @@ def main() -> int:
                     raise SystemExit(f"mk-recovery: nothing in the target matches {line}")
                 for m in matches:
                     a.add(m)
+    if args.accounts:
+        for name in ("passwd", "group"):
+            a.add_file_from(f"etc/{name}", os.path.join(args.accounts, name), 0o644)
     # The kernel runs /init and needs /dev/console before it does.
     a.add_file_from("init", args.init, 0o755)
     for d in ("dev", "proc", "sys", "run", "tmp", "data", "mnt/usb", "var"):

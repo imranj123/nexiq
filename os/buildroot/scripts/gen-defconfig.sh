@@ -20,6 +20,15 @@ BASE="configs/${UPSTREAM}_defconfig"
 FRAG="${EXT}/configs/nexiq_common.fragment"
 BOARD_FRAG="${EXT}/configs/nexiq_${BOARD}.fragment"
 OUT="${EXT}/configs/nexiq_${BOARD}_defconfig"
+# NEXIQ OS 1 boards (<board>_os1) take the board's own fragment, then the
+# OS 1 one, which swaps the Flutter player for the shell.
+OS1_FRAG=""
+case "$BOARD" in
+	*_os1)
+		OS1_FRAG="${EXT}/configs/nexiq_os1.fragment"
+		BOARD_FRAG="${EXT}/configs/nexiq_${BOARD%_os1}.fragment"
+		;;
+esac
 
 # The QEMU image is not a Pi image. Its fragment is the whole config; the
 # common fragment's firmware, U-Boot and VC4 drivers do not belong on virt.
@@ -40,7 +49,11 @@ trap 'rm -f "$MERGED"' EXIT
 cat "$BASE" "$FRAG" > "$MERGED"
 if [ -f "$BOARD_FRAG" ]; then
 	cat "$BOARD_FRAG" >> "$MERGED"
-	echo "applying per-board fragment: nexiq_${BOARD}.fragment"
+	echo "applying per-board fragment: $(basename "$BOARD_FRAG")"
+fi
+if [ -n "$OS1_FRAG" ]; then
+	cat "$OS1_FRAG" >> "$MERGED"
+	echo "applying the NEXIQ OS 1 fragment"
 fi
 
 make BR2_EXTERNAL="$EXT" BR2_DEFCONFIG="$MERGED" defconfig >/dev/null
@@ -67,6 +80,9 @@ if [ -f "$BOARD_FRAG" ]; then
 	# Also count "# BR2_X is not set" as an override: a variant fragment disables
 	# symbols the common fragment enables, and that is deliberate, not unmet.
 	OVERRIDDEN="$(grep -oE '^(# )?BR2_[A-Za-z0-9_]+' "$BOARD_FRAG" | sed 's/^# //' || true)"
+fi
+if [ -n "$OS1_FRAG" ]; then
+	OVERRIDDEN="$OVERRIDDEN $(grep -oE '^(# )?BR2_[A-Za-z0-9_]+' "$OS1_FRAG" | sed 's/^# //' || true)"
 fi
 
 is_overridden() {
@@ -103,7 +119,8 @@ check_fragment() {
 }
 
 check_fragment "$FRAG" yes
-check_fragment "$BOARD_FRAG"
+check_fragment "$BOARD_FRAG" "$([ -n "$OS1_FRAG" ] && echo yes || echo no)"
+[ -n "$OS1_FRAG" ] && check_fragment "$OS1_FRAG"
 
 if [ "$unmet" -gt 0 ]; then
 	echo "($unmet unmet — read the Config.in 'comment' lines for the missing deps)" >&2
@@ -116,9 +133,8 @@ echo "all fragment symbols present in the resolved .config"
 # caught by the test suite rather than by a surprising build. A symbol-presence
 # check cannot do this job: savedefconfig omits anything implied by a select, so
 # a legitimately-resolved symbol may simply be absent.
-if [ -f "$BOARD_FRAG" ]; then
-	cat "$FRAG" "$BOARD_FRAG" | sha256sum | cut -d' ' -f1 > "${EXT}/configs/.nexiq_${BOARD}.fragment-sha256"
-else
-	sha256sum "$FRAG" | cut -d' ' -f1 > "${EXT}/configs/.nexiq_${BOARD}.fragment-sha256"
-fi
+STAMPED=("$FRAG")
+[ -f "$BOARD_FRAG" ] && STAMPED+=("$BOARD_FRAG")
+[ -n "$OS1_FRAG" ] && STAMPED+=("$OS1_FRAG")
+cat "${STAMPED[@]}" | sha256sum | cut -d' ' -f1 > "${EXT}/configs/.nexiq_${BOARD}.fragment-sha256"
 echo "stamped ${EXT}/configs/.nexiq_${BOARD}.fragment-sha256"

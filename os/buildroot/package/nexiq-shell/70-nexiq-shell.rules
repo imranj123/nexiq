@@ -1,0 +1,2 @@
+# Start the shell the moment a DRM device appears (vc4 loads as a module).
+SUBSYSTEM=="drm", KERNEL=="card[0-9]", TAG+="systemd", ENV{SYSTEMD_WANTS}+="nexiq-shell.service"

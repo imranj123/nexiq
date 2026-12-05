@@ -31,6 +31,19 @@ fi
 # The quotes are needed: old hush splits the quoted list (RAUC's reference
 # script, which this follows).
 setenv nexiq_slot
+# A cloud request or a locally wired active-low recovery button bypasses
+# slot trials. The per-board GPIO must be configured with a pull-up.
+setenv nexiq_manual_recovery "${NEXIQ_RECOVERY}"
+if fatload mmc 0:1 ${loadaddr} nexiq-env.txt; then
+ env import -t ${loadaddr} ${filesize}
+fi
+if test -n "${nexiq_recovery_gpio}"; then
+ setenv nexiq_button
+ if gpio read nexiq_button ${nexiq_recovery_gpio}; then
+  if test "x${nexiq_button}" = "x0"; then setenv nexiq_manual_recovery 1; fi
+ fi
+fi
+if test "x${nexiq_manual_recovery}" != "x1"; then
 for BOOT_SLOT in "${BOOT_ORDER}"; do
 	if test "x${nexiq_slot}" != "x"; then
 		# a slot is already chosen
@@ -48,6 +61,7 @@ for BOOT_SLOT in "${BOOT_ORDER}"; do
 		fi
 	fi
 done
+fi
 
 # Take the running U-Boot's own defaults for everything it defines (-k keeps
 # what it doesn't: the slot state and fdt_addr), then save. Without this, a
@@ -63,9 +77,22 @@ saveenv
 # console is the debug UART ttyAMA10, not ttyAMA0. Imported after the save so
 # it is read from the boot files each time, never persisted.
 setenv nexiq_console "console=ttyAMA0,115200 console=tty1"
+setenv nexiq_firmware_hdmi
 setenv nexiq_quiet "quiet loglevel=0 logo.nologo vt.global_cursor_default=0 systemd.show_status=false"
 if fatload mmc 0:1 ${loadaddr} nexiq-env.txt; then
 	env import -t ${loadaddr} ${filesize}
+fi
+
+# The Pi firmware may have read the display's EDID before loading U-Boot.
+# Carry its HDMI mode hints into Linux. Never copy the rest of its command
+# line, which could conflict with the slot root, console or recovery flags.
+setenv nexiq_fw_video
+if test "x${nexiq_firmware_hdmi}" = x1 && fdt addr ${fdt_addr} && fdt get value nexiq_fw_args /chosen bootargs; then
+	for nexiq_arg in ${nexiq_fw_args}; do
+		if setexpr nexiq_hdmi sub '^video=HDMI-A-[12]:[0-9]+x[0-9]+[A-Za-z0-9@,=_-]*$' 'hdmi' "${nexiq_arg}" && test "x${nexiq_hdmi}" = xhdmi; then
+			setenv nexiq_fw_video "${nexiq_fw_video} ${nexiq_arg}"
+		fi
+	done
 fi
 
 # The MBR disk signature is the PARTUUID prefix; it must match disk-signature
@@ -92,7 +119,7 @@ if test -n "${nexiq_slot}"; then
 	if sqfsload mmc 0:${nexiq_part} ${kernel_addr_r} /boot/Image; then
 		setenv nexiq_pct 20
 		run nexiq_step
-		setenv bootargs "root=PARTUUID=${nexiq_partuuid_prefix}-0${nexiq_part} rootfstype=squashfs ro rootwait ${nexiq_console} ${nexiq_quiet} rauc.slot=${nexiq_slot}"
+		setenv bootargs "root=PARTUUID=${nexiq_partuuid_prefix}-0${nexiq_part} rootfstype=squashfs ro rootwait ${nexiq_console} ${nexiq_fw_video} ${nexiq_quiet} rauc.slot=${nexiq_slot}"
 		booti ${kernel_addr_r} - ${fdt_addr}
 	fi
 	# The attempt was already counted and saved: start again, and after
@@ -106,11 +133,24 @@ fi
 # initramfs live in the boot region (A/B-protected by boot-mbr-switch), not in
 # a slot. rauc.external tells RAUC it booted from neither slot, so it may
 # install into either; the counters stay at 0 until an install marks a slot.
-echo "NEXIQ: no bootable slot, starting recovery"
+setenv nexiq_reset_arg
+setenv nexiq_recovery_reason auto
+if test "x${nexiq_manual_recovery}" = x1; then
+	setenv nexiq_recovery_reason manual
+	echo "NEXIQ: starting requested recovery"
+else
+	echo "NEXIQ: no bootable slot, starting recovery"
+fi
+if test "x${NEXIQ_FACTORY_RESET}" = x1; then
+	setenv nexiq_reset_arg "nexiq.factory_reset=1"
+fi
 if fatload mmc 0:1 ${kernel_addr_r} recovery/Image; then
 	if fatload mmc 0:1 ${ramdisk_addr_r} recovery/initramfs.cpio.gz; then
-		setenv bootargs "${nexiq_console} rauc.external nexiq.recovery=1"
+		setenv bootargs "${nexiq_console} ${nexiq_fw_video} ${nexiq_quiet} rauc.external nexiq.recovery=1 nexiq.recovery_reason=${nexiq_recovery_reason} ${nexiq_reset_arg}"
 		booti ${kernel_addr_r} ${ramdisk_addr_r}:${filesize} ${fdt_addr}
 	fi
 fi
 echo "NEXIQ: recovery unavailable, halting"
+
+# A failed recovery never drops into an interactive bootloader shell.
+reset

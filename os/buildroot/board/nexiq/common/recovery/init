@@ -9,7 +9,7 @@
 #   - a signed bundle, left on DATA for recovery or on a USB stick, is
 #     installed with rauc, which marks the slot it wrote to boot next; then
 #     the unit reboots into it.
-# Cloud-pulled updates arrive with the OTA agent (P10).
+# The cloud worker resumes an independently approved signed rescue bundle.
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 
 mount -t proc proc /proc
@@ -17,31 +17,150 @@ mount -t sysfs sysfs /sys
 mount -t devtmpfs devtmpfs /dev
 mount -t tmpfs -o mode=0755 tmpfs /run
 mount -t tmpfs tmpfs /tmp
-mkdir -p /run/lock /var
+mkdir -p /run/lock /run/nexiq /var
+: >/run/nexiq/secure-element.lock
+chmod 0600 /run/nexiq/secure-element.lock
+if [ -f /usr/lib/nexiq/identity.env ]; then
+	set -a
+	. /usr/lib/nexiq/identity.env
+	set +a
+fi
+if [ -f /usr/lib/nexiq/data-security.env ]; then
+	set -a
+	. /usr/lib/nexiq/data-security.env
+	set +a
+fi
 ln -sf /run /var/run
 ln -sf /run/lock /var/lock
-exec </dev/console >/dev/console 2>&1
+exec </dev/console >>/run/nexiq/recovery-init.log 2>&1
+ln -sf /usr/bin/kmod /run/nexiq/modprobe
+
+screen() {
+	[ ! -e /run/nexiq/recovery-graphics ] || return 0
+	[ -c /dev/tty1 ] || return 0
+	printf '\033[0m\033[2J\033[?25l\033[5;10HNEXIQ OS  /  RECOVERY\033[8;10H%s\033[10;10H%s\n' "$1" "$2" >/dev/tty1
+}
+
+has_identity() {
+	mountpoint -q /data && { [ "${NEXIQ_IDENTITY:-software}" = secure-element ] || [ -f /data/nexiq/daemon/identity.key ]; }
+}
+
+start_recovery_ui() {
+	[ -x /usr/bin/nexiq-shell ] || return 0
+	: >/run/nexiq/recovery-graphics
+	(
+		# VC4 binds after its DDC adapter and HDMI codec are available.
+		# Recovery has no udev to load these platform drivers.
+		/run/nexiq/modprobe i2c-bcm2835
+		/run/nexiq/modprobe i2c-brcmstb
+		/run/nexiq/modprobe snd-soc-hdmi-codec
+		/run/nexiq/modprobe vc4
+		/run/nexiq/modprobe v3d
+		for attempt in 1 2 3 4 5; do
+			MESA_SHADER_CACHE_DISABLE=true /usr/bin/nexiq-shell --backend drm --recovery-status /run/nexiq
+			sleep 1
+		done
+		rm -f /run/nexiq/recovery-graphics
+		phase=
+		percent=0
+		[ ! -f /run/nexiq/recovery-status ] || read -r phase percent </run/nexiq/recovery-status
+		case "$phase" in
+			installing) screen "Restoring software · $percent%" "Keep the display connected to power." ;;
+			failed) screen "Recovery package could not be installed" "Check the package and try again." ;;
+			complete) screen "Software restored" "Restarting the display." ;;
+			restarting) screen "Restarting" "Keep the display connected to power." ;;
+			*)
+				if [ -f /run/nexiq/recovery-usb-only ]; then
+					screen "Display data unavailable" "Insert a signed USB bundle to repair software."
+				else
+					screen "Ready to restore software" "Insert a signed USB bundle or approve a rescue in NEXIQ."
+				fi
+				;;
+		esac
+	) >>/run/nexiq/recovery-display.log 2>&1 &
+}
 
 # Every console the kernel was given: the screen (tty1) and a serial cable.
 say() {
 	msg="NEXIQ recovery: $*"
+	echo "$msg"
 	consoles=$(cat /sys/class/tty/console/active 2>/dev/null)
-	[ -n "$consoles" ] || { echo "$msg"; return; }
-	for t in $consoles; do echo "$msg" >"/dev/$t"; done
+	for t in $consoles; do
+		[ "$t" = tty1 ] || echo "$msg" >"/dev/$t"
+	done
 }
-say "every slot failed to boot; starting recovery"
+if grep -qw 'nexiq.factory_reset=1' /proc/cmdline; then
+	say "starting factory reset confirmation"
+elif grep -qw 'nexiq.recovery_reason=manual' /proc/cmdline; then
+	: >/run/nexiq/recovery-manual
+	say "starting requested recovery"
+else
+	say "every slot failed to boot; starting recovery"
+fi
+[ -x /usr/bin/nexiq-shell ] || screen "Starting recovery" "Keep the display connected to power."
 
 # No RTC: until NTP, the clock starts at 1970, which fails every certificate
 # check. Start it at the build instead (post-build's clock-epoch).
 floor=$(stat -c %Y /usr/lib/clock-epoch 2>/dev/null || echo 0)
 [ "$(date +%s)" -lt "$floor" ] && date -s "@$floor" >/dev/null
 
-# DATA: identity, Wi-Fi profiles, update state. SD boot (as fw_env.config).
-if mount -t ext4 -o rw,noatime /dev/mmcblk0p4 /data; then
+# DATA links exist before decrypt/mount, independently of either root slot.
+mkdir -p /dev/disk/by-partuuid
+for n in 1 2 3 4; do ln -sf "../../mmcblk0p$n" "/dev/disk/by-partuuid/0e5f1c2a-0$n"; done
+data_device=/dev/mmcblk0p4
+# Factory reset is distinct from software repair. Wait for the local
+# confirmation before mounting DATA, bringing up networking or scanning USB.
+if grep -qw 'nexiq.factory_reset=1' /proc/cmdline; then
+	/run/nexiq/modprobe usbhid
+	[ ! -e /dev/watchdog ] || watchdog -t 10 -T 30 /dev/watchdog
+	while true; do
+		prompt="Type ERASE NEXIQ DATA to erase this display, or CANCEL to restart."
+		screen "Factory reset" "$prompt"
+		say "$prompt"
+		[ ! -c /dev/tty1 ] || printf '\033[13;10H> \033[?25h' >/dev/tty1
+		IFS= read -r consent </dev/console || { sleep 2; continue; }
+		case "$consent" in
+			CANCEL) ;;
+			'ERASE NEXIQ DATA')
+				if [ "${NEXIQ_IDENTITY:-software}" != software ] ||
+				   [ "${NEXIQ_DATA_SECURITY:-plaintext}" != plaintext ] ||
+				   ! /usr/lib/nexiq/recovery-recreate-data.sh "$consent" factory-reset; then
+					say "Factory reset could not finish."
+					continue
+				fi
+				say "Display data erased."
+				;;
+			*) continue ;;
+		esac
+		printf 'NEXIQ_FACTORY_RESET 0\nNEXIQ_RECOVERY 0\n' >/run/nexiq/factory-reset.env
+		if fw_setenv -s /run/nexiq/factory-reset.env; then
+			sync
+			umount /data 2>/dev/null
+			reboot -f
+		fi
+		screen "Could not clear the reset request" "Try CANCEL again."
+		say "Could not clear the reset request. Try CANCEL again."
+		sleep 3
+	done
+fi
+# The SD controller can finish enumerating partitions after /init starts.
+# Bound the wait so signed USB repair still works with missing storage.
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+	[ -b "$data_device" ] && break
+	sleep 0.5
+done
+if [ "${NEXIQ_DATA_SECURITY:-plaintext}" = cm5-luks2 ]; then
+	data_device=/dev/mapper/nexiq-data
+	/usr/lib/nexiq/unlock-data.sh || say 'encrypted DATA could not be unlocked; plaintext fallback refused'
+fi
+if mount -t ext4 -o rw,noatime "$data_device" /data; then
 	say "DATA mounted"
 else
 	say "no DATA partition; the unit cannot identify itself"
 fi
+# USB repair and its interface are available even without DATA or identity.
+if ! has_identity; then : >/run/nexiq/recovery-usb-only; fi
+start_recovery_ui
 
 # rauc finds the slots by PARTUUID (system.conf), and there is no udev here
 # to make those links: ...-02 is partition 2 of the card.
@@ -50,11 +169,13 @@ for id in $(sed -n 's|^device=/dev/disk/by-partuuid/||p' /etc/rauc/system.conf);
 	ln -sf "../../mmcblk0p${id##*-0}" "/dev/disk/by-partuuid/$id"
 done
 
-for m in brcmfmac lan78xx smsc95xx usb-storage uas vfat exfat; do
-	kmod modprobe "$m" 2>/dev/null
+for m in brcmfmac lan78xx smsc95xx usb-storage uas usbhid vfat exfat bluetooth hci_uart btbcm i2c-dev; do
+	/run/nexiq/modprobe "$m"
 done
 sleep 2
 ip link set lo up
+# No systemd here: keep the hardware watchdog active in recovery too.
+[ ! -e /dev/watchdog ] || watchdog -t 10 -T 30 /dev/watchdog
 
 # Ethernet, when there is a cable.
 for i in eth0 end0; do
@@ -63,35 +184,24 @@ for i in eth0 end0; do
 	udhcpc -b -i "$i" -s /usr/share/udhcpc/default.script >/dev/null 2>&1
 done
 
-# Wi-Fi: the newest client profile NetworkManager saved (keyfiles: ssid= in
-# [wifi], psk= in [wifi-security]). The unit's own setup network (mode=ap)
-# is not one to join.
-wifi_profile() {
-	best="" newest=0
-	for f in /data/nexiq/network-connections/*.nmconnection; do
-		[ -f "$f" ] && grep -q '^type=wifi' "$f" || continue
-		grep -q '^mode=ap' "$f" && continue
-		t=$(stat -c %Y "$f")
-		if [ "$t" -ge "$newest" ]; then best="$f" newest="$t"; fi
-	done
-	echo "$best"
-}
-p=$(wifi_profile)
-if [ -n "$p" ] && [ -e /sys/class/net/wlan0 ]; then
-	ssid=$(sed -n 's/^ssid=//p' "$p" | head -1)
-	psk=$(sed -n 's/^psk=//p' "$p" | head -1)
-	{
-		echo "ctrl_interface=/run/wpa_supplicant"
-		echo "network={"
-		echo "  ssid=\"$ssid\""
-		if [ -n "$psk" ]; then echo "  psk=\"$psk\""; else echo "  key_mgmt=NONE"; fi
-		echo "}"
-	} > /run/wpa.conf
-	chmod 600 /run/wpa.conf
-	ip link set wlan0 up
-	wpa_supplicant -B -i wlan0 -c /run/wpa.conf >/dev/null 2>&1 &&
-		udhcpc -b -i wlan0 -s /usr/share/udhcpc/default.script >/dev/null 2>&1
-	say "joining Wi-Fi \"$ssid\""
+# NetworkManager loads existing profiles and supports BLE-assisted Wi-Fi.
+# Volatile profiles are used until locally authorized DATA recreation.
+mkdir -p /run/nexiq/network-connections /run/dbus /var/lib/dbus /var/lib/NetworkManager
+if [ -x /usr/bin/nmcli ] && [ -x /usr/sbin/NetworkManager ]; then
+ profiles=/run/nexiq/network-connections
+ if mountpoint -q /data; then profiles=/data/nexiq/network-connections; fi
+ mkdir -p "$profiles"
+ printf '[main]\nplugins=keyfile\n[keyfile]\npath=%s\nunmanaged-devices=interface-name:eth0;interface-name:end0\n' "$profiles" >/run/nexiq/NetworkManager.conf
+ dbus-uuidgen --ensure=/var/lib/dbus/machine-id
+ dbus-daemon --system --fork
+ wpa_supplicant -u -B >/dev/null 2>&1
+ /usr/sbin/NetworkManager --no-daemon --config=/run/nexiq/NetworkManager.conf >/run/nexiq/network.log 2>&1 &
+ for bt in /usr/lib/bluetooth/bluetoothd /usr/libexec/bluetooth/bluetoothd; do
+  [ -x "$bt" ] || continue
+  "$bt" >/run/nexiq/bluetooth.log 2>&1 &
+  (sleep 3; nexiqd recovery-network) &
+  break
+ done
 fi
 
 # The cloud: nexiqd, as this unit.
@@ -100,13 +210,19 @@ if [ -f /usr/lib/nexiq/channel.env ]; then
 	. /usr/lib/nexiq/channel.env
 	set +a
 fi
-if [ -d /data/nexiq ]; then
-	mkdir -p /data/nexiq/daemon
-	(while true; do NEXIQ_DATA=/data/nexiq/daemon nexiqd recovery; sleep 10; done) &
+printf 'ready 0\n' >/run/nexiq/recovery-status
+if [ ! -f /run/nexiq/recovery-usb-only ]; then
+	screen "Ready to restore software" "Insert a signed USB bundle or approve a rescue in NEXIQ."
+	say "waiting for an approved cloud rescue or a signed USB bundle"
+	(while true; do NEXIQ_DATA=/data/nexiq/daemon nexiqd recovery; sleep 10; done) >>/run/nexiq/recovery-cloud.log 2>&1 &
+else
+ say "identity unavailable; local consent and re-pairing required before recreating DATA"
 fi
 
-# A development image opens a shell on the console; a release image doesn't.
-if grep -q '^VARIANT_ID=development' /usr/lib/os-release 2>/dev/null; then
+# The bench profile may open a root shell. Keep password-gated developer
+# images closed even when both normal slots have failed.
+if [ ! -f /usr/lib/nexiq/developer.enabled ] &&
+	grep -q '^VARIANT_ID=development' /usr/lib/os-release 2>/dev/null; then
 	(while true; do setsid sh -c 'exec sh </dev/console >/dev/console 2>&1'; done) &
 fi
 
@@ -117,36 +233,111 @@ fi
 # itself after the reboot. A refused bundle is not tried again.
 refused=/run/nexiq-refused
 : >"$refused"
-install_and_reboot() { # bundle -> returns only if refused
+install_and_reboot() (
 	key="$1 $(stat -c %s-%Y "$1")"
 	grep -qxF "$key" "$refused" && return 1
-	say "installing $1"
-	if rauc install "$1"; then
-		say "installed; rebooting into it"
+	nexiqd recovery-install "$1" >>/run/nexiq/recovery.log 2>&1
+	result=$?
+	if [ "$result" -eq 0 ]; then
 		case "$1" in /data/*) rm -f "$1" ;; esac
 		umount /mnt/usb 2>/dev/null
 		sync
 		umount /data 2>/dev/null
 		reboot -f
 	fi
-	say "the bundle was refused: $1"
+	[ "$result" -eq 75 ] && return 1
 	echo "$key" >>"$refused"
 	return 1
-}
+)
 
-say "waiting for an update: /data/nexiq/ota/recovery, or a USB stick with a *.raucb"
+recovery_action() (
+	exec 9>/run/nexiq/recovery-install.lock
+	flock -n 9 || exit 0
+	[ ! -f /run/nexiq/recovery-installed ] || exit 0
+	if [ "$1" = dismiss ]; then
+		if grep -qxE '(failed|recreate-failed|recreated) 0' /run/nexiq/recovery-status; then
+			printf 'ready 0\n' >/run/nexiq/recovery-status
+		fi
+		exit 0
+	fi
+	[ -f /run/nexiq/recovery-manual ] || exit 0
+	if ! fw_setenv NEXIQ_RECOVERY 0; then
+		printf 'restart-failed 0\n' >/run/nexiq/recovery-status
+		exit 1
+	fi
+	printf 'restarting 0\n' >/run/nexiq/recovery-status
+	sleep 1
+	sync
+	reboot -f
+)
+
+recreate_data() (
+	exec 9>/run/nexiq/recovery-install.lock
+	if ! flock -n 9 || [ -f /run/nexiq/recovery-installed ]; then
+		screen "Software repair in progress" "Wait for the repair to finish before changing display data."
+		exit 1
+	fi
+	[ -f /run/nexiq/recovery-usb-only ] || exit 0
+	printf 'recreating 0\n' >/run/nexiq/recovery-status
+	if ! /usr/lib/nexiq/recovery-recreate-data.sh "$1"; then
+		printf 'recreate-failed 0\n' >/run/nexiq/recovery-status
+		screen "Could not recreate display data" "Check the storage and try again."
+		exit 1
+	fi
+	sed -i 's|path=/run/nexiq/network-connections|path=/data/nexiq/network-connections|' /run/nexiq/NetworkManager.conf
+	nmcli general reload >/dev/null 2>&1 || true
+	mode=rescue
+	[ "${NEXIQ_IDENTITY:-software}" != secure-element ] || mode=recovery
+	rm -f /run/nexiq/recovery-usb-only
+	(while true; do NEXIQ_DATA=/data/nexiq/daemon nexiqd "$mode"; sleep 10; done) 9>&- >>/run/nexiq/recovery-cloud.log 2>&1 &
+	printf 'recreated 0\n' >/run/nexiq/recovery-status
+	screen "Display data recreated" "Use NEXIQ or a signed USB bundle to continue recovery."
+)
+
+# If graphics are unavailable, require the typed phrase on the local console.
+confirm_recreation() (
+	screen "Recreate display data?" "Type ERASE NEXIQ DATA to erase it, or CANCEL to return to recovery."
+	say "DATA recreation erases identity, Wi-Fi and cache. Type ERASE NEXIQ DATA or CANCEL."
+	[ ! -c /dev/tty1 ] || printf '\033[12;10HThis erases identity, Wi-Fi and saved content.\033[14;10H> \033[?25h' >/dev/tty1
+	while IFS= read -r consent; do
+		case "$consent" in
+			CANCEL) exit 0 ;;
+			'ERASE NEXIQ DATA') recreate_data "$consent"; exit $? ;;
+		esac
+	done </dev/console
+)
+
+recreation_prompted=
+media_ticks=0
 mkdir -p /mnt/usb
 while true; do
-	for b in /data/nexiq/ota/recovery/*.raucb; do
-		[ -f "$b" ] && install_and_reboot "$b"
+	if [ -f /run/nexiq/recovery-recreate-confirmed ]; then
+		[ ! -f /run/nexiq/recovery-graphics ] || recreate_data 'ERASE NEXIQ DATA'
+		rm -f /run/nexiq/recovery-recreate-confirmed
+	fi
+	if [ -f /run/nexiq/recovery-usb-only ] && [ ! -f /run/nexiq/recovery-graphics ] &&
+	   [ -z "$recreation_prompted" ]; then
+		recreation_prompted=1
+		confirm_recreation &
+	fi
+	for action in restart dismiss; do
+		[ -f "/run/nexiq/recovery-$action" ] || continue
+		recovery_action "$action"
+		rm -f "/run/nexiq/recovery-$action"
 	done
-	for dev in /dev/sd[a-z][0-9] /dev/sd[a-z]; do
-		[ -b "$dev" ] || continue
-		mount -o ro "$dev" /mnt/usb 2>/dev/null || continue
-		for b in /mnt/usb/*.raucb; do
+	if [ "$media_ticks" -eq 0 ]; then
+		for b in /data/nexiq/ota/recovery/*.raucb; do
 			[ -f "$b" ] && install_and_reboot "$b"
 		done
-		umount /mnt/usb
-	done
-	sleep 5
+		for dev in /dev/sd[a-z][0-9] /dev/sd[a-z]; do
+			[ -b "$dev" ] || continue
+			mount -o ro "$dev" /mnt/usb 2>/dev/null || continue
+			for b in /mnt/usb/*.raucb; do
+				[ -f "$b" ] && install_and_reboot "$b"
+			done
+			umount /mnt/usb
+		done
+	fi
+	media_ticks=$(( (media_ticks + 1) % 50 ))
+	sleep 0.1
 done

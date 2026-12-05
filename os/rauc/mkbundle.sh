@@ -3,7 +3,7 @@
 #
 #   mkbundle.sh --images DIR --target DIR (--out FILE.raucb | --out-dir DIR)
 #               [--version V] [--rootfs FILE] [--boot FILE | --no-boot]
-#               [--rauc BIN]
+#               [--rauc BIN] [--from-os0]
 #
 #   --images   Buildroot output/images (rootfs.squashfs, boot.vfat)
 #   --target   Buildroot output/target: compatible comes from its
@@ -13,6 +13,7 @@
 #   --rootfs   use this squashfs instead of the image's (test bundles)
 #   --boot     use this boot region image instead of the image's boot.vfat
 #   --no-boot  leave the boot region out: the update writes a rootfs slot only
+#   --from-os0 sign a full OS 1 build for the same board's OS 0 installer
 #
 # Signing (docs/adr/0009-ota-signing-pki.md), chosen by NEXIQ_SIGNING:
 #   dev     (default) the committed development signer, os/rauc/dev-keys.
@@ -30,6 +31,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 IMAGES="" TARGET="" OUT="" OUT_DIR="" VERSION="" ROOTFS="" BOOT="" NO_BOOT=0 RAUC=rauc
+FROM_OS0=0
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--images) IMAGES="$2"; shift 2 ;;
@@ -40,6 +42,7 @@ while [ $# -gt 0 ]; do
 		--rootfs) ROOTFS="$2"; shift 2 ;;
 		--boot) BOOT="$2"; shift 2 ;;
 		--no-boot) NO_BOOT=1; shift ;;
+		--from-os0) FROM_OS0=1; shift ;;
 		--rauc) RAUC="$2"; shift 2 ;;
 		*) echo "mkbundle: unknown argument $1" >&2; exit 2 ;;
 	esac
@@ -55,6 +58,23 @@ if [ -z "$VERSION" ]; then
 	VERSION="$(sed -n 's/^VERSION_ID="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$TARGET/usr/lib/os-release")"
 fi
 [ -n "$VERSION" ] || { echo "mkbundle: no version (os-release VERSION_ID or --version)" >&2; exit 1; }
+if [ "$FROM_OS0" = 1 ]; then
+	# Compatibility describes the system that installs this bundle. The
+	# installed root retains its OS 1 compatibility for subsequent updates.
+	case "$COMPATIBLE" in
+		nexiq-signage-rpi3_64_os1|nexiq-signage-rpizero2w_64_os1|nexiq-signage-rpi4_64_os1|nexiq-signage-rpi5_os1) ;;
+		*) echo "mkbundle: no OS 0 migration for $COMPATIBLE" >&2; exit 1 ;;
+	esac
+	if ! [[ "$VERSION" =~ ^1\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] ||
+	   ! grep -Fxq 'NEXIQ_OS_MAJOR=1' "$TARGET/usr/lib/os-release" ||
+	   ! grep -Fxq "VERSION_ID=\"$VERSION\"" "$TARGET/usr/lib/os-release" ||
+	   [ "$NO_BOOT" != 0 ] || [ -n "$ROOTFS" ] || [ -n "$BOOT" ] ||
+	   [ -e "$TARGET/usr/lib/nexiq/developer.enabled" ]; then
+		echo 'mkbundle: migration requires the unmodified boot and root images from an unattended OS 1 build' >&2
+		exit 1
+	fi
+	COMPATIBLE="${COMPATIBLE%_os1}"
+fi
 [ -n "$OUT" ] || OUT="$OUT_DIR/$COMPATIBLE-$VERSION.raucb"
 
 ROOTFS="${ROOTFS:-$IMAGES/rootfs.squashfs}"

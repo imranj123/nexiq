@@ -1,0 +1,1774 @@
+{
+  "B01": {
+    "name": "Firmware splash",
+    "screen": "boot",
+    "fixture": "still",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café"
+    }
+  },
+  "B02": {
+    "name": "Starting the system",
+    "screen": "boot",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café"
+    }
+  },
+  "B03": {
+    "name": "Developer console",
+    "artwork": "developer-console"
+  },
+  "S01": {
+    "name": "Find the display",
+    "screen": "setup.nearby",
+    "fixture": "default",
+    "state": {
+      "name": "NEXIQ-7F3A",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Set up with your phone",
+      "body": "Open the NEXIQ app and choose Set up a display. This display is ready to pair.",
+      "badge": "PAIR PHONE"
+    }
+  },
+  "S02": {
+    "name": "Connecting",
+    "screen": "setup.nearby",
+    "fixture": "connecting",
+    "state": {
+      "name": "NEXIQ-7F3A",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Connecting to your phone",
+      "body": "Keep the NEXIQ app open and stay near this display.",
+      "badge": "PAIR PHONE"
+    }
+  },
+  "S03": {
+    "name": "Verify code",
+    "screen": "setup.nearby",
+    "fixture": "code",
+    "state": {
+      "name": "NEXIQ-7F3A",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Check the code",
+      "body": "Confirm in the app when both codes match.",
+      "badge": "VERIFY CODE"
+    }
+  },
+  "S04": {
+    "name": "Phone takes over",
+    "screen": "setup.nearby",
+    "fixture": "phone-paired",
+    "state": {
+      "name": "NEXIQ-7F3A",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Finish on your phone",
+      "body": "Connect this display to Wi-Fi and add it to your organization in the app.",
+      "badge": "WI-FI"
+    }
+  },
+  "S05": {
+    "name": "Wi-Fi connected",
+    "screen": "setup.nearby",
+    "fixture": "online",
+    "state": {
+      "name": "NEXIQ-7F3A",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Online. One step left.",
+      "body": "Add this display to your organization in the app.",
+      "badge": "ADD TO ORGANIZATION"
+    }
+  },
+  "S06": {
+    "name": "Enrollment complete",
+    "screen": "setup.nearby",
+    "fixture": "all-set",
+    "state": {
+      "name": "NEXIQ-7F3A",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Front Counter is ready",
+      "body": "Added to Harbour Café. Your assigned program starts next.",
+      "badge": ""
+    }
+  },
+  "S07": {
+    "name": "Pairing paused",
+    "screen": "setup.nearby",
+    "fixture": "locked",
+    "state": {
+      "name": "NEXIQ-7F3A",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Pairing is paused",
+      "body": "Too many codes didn’t match. Wait, or use another setup method.",
+      "badge": "PAIR PHONE"
+    }
+  },
+  "S08": {
+    "name": "Choose another method",
+    "screen": "setup.chooser",
+    "fixture": "with-phone",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Other ways to set up",
+      "body": "Use a phone on the setup network, or set the basics with a remote or keyboard.",
+      "badge": "PAIR PHONE",
+      "initial_focus": "Set Up with Device"
+    }
+  },
+  "S09": {
+    "name": "Region",
+    "screen": "setup.region",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Choose your region",
+      "body": "This sets time zone and regional defaults.",
+      "badge": "REGION",
+      "items": [
+        {
+          "label": "United Kingdom"
+        },
+        {
+          "label": "Sri Lanka"
+        },
+        {
+          "label": "United States"
+        },
+        {
+          "label": "United Arab Emirates"
+        },
+        {
+          "label": "Singapore"
+        }
+      ],
+      "initial_focus": "Sri Lanka",
+      "picked": "Sri Lanka"
+    }
+  },
+  "S10": {
+    "name": "Language",
+    "screen": "setup.language",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Choose a language",
+      "body": "Used for system screens. Customer content keeps its own language.",
+      "badge": "LANGUAGE",
+      "items": [
+        {
+          "label": "English (United Kingdom)"
+        },
+        {
+          "label": "Deutsch"
+        },
+        {
+          "label": "Français"
+        },
+        {
+          "label": "العربية"
+        },
+        {
+          "label": "日本語"
+        }
+      ],
+      "initial_focus": "English (United Kingdom)",
+      "picked": "English (United Kingdom)"
+    }
+  },
+  "S11": {
+    "name": "Starting setup network",
+    "screen": "setup.pair",
+    "fixture": "starting",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Preparing the setup network",
+      "body": "Stay on this screen while the display creates a temporary network.",
+      "badge": "PAIR PHONE"
+    }
+  },
+  "S12": {
+    "name": "Join setup network",
+    "screen": "setup.pair",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Connect your phone",
+      "body": "Scan the code in the NEXIQ app, or join the network below and enter the PIN.",
+      "badge": "PAIR PHONE",
+      "ssid": "NEXIQ-7F3A",
+      "pin": "4817 2290",
+      "psk": "fixture-pass",
+      "url": "nexiq://setup?device=review&ssid=NEXIQ-7F3A&pin=48172290"
+    }
+  },
+  "S13": {
+    "name": "Waiting for Wi-Fi",
+    "screen": "setup.wifi",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Connect this display to Wi-Fi",
+      "body": "Choose the venue’s network in the NEXIQ app.",
+      "badge": "WI-FI"
+    }
+  },
+  "S14": {
+    "name": "Fallback software check",
+    "screen": "setup.update",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Software update",
+      "body": "Version 1.0.1 is available. You can install it later.",
+      "badge": "SOFTWARE"
+    }
+  },
+  "S15": {
+    "name": "Name and keyboard",
+    "screen": "setup.name",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Name this display",
+      "body": "Use a name your team will recognise in the fleet, like a location.",
+      "badge": "DISPLAY NAME",
+      "initial_focus": "key:q",
+      "shifted": true
+    }
+  },
+  "S16": {
+    "name": "Add by code",
+    "screen": "setup.add",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Add this display",
+      "body": "In the NEXIQ app, choose Add with code and enter the code shown here.",
+      "badge": "ADD TO ORGANIZATION",
+      "code": "A6K2",
+      "expiry_label": "Expires in 9 min"
+    }
+  },
+  "S17": {
+    "name": "Code unavailable",
+    "screen": "setup.add",
+    "fixture": "offline",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Waiting for a connection",
+      "body": "Connect this display to a network to get a code.",
+      "badge": "ADD TO ORGANIZATION"
+    }
+  },
+  "P01": {
+    "name": "Assigned program",
+    "artwork": "program"
+  },
+  "P02": {
+    "name": "Menu and widgets",
+    "artwork": "zones"
+  },
+  "P03": {
+    "name": "No program assigned",
+    "screen": "content.empty",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Ready for content",
+      "copy": "Assign a program to Front Counter in the NEXIQ app.",
+      "foot": "Harbour Café  ·  Display 01"
+    }
+  },
+  "P04": {
+    "name": "Content unavailable",
+    "preview_only": true,
+    "screen": "content.empty",
+    "fixture": "unavailable",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Content is unavailable",
+      "copy": "This display will retry automatically. Check the assigned program in NEXIQ.",
+      "foot": "Next retry in 30 s"
+    }
+  },
+  "P05": {
+    "name": "Content updating",
+    "artwork": "program",
+    "screen": "notice",
+    "fixture": "updating",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café"
+    }
+  },
+  "P06": {
+    "name": "Offline playback",
+    "artwork": "program",
+    "screen": "notice",
+    "fixture": "offline",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café"
+    }
+  },
+  "P07": {
+    "name": "Restarting content",
+    "artwork": "program",
+    "screen": "notice",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café"
+    }
+  },
+  "P08": {
+    "name": "Low power",
+    "artwork": "program",
+    "screen": "notice",
+    "fixture": "low-power",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café"
+    }
+  },
+  "H01": {
+    "name": "Service overlay",
+    "artwork": "program",
+    "screen": "home",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café  ·  Display 01",
+      "rows": [
+        {
+          "label": "Playback",
+          "icon": "play",
+          "value": "Healthy",
+          "healthy": true
+        },
+        {
+          "label": "Network",
+          "icon": "wifi",
+          "value": "Online",
+          "healthy": true
+        },
+        {
+          "label": "Cloud",
+          "icon": "cloud",
+          "value": "Synced 09:41",
+          "healthy": false
+        },
+        {
+          "label": "Output",
+          "icon": "display",
+          "value": "HDMI 1  ·  1080p60",
+          "healthy": false
+        },
+        {
+          "label": "Storage",
+          "icon": "storage",
+          "value": "12.2 GB free",
+          "healthy": false
+        },
+        {
+          "label": "Settings",
+          "icon": "settings",
+          "value": "",
+          "healthy": false
+        }
+      ],
+      "initial_focus": "Playback"
+    }
+  },
+  "H02": {
+    "name": "Service strip",
+    "artwork": "program",
+    "screen": "strip",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "rows": [
+        {
+          "label": "Network",
+          "icon": "wifi",
+          "value": "Online",
+          "healthy": true
+        },
+        {
+          "label": "Output",
+          "icon": "display",
+          "value": "HDMI 1  ·  1080p60",
+          "healthy": false
+        },
+        {
+          "label": "Identify",
+          "icon": "identify",
+          "value": "Flash name on screen",
+          "healthy": false
+        },
+        {
+          "label": "Restart content",
+          "icon": "restart",
+          "value": "Keeps last frame",
+          "healthy": false
+        }
+      ],
+      "initial_focus": "Identify"
+    }
+  },
+  "H03": {
+    "name": "Playback",
+    "artwork": "program",
+    "screen": "service.playback",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "rows": [
+        {
+          "label": "Current program",
+          "icon": "play",
+          "value": "Morning service",
+          "healthy": false
+        },
+        {
+          "label": "Next at 11:30",
+          "icon": "clock",
+          "value": "Lunch menu",
+          "healthy": false
+        },
+        {
+          "label": "Playback",
+          "icon": "check",
+          "value": "Healthy",
+          "healthy": true
+        },
+        {
+          "label": "Dropped frames",
+          "icon": "display",
+          "value": "0 in 24 h",
+          "healthy": false
+        }
+      ],
+      "initial_focus": "Current program",
+      "until": "Morning service  ·  Scheduled"
+    }
+  },
+  "T01": {
+    "name": "Settings overview",
+    "screen": "settings.page",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "page": "root",
+      "crumb": "Settings",
+      "title": "Settings",
+      "hint": "Name, language, region and time for this display.",
+      "icon": "settings",
+      "groups": [
+        [
+          {
+            "label": "General",
+            "icon": "settings",
+            "value": "Front Counter",
+            "healthy": false
+          },
+          {
+            "label": "Network",
+            "icon": "wifi",
+            "value": "Connected",
+            "healthy": true
+          },
+          {
+            "label": "Display",
+            "icon": "display",
+            "value": "HDMI 1  ·  1080p60",
+            "healthy": false
+          },
+          {
+            "label": "Content",
+            "icon": "play",
+            "value": "Morning service",
+            "healthy": false
+          },
+          {
+            "label": "Account",
+            "icon": "phone",
+            "value": "Harbour Café",
+            "healthy": false
+          },
+          {
+            "label": "System",
+            "icon": "download",
+            "value": "Up to date",
+            "healthy": true
+          }
+        ]
+      ],
+      "initial_focus": "Display"
+    }
+  },
+  "T02": {
+    "name": "General",
+    "screen": "settings.page",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "page": "T02",
+      "crumb": "Settings / General",
+      "title": "General",
+      "hint": "Name, language, region and time for this display.",
+      "icon": "settings",
+      "groups": [
+        [
+          {
+            "label": "Display name",
+            "icon": "settings",
+            "value": "Front Counter",
+            "healthy": false
+          },
+          {
+            "label": "Region",
+            "icon": "globe",
+            "value": "Sri Lanka",
+            "healthy": false
+          },
+          {
+            "label": "Language",
+            "icon": "language",
+            "value": "English",
+            "healthy": false
+          },
+          {
+            "label": "Time zone",
+            "icon": "clock",
+            "value": "Asia/Colombo",
+            "healthy": false
+          },
+          {
+            "label": "About",
+            "icon": "info",
+            "value": "NEXIQ OS 1",
+            "healthy": false
+          }
+        ]
+      ],
+      "initial_focus": "Display name"
+    }
+  },
+  "T03": {
+    "name": "Edit display name",
+    "screen": "settings.name",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "field": "Front Counter",
+      "initial_focus": "key:q",
+      "shifted": true
+    }
+  },
+  "T04": {
+    "name": "Network status",
+    "screen": "settings.page",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "page": "T04",
+      "crumb": "Settings / Network",
+      "title": "Network",
+      "hint": "How this display reaches the NEXIQ cloud.",
+      "icon": "wifi",
+      "groups": [
+        [
+          {
+            "label": "Wi-Fi",
+            "icon": "wifi",
+            "value": "Harbour-Guest",
+            "healthy": false
+          },
+          {
+            "label": "NEXIQ cloud",
+            "icon": "cloud",
+            "value": "Connected",
+            "healthy": true
+          },
+          {
+            "label": "IP address",
+            "icon": "info",
+            "value": "192.168.1.8",
+            "healthy": false
+          },
+          {
+            "label": "Ethernet",
+            "icon": "globe",
+            "value": "Not connected",
+            "healthy": false
+          },
+          {
+            "label": "Change Wi-Fi",
+            "icon": "phone",
+            "value": "Owner approval",
+            "healthy": false
+          }
+        ]
+      ],
+      "initial_focus": "Wi-Fi"
+    }
+  },
+  "T05": {
+    "name": "Change Wi-Fi",
+    "screen": "settings.page",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "presentation": "handoff",
+      "crumb": "Settings / Network",
+      "title": "Change Wi-Fi",
+      "hint": "Scan with the NEXIQ app to send new network details to this display.",
+      "icon": "wifi",
+      "qr": "nexiq://setup?device=review&nonce=fixture",
+      "page": "T05",
+      "groups": [
+        []
+      ],
+      "initial_focus": ""
+    }
+  },
+  "T06": {
+    "name": "Account",
+    "screen": "settings.page",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "page": "T06",
+      "crumb": "Settings / Account",
+      "title": "Account",
+      "hint": "Organization, enrollment and owner access.",
+      "icon": "phone",
+      "groups": [
+        [
+          {
+            "label": "Organization",
+            "icon": "phone",
+            "value": "Harbour Café",
+            "healthy": false
+          },
+          {
+            "label": "Enrollment",
+            "icon": "check",
+            "value": "Active",
+            "healthy": true
+          },
+          {
+            "label": "Display ID",
+            "icon": "info",
+            "value": "NEXIQ-7F3A",
+            "healthy": false
+          },
+          {
+            "label": "Management",
+            "icon": "lock",
+            "value": "Locked",
+            "healthy": false
+          }
+        ]
+      ],
+      "initial_focus": "Organization"
+    }
+  },
+  "T07": {
+    "name": "Service overlay settings",
+    "screen": "settings.page",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "page": "T07",
+      "crumb": "Settings / Content",
+      "title": "Service overlay",
+      "hint": "How the service overlay behaves over customer content.",
+      "icon": "play",
+      "groups": [
+        [
+          {
+            "label": "Overlay access",
+            "icon": "home",
+            "value": "Remote and app",
+            "healthy": false
+          },
+          {
+            "label": "System notices",
+            "icon": "info",
+            "value": "Operator only",
+            "healthy": false
+          },
+          {
+            "label": "Changes",
+            "icon": "lock",
+            "value": "Owner approval",
+            "healthy": false
+          },
+          {
+            "label": "Auto-close",
+            "icon": "clock",
+            "value": "After 30 s",
+            "healthy": false
+          }
+        ]
+      ],
+      "initial_focus": "System notices"
+    }
+  },
+  "T08": {
+    "name": "System",
+    "screen": "settings.page",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "page": "T08",
+      "crumb": "Settings / System",
+      "title": "System",
+      "hint": "Software, power and details for support.",
+      "icon": "download",
+      "groups": [
+        [
+          {
+            "label": "Software update",
+            "icon": "download",
+            "value": "Up to date",
+            "healthy": true
+          },
+          {
+            "label": "Management",
+            "icon": "lock",
+            "value": "Locked",
+            "healthy": false
+          },
+          {
+            "label": "Power schedule",
+            "icon": "calendar",
+            "value": "07:00–23:00",
+            "healthy": false
+          },
+          {
+            "label": "About this display",
+            "icon": "info",
+            "value": "OS 1.0.0",
+            "healthy": false
+          },
+          {
+            "label": "Power options",
+            "icon": "power",
+            "value": "",
+            "healthy": false
+          }
+        ]
+      ],
+      "initial_focus": "Power schedule"
+    }
+  },
+  "T09": {
+    "name": "About",
+    "screen": "settings.page",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "page": "T09",
+      "crumb": "Settings / General / About",
+      "title": "About",
+      "hint": "Model, software and identifiers a support call asks for.",
+      "icon": "settings",
+      "groups": [
+        [
+          {
+            "label": "Model",
+            "icon": "display",
+            "value": "Raspberry Pi 3 B+",
+            "healthy": false
+          },
+          {
+            "label": "Software",
+            "icon": "settings",
+            "value": "NEXIQ OS 1.0.0",
+            "healthy": false
+          },
+          {
+            "label": "Storage",
+            "icon": "storage",
+            "value": "12.2 GB free",
+            "healthy": false
+          },
+          {
+            "label": "Uptime",
+            "icon": "clock",
+            "value": "6 days 4 h",
+            "healthy": false
+          },
+          {
+            "label": "Display ID",
+            "icon": "info",
+            "value": "NEXIQ-7F3A",
+            "healthy": false
+          }
+        ]
+      ],
+      "initial_focus": "Software"
+    }
+  },
+  "T10": {
+    "name": "Display outputs",
+    "preview_only": true,
+    "screen": "settings.page",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "page": "T10",
+      "crumb": "Settings / Display",
+      "title": "Display",
+      "hint": "Outputs, resolution and rotation for each screen.",
+      "icon": "display",
+      "groups": [
+        [
+          {
+            "label": "HDMI 1",
+            "icon": "display",
+            "value": "Connected  ·  Control",
+            "healthy": false
+          },
+          {
+            "label": "HDMI 2",
+            "icon": "display",
+            "value": "Connected",
+            "healthy": true
+          },
+          {
+            "label": "Identify outputs",
+            "icon": "identify",
+            "value": "",
+            "healthy": false
+          },
+          {
+            "label": "Playback mode",
+            "icon": "settings",
+            "value": "Mirrored",
+            "healthy": false
+          },
+          {
+            "label": "Rotation",
+            "icon": "restart",
+            "value": "Landscape",
+            "healthy": false
+          }
+        ]
+      ],
+      "initial_focus": "Identify outputs"
+    }
+  },
+  "T11": {
+    "name": "Output settings",
+    "preview_only": true,
+    "screen": "settings.page",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "page": "T11",
+      "crumb": "Settings / Display / HDMI 2",
+      "title": "HDMI 2",
+      "hint": "Mode, rotation and program for this output.",
+      "icon": "display",
+      "groups": [
+        [
+          {
+            "label": "Resolution",
+            "icon": "display",
+            "value": "Automatic",
+            "healthy": false
+          },
+          {
+            "label": "Rotation",
+            "icon": "restart",
+            "value": "Portrait",
+            "healthy": false
+          },
+          {
+            "label": "Program",
+            "icon": "play",
+            "value": "Lunch menu",
+            "healthy": false
+          },
+          {
+            "label": "Use for system screens",
+            "icon": "home",
+            "value": "",
+            "healthy": false
+          }
+        ]
+      ],
+      "initial_focus": "Resolution"
+    }
+  },
+  "T12": {
+    "name": "Display mode test",
+    "preview_only": true,
+    "screen": "settings.page",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "presentation": "dialog",
+      "title": "Keep this display mode?",
+      "body": "The previous mode comes back in 15 seconds unless you keep it.",
+      "badge": "DISPLAY TEST",
+      "tone": "",
+      "actions": [
+        {
+          "label": "Keep mode"
+        },
+        {
+          "label": "Revert now",
+          "danger": false
+        }
+      ],
+      "initial_focus": "Keep mode",
+      "progress": 0.67,
+      "countdown": "Reverting in 10 s"
+    }
+  },
+  "T13": {
+    "name": "Save pending",
+    "screen": "settings.page",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "page": "T13",
+      "crumb": "Settings / General",
+      "title": "General",
+      "hint": "Name, language, region and time for this display.",
+      "icon": "settings",
+      "groups": [
+        [
+          {
+            "label": "Display name",
+            "icon": "settings",
+            "value": "Saving…",
+            "healthy": false
+          },
+          {
+            "label": "Region",
+            "icon": "globe",
+            "value": "Sri Lanka",
+            "healthy": false
+          },
+          {
+            "label": "Language",
+            "icon": "language",
+            "value": "English",
+            "healthy": false
+          }
+        ]
+      ],
+      "initial_focus": "Display name"
+    }
+  },
+  "T14": {
+    "name": "Save failed",
+    "screen": "settings.page",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "presentation": "dialog",
+      "title": "Couldn’t save the change",
+      "body": "Front Counter is still the display name.",
+      "badge": "SETTINGS",
+      "tone": "warn",
+      "actions": [
+        {
+          "label": "Try again"
+        },
+        {
+          "label": "Back",
+          "danger": false
+        }
+      ],
+      "initial_focus": "Try again"
+    }
+  },
+  "M01": {
+    "name": "Owner approval",
+    "screen": "management",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Unlock management",
+      "hint": "Approve this request in the NEXIQ app. A service PIN also works offline when one is set.",
+      "qr": "nexiq://manage?device=review&nonce=fixture",
+      "initial_focus": "Use service PIN",
+      "expires": "1:54"
+    }
+  },
+  "M02": {
+    "name": "Enter service PIN",
+    "screen": "management",
+    "fixture": "pin",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Enter service PIN",
+      "hint": "Use the remote to enter the eight-digit PIN for this display.",
+      "initial_focus": "pin:5",
+      "digits": 4
+    }
+  },
+  "M03": {
+    "name": "PIN cooldown",
+    "screen": "management",
+    "fixture": "cooldown",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Try again later",
+      "message": "Too many attempts. Try again in 15 minutes, or approve from the app.",
+      "initial_focus": "Back"
+    }
+  },
+  "M04": {
+    "name": "Management unlocked",
+    "screen": "settings.page",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "page": "M04",
+      "crumb": "Settings / Account / Management",
+      "title": "Management",
+      "hint": "Organization, enrollment and owner access.",
+      "icon": "phone",
+      "groups": [
+        [
+          {
+            "label": "Session",
+            "icon": "check",
+            "value": "Unlocked  ·  14 min left",
+            "healthy": false
+          },
+          {
+            "label": "Service PIN",
+            "icon": "lock",
+            "value": "Configured",
+            "healthy": false
+          },
+          {
+            "label": "Lock management",
+            "icon": "power",
+            "value": "",
+            "healthy": false
+          }
+        ]
+      ],
+      "initial_focus": "Lock management"
+    }
+  },
+  "M05": {
+    "name": "Set or replace PIN",
+    "screen": "management",
+    "fixture": "configure",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Set service PIN",
+      "hint": "Choose an eight-digit PIN, then enter it again to confirm.",
+      "initial_focus": "pin:5",
+      "digits": 4
+    }
+  },
+  "U01": {
+    "name": "Software is current",
+    "screen": "settings.page",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "page": "U01",
+      "crumb": "Settings / System",
+      "title": "Software update",
+      "hint": "Software, power and details for support.",
+      "icon": "download",
+      "groups": [
+        [
+          {
+            "label": "Installed",
+            "icon": "check",
+            "value": "OS 1.0.0",
+            "healthy": false
+          },
+          {
+            "label": "Install window",
+            "icon": "clock",
+            "value": "02:00–04:00",
+            "healthy": false
+          },
+          {
+            "label": "Last checked",
+            "icon": "calendar",
+            "value": "Today 06:00",
+            "healthy": false
+          },
+          {
+            "label": "Check for update",
+            "icon": "download",
+            "value": "",
+            "healthy": false
+          }
+        ]
+      ],
+      "initial_focus": "Check for update"
+    }
+  },
+  "U02": {
+    "name": "Update available",
+    "screen": "settings.page",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "page": "U02",
+      "crumb": "Settings / System / NEXIQ OS 1.0.1",
+      "title": "Update available",
+      "hint": "Software, power and details for support.",
+      "icon": "download",
+      "groups": [
+        [
+          {
+            "label": "What’s new",
+            "icon": "info",
+            "value": "View details",
+            "healthy": false
+          },
+          {
+            "label": "Download now",
+            "icon": "download",
+            "value": "",
+            "healthy": false
+          },
+          {
+            "label": "Install window",
+            "icon": "clock",
+            "value": "02:00–04:00",
+            "healthy": false
+          }
+        ]
+      ],
+      "initial_focus": "What’s new"
+    }
+  },
+  "U03": {
+    "name": "Downloading",
+    "artwork": "program",
+    "screen": "notice",
+    "fixture": "download",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café"
+    }
+  },
+  "U04": {
+    "name": "Waiting for install window",
+    "screen": "settings.page",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "page": "U04",
+      "crumb": "Settings / System / NEXIQ OS 1.0.1",
+      "title": "Ready to install",
+      "hint": "Software, power and details for support.",
+      "icon": "download",
+      "groups": [
+        [
+          {
+            "label": "Scheduled window",
+            "icon": "clock",
+            "value": "02:00–04:00",
+            "healthy": false
+          },
+          {
+            "label": "Package verification",
+            "icon": "check",
+            "value": "Passed",
+            "healthy": true
+          },
+          {
+            "label": "Install now",
+            "icon": "lock",
+            "value": "Owner approval",
+            "healthy": false
+          }
+        ]
+      ],
+      "initial_focus": "Scheduled window"
+    }
+  },
+  "U05": {
+    "name": "Installing",
+    "screen": "power",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Installing update",
+      "words": "Keep this display connected to power.",
+      "badge": "NEXIQ OS 1.0.1",
+      "graphic": "brand",
+      "moving": false,
+      "progress": 0.65
+    }
+  },
+  "U06": {
+    "name": "Confirming",
+    "screen": "power",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Finishing update",
+      "words": "Checking that the display is ready to play.",
+      "badge": "HEALTH CHECK",
+      "graphic": "brand",
+      "moving": false,
+      "progress": 0.91
+    }
+  },
+  "U07": {
+    "name": "Update rolled back",
+    "screen": "settings.page",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "presentation": "dialog",
+      "title": "Previous version restored",
+      "body": "The update didn’t finish. This display is back on its working version and playing.",
+      "badge": "SOFTWARE UPDATE",
+      "tone": "warn",
+      "actions": [
+        {
+          "label": "Done"
+        }
+      ],
+      "initial_focus": "Done"
+    }
+  },
+  "U08": {
+    "name": "Power options",
+    "artwork": "program",
+    "screen": "settings.page",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "presentation": "service",
+      "title": "Power",
+      "hint": "Owner session active",
+      "groups": [
+        [
+          {
+            "label": "Sleep display",
+            "icon": "power",
+            "value": "",
+            "healthy": false
+          },
+          {
+            "label": "Restart display",
+            "icon": "restart",
+            "value": "",
+            "healthy": false
+          },
+          {
+            "label": "Shut down",
+            "icon": "power",
+            "value": "",
+            "healthy": false
+          },
+          {
+            "label": "Power schedule",
+            "icon": "calendar",
+            "value": "07:00–23:00",
+            "healthy": false
+          }
+        ]
+      ],
+      "initial_focus": "Sleep display"
+    }
+  },
+  "U09": {
+    "name": "Confirm restart or shutdown",
+    "screen": "settings.page",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "presentation": "dialog",
+      "title": "Restart this display?",
+      "body": "Playback resumes automatically. This takes about a minute.",
+      "badge": "POWER",
+      "tone": "",
+      "actions": [
+        {
+          "label": "Cancel"
+        },
+        {
+          "label": "Restart display",
+          "danger": false
+        }
+      ],
+      "initial_focus": "Cancel",
+      "icon": "restart"
+    }
+  },
+  "U10": {
+    "name": "Power transition",
+    "screen": "power",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Restarting",
+      "words": "Your program resumes when the display starts.",
+      "badge": "RESTART",
+      "graphic": "brand",
+      "moving": false,
+      "progress": 0.35
+    }
+  },
+  "U11": {
+    "name": "Sleeping",
+    "screen": "sleep",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café"
+    }
+  },
+  "U12": {
+    "name": "Upgrading from OS 0",
+    "preview_only": true,
+    "screen": "power",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Moving to NEXIQ OS 1",
+      "words": "Enrollment, schedule and saved content carry over.",
+      "badge": "OS 0 → OS 1",
+      "graphic": "brand",
+      "moving": false,
+      "progress": 0.4
+    }
+  },
+  "R01": {
+    "name": "Recovery menu",
+    "preview_only": true,
+    "screen": "settings.page",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "page": "R01",
+      "crumb": "Service mode",
+      "title": "Display recovery",
+      "hint": "Owner-authorised. A software restore keeps identity and content.",
+      "icon": "restart",
+      "groups": [
+        [
+          {
+            "label": "Restart normally",
+            "icon": "restart",
+            "value": "",
+            "healthy": false
+          },
+          {
+            "label": "Restore signed software",
+            "icon": "download",
+            "value": "Keeps device data",
+            "healthy": false
+          },
+          {
+            "label": "Recovery log",
+            "icon": "info",
+            "value": "",
+            "healthy": false
+          },
+          {
+            "label": "Factory reset",
+            "icon": "power",
+            "value": "Erases device data",
+            "healthy": false
+          }
+        ]
+      ],
+      "initial_focus": "Restart normally"
+    }
+  },
+  "R02": {
+    "name": "Restore in progress",
+    "preview_only": true,
+    "screen": "power",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Restoring software",
+      "words": "Keep this display connected to power.",
+      "badge": "RECOVERY",
+      "graphic": "brand",
+      "moving": false,
+      "progress": 0.58
+    }
+  },
+  "R03": {
+    "name": "Recovery package rejected",
+    "preview_only": true,
+    "screen": "settings.page",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "presentation": "dialog",
+      "title": "Recovery package rejected",
+      "body": "Use a signed recovery package made for this display model.",
+      "badge": "RECOVERY",
+      "tone": "warn",
+      "actions": [
+        {
+          "label": "Back to recovery"
+        }
+      ],
+      "initial_focus": "Back to recovery"
+    }
+  },
+  "R04": {
+    "name": "Confirm factory reset",
+    "preview_only": true,
+    "screen": "settings.page",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "presentation": "dialog",
+      "title": "Erase this display?",
+      "body": "This removes its identity, settings and saved content. It will need setting up again.",
+      "badge": "FACTORY RESET",
+      "tone": "bad",
+      "actions": [
+        {
+          "label": "Cancel"
+        },
+        {
+          "label": "Erase display",
+          "danger": true
+        }
+      ],
+      "initial_focus": "Cancel"
+    }
+  },
+  "R05": {
+    "name": "Restore complete",
+    "preview_only": true,
+    "screen": "power",
+    "fixture": "default",
+    "state": {
+      "name": "Front Counter",
+      "device_id": "NEXIQ-7F3A",
+      "model": "Raspberry Pi 3 B+",
+      "time": "09:42",
+      "online": true,
+      "org": "Harbour Café",
+      "title": "Software restored",
+      "words": "This display is ready to restart.",
+      "badge": "",
+      "graphic": "check",
+      "moving": false,
+      "action": "Restart display"
+    }
+  }
+}

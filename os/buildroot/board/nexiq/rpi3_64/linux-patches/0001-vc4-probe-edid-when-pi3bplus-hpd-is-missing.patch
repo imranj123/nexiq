@@ -1,0 +1,31 @@
+From: NEXIQ OS <nexiq@localhost>
+Subject: [PATCH] drm/vc4: probe EDID when Pi 3 B+ HPD is missing
+
+The firmware displays the NEXIQ splash on affected screens but the VC4
+driver reports no connector after Linux takes over. Confirm the display
+over DDC when GPIO hotplug detection does not see it. Accept a connection
+only when the DRM EDID reader returns valid data. The connector's existing
+get_modes path still reads its modes from the display.
+
+Keep this fallback specific to the Raspberry Pi 3 Model B+.
+
+--- a/drivers/gpu/drm/vc4/vc4_hdmi.c
++++ b/drivers/gpu/drm/vc4/vc4_hdmi.c
+@@ -482,6 +482,17 @@ static int vc4_hdmi_connector_detect_ctx(struct drm_connector *connector,
+ 			status = connector_status_connected;
+ 	}
+ 
++	if (status == connector_status_disconnected &&
++	    of_machine_is_compatible("raspberrypi,3-model-b-plus")) {
++		const struct drm_edid *edid;
++
++		edid = drm_edid_read_ddc(connector, vc4_hdmi->ddc);
++		if (edid) {
++			status = connector_status_connected;
++			drm_edid_free(edid);
++		}
++	}
++
+ 	vc4_hdmi_handle_hotplug(vc4_hdmi, ctx, status);
+ 	pm_runtime_put(&vc4_hdmi->pdev->dev);
+ 

@@ -37,10 +37,10 @@ esac
 # board -> upstream defconfig. Pi 5 has no _64 suffix upstream; it is 64-bit only.
 board_upstream() {
   case "$1" in
-    rpi3_64|rpi3_64_bootonly|rpi3_64_prebuilt) echo raspberrypi3_64 ;;
-    rpizero2w_64|rpizero2w_64_prebuilt) echo raspberrypizero2w_64 ;;
-    rpi4_64|rpi4_64_prebuilt) echo raspberrypi4_64 ;;
-    rpi5|rpi5_prebuilt) echo raspberrypi5 ;;
+    rpi3_64|rpi3_64_bootonly|rpi3_64_prebuilt|rpi3_64_os1) echo raspberrypi3_64 ;;
+    rpizero2w_64|rpizero2w_64_prebuilt|rpizero2w_64_os1) echo raspberrypizero2w_64 ;;
+    rpi4_64|rpi4_64_prebuilt|rpi4_64_os1) echo raspberrypi4_64 ;;
+    rpi5|rpi5_prebuilt|cm5_prebuilt|rpi5_os1) echo raspberrypi5 ;;
     qemu_aarch64) echo qemu_aarch64_virt ;;
     *) echo "unknown board: $1" >&2; return 1 ;;
   esac
@@ -48,7 +48,8 @@ board_upstream() {
 
 BOARDS=("$@")
 [ "${#BOARDS[@]}" -eq 0 ] && BOARDS=(rpi3_64 rpizero2w_64 rpi4_64 rpi5
-  rpi3_64_prebuilt rpizero2w_64_prebuilt rpi4_64_prebuilt rpi5_prebuilt)
+  rpi3_64_prebuilt rpizero2w_64_prebuilt rpi4_64_prebuilt rpi5_prebuilt cm5_prebuilt
+  rpi3_64_os1 rpizero2w_64_os1 rpi4_64_os1 rpi5_os1)
 
 PAIRS=""
 for b in "${BOARDS[@]}"; do

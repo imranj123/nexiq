@@ -1,12 +1,47 @@
-# NEXIQ Appliance OS
+# NEXIQ appliance images
 
-A Buildroot-built appliance image for ARM64 Raspberry Pis: read-only squashfs
-root, U-Boot chainloaded by the Pi firmware, systemd, `nexiqd`, and the
-flutter-pi player. No Debian, no `apt`, no desktop session.
+Author: Arshad Aiyoob · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
+NEXIQ OS 1 runs the native shell and a separate signage process on an ARM64
+Buildroot image with read-only A/B slots, U-Boot, systemd, and `nexiqd`. The
+OS 1 Raspberry Pi targets are `rpi3_64_os1`, `rpizero2w_64_os1`,
+`rpi4_64_os1`, and `rpi5_os1`. The password-gated developer profile includes
+the Rhea UI, a frame-timing overlay, session-only setup skip, and local entry
+to signed recovery. See the [developer runbook](../docs/runbooks/os1-developer.md)
+and [Pi 3 B+ pilot runbook](../docs/runbooks/os1-pi3-pilot.md).
+
+The legacy OS 0 targets below run the flutter-pi player. To test a same-board
+upgrade with the existing data partition, see [RAUC migration bundles](rauc/README.md).
 
 Supported boards: Pi 3 B/B+/CM3/CM3+, Pi Zero 2 W, Pi 4 B/400/CM4/CM4s,
 Pi 5 B/500. ARM64 only — ARMv6 boards (Pi 1, Zero, Zero W) cannot run Flutter,
 and 32-bit ARMv7 is not built.
+
+`cm5_prebuilt` is an **unverified development target** for an eMMC CM5 on the official CM5 IO Board,
+using its dedicated device tree and the generic ARM64 engine. It retains the legacy image layout
+and advertises `nexiq-signage-cm5`; this does not establish verified boot or encrypted DATA.
+`NEXIQ_FLAVOR=release` is refused until the CM5 security and bench gates pass. A future verified
+image format needs a different compatibility identifier. CM5 Lite and other carriers need their
+own validation. Flashing eMMC uses the official IO Board's nRPIBOOT connection and rpiboot.
+
+For secure-element bring-up, select `BR2_PACKAGE_NEXIQ_SECURE_ELEMENT`, rebuild/reconfigure the
+target, then build with `NEXIQ_IDENTITY=secure-element`. The image records that choice in
+`identity.env`, used by both systemd and recovery. The fixed helper expects bus 1, address 0x60,
+slot 0 and locked config/data/slot; factory provisioning is separate. Confirm I²C module/device
+tree wiring and least-privilege device access for `nexiq` on the breakout before enabling it.
+This opt-in component has Linux host compilation and behavioral tests; its target cross-build
+and non-exportable slot policy still need validation. Hardware failure never creates a disk key.
+
+`NEXIQ_DATA_SECURITY=cm5-luks2` selects a CM5 development DATA profile. It mounts only the LUKS2
+mapper in normal boot and recovery, using a read-only 64-byte OTP mailbox adapter; secrets stay in
+root-only transient files and are removed on exit. It never formats DATA while unlocking. Existing
+plaintext images cannot be converted by setting the flag: factory storage must already have a
+LUKS2 header and a filesystem, or an owner must explicitly recreate DATA inside recovery. That
+operation erases DATA and requires re-pairing. Allocate the final DATA size before encryption;
+automatic encrypted partition/filesystem growth is not implemented. The profile has host behavioral
+checks and a regular-file cryptsetup smoke test; OTP/firmware, target image and cross-board rejection
+remain bench gates. This is not a verified boot chain; CM5 production is still blocked.
+
 
 ## Verification status
 
@@ -17,9 +52,9 @@ image boots".
 |---|---|---|
 | **File-level suites** (`os/tests/run-all.sh`) | config fragments, defconfigs, package definitions, units, boot script source, image-assembly scripts, line endings, bring-up checklist | **passing** — also verified in a clean `git worktree` |
 | **Build-gated** (`os/tests/verify-image.sh`) | the artefacts a build actually produced: boot partition contents, squashfs contents, compiled `boot.scr`, partition table, rootfs size | **passing for `rpi3_64_prebuilt`** (built on Apple Silicon, `linux/amd64`) |
-| **Emulated** (`os/qemu/run-rpi3.sh`) | the real boot chain in QEMU `raspi3b`: U-Boot → `boot.scr` → `sqfsload` of `/boot/Image` from ROOT_A → squashfs root → systemd `running`, `/data` formatted and mounted, journal persisted, nexiqd APIs answering | **passing for `rpi3_64_prebuilt`** — the player is skipped (no GPU in QEMU) |
-| **Emulated A/B** (`os/qemu/ab-test.py`, nightly in `os-image.yml`) | the update path on the real Pi 3 image: boot counting in the raw environment, a RAUC install to the other slot with the boot-region switch, the health gate confirming, a power cut mid-install, a broken update rolled back after 3 attempts, recovery installing a bundle | **written, not yet run** — its parts are tested here (`os/tests/ab-test.sh`); the first real run is the runner's first nightly |
-| **Hardware** (`os/tests/hardware-checklist.md`) | checks 1–11 and 12–20, with serial logs | **a Pi 3 B+ has booted this image, been set up over Bluetooth, played content, and installed cloud updates.** Serial timings, power-yank, the watchdog and the other boards are still open |
+| **Emulated** (`os/qemu/run-rpi3.sh`) | CI only: the boot chain in QEMU `raspi3b`. The player is skipped (no GPU). We do not keep QEMU disks in the worktree | **CI / runner** — do not run this as a substitute for a Pi |
+| **Emulated A/B** (`os/qemu/ab-test.py`, nightly in `os-image.yml`) | CI only: the update path on a Pi 3 image under QEMU | **written; runner nightly** — parts tested here (`os/tests/ab-test.sh`) |
+| **Hardware** (`os/tests/hardware-checklist.md`) | **this is how we test.** A Pi 3 B+ on the LAN | **a Pi 3 B+ has booted this image, been set up over Bluetooth, played content, and installed cloud updates.** Serial timings, power-yank, the watchdog and the other boards are still open |
 
 A **Pi 3 B+** has booted `rpi3_64_prebuilt`: U-Boot loads the kernel out of the
 squashfs slot, the player paints, and a phone sets the screen up over
@@ -56,7 +91,7 @@ What an image is gets fixed at build time, through environment variables:
 | Variable | Values | Effect |
 |---|---|---|
 | `NEXIQ_CHANNEL` | `dev` (default), `beta`, `stable`, `local` | Which cloud nexiqd connects to. The value is read from `board/nexiq/common/channels/<channel>.env` and installed read-only as `/usr/lib/nexiq/channel.env`. |
-| `NEXIQ_LOCAL_CLOUD_URL` | `ws://<lan-ip>:8787/v1/connect` | For `local` only: a development image pointed at `task dev:cloud` on the LAN, to test setup end to end. `ws://` also sets `NEXIQ_ALLOW_INSECURE=1`. Release builds refuse the local channel. |
+| `NEXIQ_LOCAL_CLOUD_URL` | `ws://<lan-ip>:8787/v1/connect` | For `local` only: an appliance image pointed at `task dev:cloud` on the LAN with development signing keys and local console login and preview disabled. `ws://` also sets `NEXIQ_ALLOW_INSECURE=1`. Release builds refuse the local channel. |
 | `NEXIQ_FLAVOR` | `development` (default), `release` | Development allows root on the console without a password. Release locks root and masks every getty. `stable` requires `release`. |
 | `NEXIQ_OS_VERSION` | `1.2.3` | Stamped into `/etc/os-release`, together with the git revision (`BUILD_ID`), the flavour (`VARIANT_ID`), the channel and the board. |
 
@@ -158,10 +193,15 @@ a long evening, or replace `flutter-engine` with a package that fetches
 ardera's prebuilt engine binaries — which is how flutter-pi is normally
 deployed, and the right fix for this product.
 
-## Run it in QEMU
+## QEMU (CI only)
+
+Local testing is a real Pi. QEMU has no VC4/V3D, so the player never paints, and
+we do not keep `os/qemu/out` (SD copies, `sd-qemu.img`) in the worktree. The
+scripts stay for the self-hosted runner (`os-image.yml`). After a local
+`run-rpi3.sh` (rare), delete `os/qemu/out` again.
 
 ```bash
-brew install qemu dtc                # once
+brew install qemu dtc                # once, if you must
 os/qemu/run-rpi3.sh                  # default variant rpi3_64_prebuilt
 NEXIQ_QEMU_VERBOSE=1 os/qemu/run-rpi3.sh   # with the kernel log
 ```
@@ -216,6 +256,11 @@ are signed RAUC bundles, installed to the slot not running
 - With both slots out of attempts, U-Boot boots recovery from the boot region:
   it mounts DATA, gets a network, reports to the cloud as the unit, and installs
   a bundle from a USB stick or from `/data/nexiq/ota/recovery/`.
+- On managed OS 1 builds with recovery support, open **Settings › System ›
+  Display recovery › Restore signed software** to enter that same environment.
+  Have a signed bundle for the device model available before confirming. The
+  boot flag remains set until a signed repair succeeds. A normal signed repair
+  preserves DATA.
 
 `os-image.yml` builds a bundle next to every image and runs the emulated A/B
 test on the Pi 3 image every night. To run it yourself after a build:
@@ -304,6 +349,11 @@ the kernel side is vc4 KMS, which QEMU cannot emulate — hardware check 4.
 docker run --rm -v nexiq-br-rpi4_64:/work -v "$PWD:/out" debian:bookworm-slim \
   cp /work/buildroot/output/images/sdcard.img /out/sdcard-rpi4_64.img
 ```
+
+Flashable cards and RAUC bundles belong on the Desktop (`~/Desktop/nexiq-images/`),
+not in this tree. After a Docker purge, save the Buildroot container with
+`os/docker/save-build-image.sh` so the next build does not rebuild Debian.
+See [docs/runbooks/docker-and-os-images.md](../docs/runbooks/docker-and-os-images.md).
 
 ## Other targets
 

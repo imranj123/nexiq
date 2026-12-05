@@ -53,5 +53,9 @@ CONFIG_SPLASH_SOURCE=y
 # CONFIG_VIDEO_LOGO is not set
 
 # Quiet boot: no banner or countdown over the splash.
-CONFIG_BOOTDELAY=0
+CONFIG_BOOTDELAY=-2
 CONFIG_SILENT_CONSOLE=y
+
+# Optional locally wired recovery button (board env selects GPIO).
+CONFIG_CMD_GPIO=y
+CONFIG_CMD_GPIO_READ=y

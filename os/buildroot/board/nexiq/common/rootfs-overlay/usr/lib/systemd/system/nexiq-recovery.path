@@ -1,0 +1,6 @@
+[Unit]
+Description=Enter recovery when the authorized device command asks
+[Path]
+PathExists=/run/nexiq/boot-recovery
+[Install]
+WantedBy=multi-user.target

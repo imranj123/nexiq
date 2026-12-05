@@ -1,0 +1,2 @@
+# Confirm a display over DDC when the Pi 3 B+ HDMI hotplug signal is missing.
+BR2_LINUX_KERNEL_PATCH="$(BR2_EXTERNAL_NEXIQ_PATH)/board/nexiq/rpi3_64/linux-patches"

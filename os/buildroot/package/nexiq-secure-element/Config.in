@@ -1,0 +1,7 @@
+config BR2_PACKAGE_NEXIQ_SECURE_ELEMENT
+	bool "nexiq-secure-element"
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	help
+	  Fixed public-key/sign helper for a factory-provisioned ATECC608 at
+	  I2C bus 1, address 0x60, locked slot 0. Does not provision hardware.
+	  Opt-in bring-up component; not enabled in legacy or CM5 production.

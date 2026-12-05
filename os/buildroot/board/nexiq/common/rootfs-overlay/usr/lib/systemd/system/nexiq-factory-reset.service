@@ -1,0 +1,7 @@
+[Unit]
+Description=Reboot to the physical factory reset prompt
+After=nexiq-install.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/nexiqd system factory-reset
+ExecStopPost=/bin/rm -f /run/nexiq/factory-reset

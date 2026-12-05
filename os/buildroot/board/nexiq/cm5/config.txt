@@ -1,0 +1,31 @@
+# NEXIQ appliance — CM5 + official CM5 IO Board (BCM2712) — second stage comes from SPI EEPROM, so there is no bootcode.bin on the boot partition
+# The firmware chainloads U-Boot, which loads the kernel from the squashfs slot.
+kernel=u-boot.bin
+arm_64bit=1
+
+# KMS is mandatory: flutter-pi requires KMS/DRI. Without this overlay there is
+# no /dev/dri/card0 and the player cannot start.
+dtoverlay=vc4-kms-v3d
+max_framebuffers=2
+
+# Serial console.
+# The Pi 5 has a dedicated debug UART connector and the console does not
+# contend with Bluetooth, so miniuart-bt is neither needed nor valid here.
+enable_uart=1
+
+# Quiet, branded boot: no rainbow splash, no firmware warnings on screen.
+disable_splash=1
+avoid_warnings=1
+# Full-screen framebuffer: without this the firmware reserves overscan
+# borders and hands U-Boot and the kernel a smaller one (1824x984 on a
+# 1080p TV), which the boot screen is drawn at, then scaled.
+disable_overscan=1
+boot_delay=0
+
+# No analogue audio on a signage appliance; HDMI audio comes via KMS.
+dtparam=audio=off
+
+# Official eMMC CM5; CM5 Lite needs its own validated variant.
+device_tree=bcm2712-rpi-cm5-cm5io.dtb
+# Optional recovery button to GND; GPIO alias must be confirmed in U-Boot.
+gpio=17=ip,pu

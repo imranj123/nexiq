@@ -1,5 +1,7 @@
 # Release update keys
 
+Author: Arshad Aiyoob · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
 Release images trust **only** the production update root
 ([ADR 0009](../../../docs/adr/0009-ota-signing-pki.md)). Its files belong
 here, and nothing secret ever does:
@@ -45,8 +47,10 @@ On an air-gapped machine, with two people present:
 6. Commit `keyring.pem` (the root certificate followed by the CRL) and
    `signing.cert.pem`, and record the ceremony in the security log.
 
-`os/rauc/dev-keys/gen.sh` performs the same steps for the development root
-with `openssl ca`. Read it for the exact extensions and dates.
+The scripts in `ceremony/` carry out these steps (`root.sh`, `issue-signer.sh`, `renew-crl.sh`,
+`verify.sh`), and [the ceremony runbook](../../../docs/runbooks/key-ceremony.md) says who does what on
+the day. `os/tests/key-ceremony.sh` rehearses them with throwaway keys, and verifies the committed
+keyring once it exists. `os/rauc/dev-keys/gen.sh` does the same for the development root.
 
 ## Rotation and revocation
 

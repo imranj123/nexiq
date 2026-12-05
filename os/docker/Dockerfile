@@ -1,4 +1,5 @@
 # Build environment for the NEXIQ appliance OS image.
+# Author: Arshad Aiyoob · https://github.com/arshadaiyoob
 #
 # Buildroot requires Linux; this container is how the image is built from
 # Windows or macOS hosts. The Buildroot tree itself MUST live on a Linux-native
@@ -23,6 +24,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       flex \
       bzip2 \
       cpio \
+      cryptsetup-bin \
+      device-tree-compiler \
       file \
       git \
       gzip \
@@ -36,6 +39,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       sed \
       tar \
       unzip \
+      u-boot-tools \
       wget \
       xz-utils \
       ca-certificates \
