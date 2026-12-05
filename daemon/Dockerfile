@@ -2,7 +2,7 @@
 # Cross-compile nexiqd for the appliance (linux/arm64) without a local Go
 # toolchain:  docker build --target export -o type=local,dest=../build .
 # The OS image does not use this: Buildroot builds nexiqd from the same sources.
-ARG GO_VERSION=1.26.8
+ARG GO_VERSION=1.26.11
 
 FROM golang:${GO_VERSION}-bookworm AS build
 WORKDIR /src

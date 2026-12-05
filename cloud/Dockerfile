@@ -10,7 +10,7 @@
 # Multi-arch builds need no emulation: the Node and Go stages run on the build
 # platform and cross-compile, and the final stage only copies files.
 #   docker buildx build --platform linux/amd64,linux/arm64 -f cloud/Dockerfile .
-ARG GO_VERSION=1.26.8
+ARG GO_VERSION=1.26.11
 ARG NODE_VERSION=22.22
 
 FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-bookworm-slim AS admin
