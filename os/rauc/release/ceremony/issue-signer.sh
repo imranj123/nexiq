@@ -8,6 +8,7 @@
 [ $# = 3 ] || { echo "usage: issue-signer.sh ROOT_DIR SIGNER.csr OUT.cert.pem" >&2; exit 2; }
 require_offline
 DIR="$1" CSR="$2" OUT="$3"
+# shellcheck disable=SC2034  # log() in common.sh writes to it
 TRANSCRIPT="$DIR/transcript.txt"
 openssl req -in "$CSR" -noout -verify 2>/dev/null || { echo "issue-signer: the CSR's signature doesn't verify" >&2; exit 1; }
 if ! openssl req -in "$CSR" -noout -text | grep -q 'ASN1 OID: prime256v1'; then

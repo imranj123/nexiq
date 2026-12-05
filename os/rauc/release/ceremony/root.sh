@@ -11,6 +11,7 @@ require_offline
 DIR="$1"
 [ -e "$DIR" ] && { echo "root.sh: $DIR exists; a root is made once" >&2; exit 1; }
 mkdir -p "$DIR/issued" && chmod 0700 "$DIR"
+# shellcheck disable=SC2034  # log() in common.sh writes to it
 TRANSCRIPT="$DIR/transcript.txt"
 touch "$DIR/index.txt" && echo 1000 >"$DIR/serial" && echo 1000 >"$DIR/crlnumber"
 ca_config "$DIR" >"$DIR/ca.cnf"

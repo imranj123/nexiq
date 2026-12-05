@@ -8,6 +8,7 @@
 [ $# -ge 1 ] || { echo "usage: renew-crl.sh ROOT_DIR [CERT_TO_REVOKE.pem ...]" >&2; exit 2; }
 require_offline
 DIR="$1"; shift
+# shellcheck disable=SC2034  # log() in common.sh writes to it
 TRANSCRIPT="$DIR/transcript.txt"
 passin=()
 [ "$REHEARSAL" = 1 ] && passin=(-passin "env:NEXIQ_CEREMONY_PASS")

@@ -1,4 +1,6 @@
+# shellcheck shell=bash
 # Shared by the ceremony scripts (docs/runbooks/key-ceremony.md).
+# shellcheck disable=SC2034  # NAME_PREFIX and START are read by the scripts that source this
 set -euo pipefail
 command -v openssl >/dev/null || { echo "openssl not found" >&2; exit 1; }
 

@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # Sourced by the authenticated login shell. Count the spaces as real columns
 # so BusyBox line editing calculates wrapping and backspace correctly.
 if [ "$(id -u)" -eq 0 ] && [ "$(tty 2>/dev/null)" = /dev/tty1 ] &&
@@ -11,6 +12,7 @@ if [ "$(id -u)" -eq 0 ] && [ "$(tty 2>/dev/null)" = /dev/tty1 ] &&
 			command ls "$@"
 			exit "$?"
 		fi
+		# shellcheck disable=SC3040  # BusyBox ash, the login shell, has pipefail
 		set -o pipefail
 		columns=$(stty size </dev/tty 2>/dev/null)
 		columns=${columns##* }
