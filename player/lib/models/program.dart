@@ -221,7 +221,9 @@ class Program {
         ...Map<String, dynamic>.from(config),
         'menu': {
           'name': menu['name'] ?? widget['name'] ?? '',
-          'style': menu['style'] is Map ? _withPartImages(menu['style']) : menu['style'],
+          'style': menu['style'] is Map
+              ? _withPartImages(menu['style'])
+              : menu['style'],
           'sections': sections,
         },
       },
