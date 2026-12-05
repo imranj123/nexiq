@@ -351,9 +351,9 @@ to measured ones creates an unwanted stream from the top-left corner. Respect re
 motion and stop target updates while unfocused or in the background. Existing carousel
 spin still uses its tested JS/remount implementation; changing it needs device testing.
 
-`expo-haptics` 58.0.3 needs its package patch too: missing publication metadata forces
-source compilation, and `performHapticsAsync` must use the main queue for Android's
-`View.performHapticFeedback`. The shared helper uses semantic platform effects,
+`expo-haptics` needs no patch: since 58.0.3 the published package runs
+`performHapticsAsync` on the main queue, which Android's `View.performHapticFeedback`
+needs (check this again before pinning an older version). The shared helper uses semantic platform effects,
 suppresses duplicates/background feedback and respects native haptic settings.
 
 
