@@ -18,10 +18,11 @@ jest.mock("expo-haptics", () => ({
     Confirm: "confirm", Reject: "reject", Long_Press: "long-press",
   },
 }));
-// Keep the rest of the module: expo's lazy global fetch needs requireNativeModule.
+// expo's lazy global fetch can load ExpoFetchModule after the tests, which
+// needs requireNativeModule and the two classes FetchResponse and fetch use.
 jest.mock("expo-modules-core", () => ({
-  ...jest.requireActual<object>("expo-modules-core"),
   requireOptionalNativeModule: jest.fn(() => ({})),
+  requireNativeModule: jest.fn(() => ({ NativeRequest: class {}, NativeResponse: class {} })),
 }));
 
 let time = 0;
