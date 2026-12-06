@@ -228,6 +228,11 @@ TEST_F(MotionTest, FiveHundredPropertiesFitTheBudget) {
   const auto per_frame = (std::chrono::steady_clock::now() - start) / frames;
   RecordProperty("tick_us",
                  static_cast<int>(std::chrono::duration_cast<std::chrono::microseconds>(per_frame).count()));
+#ifdef NEXIQ_SANITIZED
+  // Under ASan and UBSan at -O0 on a shared runner, time says nothing about a
+  // Pi: the budget is checked by the unsanitized builds.
+  GTEST_SKIP() << "timing budget is not meaningful in a sanitized build";
+#endif
   // A Pi 3 is roughly ten times slower than a developer's machine.
   EXPECT_LT(per_frame, 500us);
 }

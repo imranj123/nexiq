@@ -21,6 +21,7 @@ option(NEXIQ_RHEA_SETTINGS "Prove hosted Rhea Settings (development; Pi 3 gate o
 add_compile_options(-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion -Wno-missing-field-initializers)
 if(NEXIQ_SANITIZE)
   add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+  add_compile_definitions(NEXIQ_SANITIZED=1)
   add_link_options(-fsanitize=address,undefined)
 endif()
 
