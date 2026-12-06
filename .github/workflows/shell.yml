@@ -38,8 +38,9 @@ jobs:
       - name: Compile the appliance DRM backend
         env:
           RHEA: ${{ matrix.rhea }}
+        # Root too: the test step above made build/ as root.
         run: |
-          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/repo" -w /repo/shell -e RHEA nexiq-shell-build sh -euc '
+          docker run --rm --user 0 -v "$PWD:/repo" -w /repo/shell -e RHEA nexiq-shell-build sh -euc '
             cmake --preset device -DNEXIQ_RHEA_SETTINGS="$RHEA"
             cmake --build --preset device --parallel 2
           '
