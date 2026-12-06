@@ -2,10 +2,13 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 
+#include "media/picture.h"
 #include "platform/display.h"
 
 namespace nexiq {
@@ -159,7 +162,9 @@ TEST(Preview, SameSceneSameBytesAndAValidTree) {
 }
 
 // U-Boot paints this file before Linux starts, and the shell's first frame
-// must be the same picture, or the boot shows a seam.
+// must be the same picture, or the boot shows a seam. Compared by pixel, not
+// by byte: llvmpipe rounds a little differently on amd64 and arm64, and a
+// step of 2 in 255 is invisible (the Pi draws with its own GPU anyway).
 TEST(Preview, UBootsSplashIsTheShellsFirstFrame) {
   auto display = open_display(Backend::headless, {16, 16});
   const Rendered now = render(
@@ -167,9 +172,21 @@ TEST(Preview, UBootsSplashIsTheShellsFirstFrame) {
   const auto committed = std::filesystem::path(NEXIQ_ASSET_DIR) / "boot/splash-1920x1080.png";
   std::ifstream in(committed, std::ios::binary);
   const std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-  EXPECT_EQ(bytes, now.png)
-      << "regenerate: nexiq-preview render --screen boot --fixture still --size 1920x1080 "
-         "--png assets/boot/splash-1920x1080.png";
+  const auto want = decode_picture(bytes, {1920, 1080}, Fit::contain);
+  const auto got = decode_picture(now.png, {1920, 1080}, Fit::contain);
+  ASSERT_TRUE(want && got);
+  ASSERT_EQ(want->size.width, got->size.width);
+  ASSERT_EQ(want->size.height, got->size.height);
+  int worst = 0;
+  size_t off = 0;
+  for (size_t i = 0; i < want->rgba.size(); ++i) {
+    const int d = std::abs(int(want->rgba[i]) - int(got->rgba[i]));
+    worst = std::max(worst, d);
+    off += d > 2;
+  }
+  EXPECT_LE(worst, 2)
+      << off << " channel values differ by more than 2. regenerate: nexiq-preview render "
+      << "--screen boot --fixture still --size 1920x1080 --png assets/boot/splash-1920x1080.png";
 }
 
 TEST(Preview, TheBootActivityLineMovesAfterTheSplash) {
