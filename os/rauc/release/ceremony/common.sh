@@ -25,6 +25,9 @@ require_offline() {
 	for dev in /sys/class/net/*; do
 		name="$(basename "$dev")"
 		[ "$name" = lo ] && continue
+		# Interfaces are directories; bonding_masters, a control file the
+		# bonding driver adds here, is not one and has no operstate.
+		[ -d "$dev" ] || continue
 		if [ "$(cat "$dev/operstate" 2>/dev/null)" != down ]; then
 			echo "ceremony: network interface $name is not down; disconnect it and try again" >&2
 			exit 1

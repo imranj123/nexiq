@@ -65,6 +65,12 @@ if [ "$online_iface" = 1 ]; then
 		|| pass 'the root is refused on a networked machine'
 fi
 [ -e "$T/online" ] && fail 'the refused run left files' || pass 'nothing written when refused'
+# With every interface down (docker run --network none), the guard lets the
+# ceremony run, even beside the bonding driver's bonding_masters file.
+if [ "$online_iface" = 0 ] && [ -d /sys/class/net ]; then
+	NEXIQ_CEREMONY_REHEARSAL=0 bash -c "source $C/common.sh && require_offline" >/dev/null 2>&1 \
+		&& pass 'an offline machine passes the guard' || fail 'an offline machine was refused'
+fi
 
 if [ -f os/rauc/release/keyring.pem ]; then
 	if bash $C/verify.sh os/rauc/release/keyring.pem os/rauc/release/signing.cert.pem >/dev/null 2>&1; then
