@@ -129,6 +129,71 @@ func TestAPairingCodeClaimsOnceWhateverWayItIsTyped(t *testing.T) {
 	}
 }
 
+// A screen that reconnects while a phone claims it is issued a new code:
+// IssuePairing holds the screen's device row, then writes its pairing row.
+// The claim must take the two in the same order, or Postgres aborts one of
+// them with a deadlock and the phone's claim fails.
+func TestAClaimAndANewCodeForTheSameScreenDontDeadlock(t *testing.T) {
+	f := newTrust(t)
+	ctx := context.Background()
+	d, _ := f.enroll(t)
+	p, err := f.s.IssuePairing(ctx, d.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// IssuePairing's first half: the device row, held.
+	issuing, err := f.platform.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = issuing.Rollback(ctx) }()
+	if _, err := issuing.Exec(ctx, `UPDATE devices SET status = status WHERE id = $1`, d.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	claimed := make(chan error, 1)
+	go func() {
+		_, err := f.s.ClaimByCode(ctx, f.org.ID, "", p.Code, "Lobby")
+		claimed <- err
+	}()
+	waitForALockWait(t, f.platform)
+
+	// Its second half: the pairing row (the code stays the one typed).
+	if _, err := issuing.Exec(ctx, `UPDATE device_pairing SET issued_at = now() WHERE device_id = $1`, d.ID); err != nil {
+		t.Fatalf("issuing a code while the screen is claimed: %v", err)
+	}
+	if err := issuing.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-claimed:
+		if err != nil {
+			t.Fatalf("claim: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the claim never finished")
+	}
+}
+
+// waitForALockWait returns once a session on the test's database waits on
+// another's lock.
+func waitForALockWait(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		var waiting bool
+		if err := pool.QueryRow(context.Background(),
+			`SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			  WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0)`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			return
+		}
+	}
+	t.Fatal("no session waited on a lock")
+}
+
 func TestClaimByLinkAndExpiry(t *testing.T) {
 	f := newTrust(t)
 	ctx := context.Background()

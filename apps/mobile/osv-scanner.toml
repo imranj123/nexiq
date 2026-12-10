@@ -9,6 +9,14 @@ release is ESM-only and breaks query-string's require(); moderate DoS on \
 malformed percent-encoding in URLs the app parses. Revisit with SDK 58 GA."""
 
 [[IgnoredVulns]]
+id = "GHSA-qr28-fpjm-wq7f"
+ignoreUntil = 2026-12-31
+reason = """decode-uri-component 0.2.2 again, the same path and the same block \
+as GHSA-vcc3-ghjq-m6fr: quadratic time on a long malformed URL. Fixed only in \
+0.5.1, which is ESM-only like 0.5.0. On a phone the input is a deep link the \
+app is opened with, not a server's traffic. Revisit with SDK 58 GA."""
+
+[[IgnoredVulns]]
 id = "GHSA-w5hq-g745-h8pq"
 ignoreUntil = 2026-12-31
 reason = """uuid 7 via expo-splash-screen > @expo/config-plugins > xcode, a \
@@ -16,17 +24,41 @@ prebuild-time dependency that is not shipped in the app and never passes a \
 buffer to uuid (the vulnerable path). Revisit with SDK 58 GA."""
 
 [[IgnoredVulns]]
-id = "GHSA-vfj7-8cjw-p6xm"
-ignoreUntil = 2026-12-31
-reason = """braces 3.0.3 (no fixed release yet) via @expo/metro-file-map and \
-jest > micromatch: build and test tooling only, expanding glob patterns from our \
-own config, never input from a user. Not in the app bundle. Bump when braces \
-ships a fix."""
+id = "GHSA-c859-jr93-m5j4"
+ignoreUntil = 2027-03-31
+reason = """minimatch 10.2.6 via @expo/fingerprint (^10.2.2), which hashes the \
+native project for runtimeVersion. minimatch.escape() can leave a leading ! or \
+# unescaped. Fixed only in 11, which removes makeRe(), the AST class and other \
+API, so it can't be forced under @expo/fingerprint. Build tooling on a \
+developer machine and EAS, matching our own patterns; not in the app bundle."""
 
 [[IgnoredVulns]]
-id = "GHSA-86w9-cpqp-85rv"
-ignoreUntil = 2026-12-31
-reason = """node-forge 1.4.0 (no fixed release yet) via @expo/cli and \
-@expo/code-signing-certificates: generates and signs update certificates on a \
-developer machine. Not in the app bundle; the phone checks update signatures \
-natively. Bump when node-forge ships a fix."""
+id = "GHSA-g3hv-75wg-m249"
+ignoreUntil = 2027-03-31
+reason = """minimatch 10.2.6, the same path as GHSA-c859-jr93-m5j4: a crafted \
+pattern can take quadratic time. The patterns are ours (Expo's fingerprint \
+config), never a user's. Fixed only in 11 (see above)."""
+
+[[IgnoredVulns]]
+id = "GHSA-c6wh-w8c3-cv3g"
+ignoreUntil = 2027-03-31
+reason = """glob 13.0.7 via @expo/cli, @expo/config and @expo/metro-config \
+(^13), and glob 7.2.3 via jest (test only): an absolute ignore pattern is \
+dropped when the cwd path contains braces. Our checkout paths have none, and \
+these tools only walk the project. Fixed only in glob 14, a major the Expo and \
+jest packages don't accept. Not in the app bundle."""
+
+[[IgnoredVulns]]
+id = "GHSA-qxr8-q827-836c"
+ignoreUntil = 2027-03-31
+reason = """glob 13.0.7, the same path as GHSA-c6wh-w8c3-cv3g: ignore patterns \
+lack the brace expansion limit patterns have. The ignore patterns are Expo's \
+own, never a user's. Fixed only in glob 14."""
+
+[[IgnoredVulns]]
+id = "GHSA-mrhx-c7xc-m3w5"
+ignoreUntil = 2027-03-31
+reason = """zod 3.25.76 via @expo/cli (^3.25.76): validating a huge array that \
+fails can exhaust memory. The CLI validates its own config and Expo's \
+responses on a developer machine; the app never imports zod. Fixed only in \
+zod 4.6.6, a major @expo/cli doesn't accept. Revisit with SDK 58 GA."""
