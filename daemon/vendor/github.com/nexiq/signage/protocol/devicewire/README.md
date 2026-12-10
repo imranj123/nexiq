@@ -1,5 +1,7 @@
 # Device protocol v1 (`devicewire`)
 
+Author: Arshad Aiyoob · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
 This is how a NEXIQ screen and the cloud talk. The JSON Schemas in
 [`schemas/`](schemas) are the contract. Everything else is checked against them:
 

@@ -20,7 +20,9 @@ import {
 } from "../protocol";
 import type { ScreenInfo, Transport, WifiEvent } from "../session";
 
-const SPKI_P256 = Uint8Array.from(Buffer.from("3059301306072a8648ce3d020106082a8648ce3d030107034200", "hex"));
+const SPKI_P256 = Uint8Array.from(
+  Buffer.from("3059301306072a8648ce3d020106082a8648ce3d030107034200", "hex"),
+);
 const utf8 = new TextEncoder();
 const text = new TextDecoder();
 
@@ -30,6 +32,9 @@ type Handler = (req: Request, screen: FakeScreen) => unknown;
 export interface FakeScreenOptions {
   name?: string;
   claimed?: boolean;
+  recovery?: boolean;
+  /** An OS 1 screen that asks for management approval (Info's `management`). */
+  management?: { required: boolean };
   /** The grant the screen accepts (any other is refused). */
   grant?: string;
   mtu?: number;
@@ -58,7 +63,9 @@ export class FakeScreen {
   code = "";
   authorized = false;
   requests: Request[] = [];
-  private notify = new Set<(char: "handshake" | "reply", v: Uint8Array) => void>();
+  private notify = new Set<
+    (char: "handshake" | "reply", v: Uint8Array) => void
+  >();
   private drop = new Set<() => void>();
   private hs = new Assembler();
   private rq = new Assembler();
@@ -84,6 +91,8 @@ export class FakeScreen {
       name: this.o.name ?? "Lobby",
       version: "2026.10.0",
       claimed: this.o.owner ? true : (this.o.claimed ?? false),
+      recovery: this.o.recovery,
+      ...(this.o.management ? { management: this.o.management } : {}),
       setup_nonce: this.nonce,
       services: [this.service],
       ...(this.o.owner && !this.o.owner.legacy ? { ops: OWNER_OPS } : {}),
@@ -104,7 +113,11 @@ export class FakeScreen {
       read: async () => utf8.encode(JSON.stringify(this.info())),
       write: async (char, value) => {
         // A GATT write returns before the notification it causes.
-        queueMicrotask(() => (char === "handshake" ? this.onHandshake(value) : this.onRequest(value)));
+        queueMicrotask(() =>
+          char === "handshake"
+            ? this.onHandshake(value)
+            : this.onRequest(value),
+        );
       },
       onNotify: (l) => {
         this.notify.add(l);
@@ -144,30 +157,62 @@ export class FakeScreen {
   }
 
   private send(char: "handshake" | "reply", msg: Uint8Array) {
-    for (const f of fragment(msg, this.o.mtu ?? 185)) for (const l of [...this.notify]) l(char, f);
+    for (const f of fragment(msg, this.o.mtu ?? 185))
+      for (const l of [...this.notify]) l(char, f);
   }
 
   private onHandshake(v: Uint8Array) {
     const raw = this.hs.add(v);
     if (!raw) return;
-    const m = JSON.parse(text.decode(raw)) as { t: string; pk?: string; n?: string };
+    const m = JSON.parse(text.decode(raw)) as {
+      t: string;
+      pk?: string;
+      n?: string;
+    };
     if (m.t === "hello") {
       this.pka = fromBase64(m.pk!);
       this.eph = p256.utils.randomSecretKey();
       const pkb = p256.getPublicKey(this.eph, false);
       this.nb = Uint8Array.from(randomBytes(16));
       this.cb = commitment(this.pka, pkb, this.nb);
-      const signed = concat(utf8.encode("nexiq-ble-sig-v1"), this.spki, this.pka, pkb, this.cb);
+      const signed = concat(
+        utf8.encode("nexiq-ble-sig-v1"),
+        this.spki,
+        this.pka,
+        pkb,
+        this.cb,
+      );
       const sig = p256.sign(signed, this.secret, { format: "der" });
-      this.send("handshake", utf8.encode(JSON.stringify({ t: "commit", pk: toBase64(pkb), c: toBase64(this.cb), sig: toBase64(sig) })));
+      this.send(
+        "handshake",
+        utf8.encode(
+          JSON.stringify({
+            t: "commit",
+            pk: toBase64(pkb),
+            c: toBase64(this.cb),
+            sig: toBase64(sig),
+          }),
+        ),
+      );
     } else if (m.t === "nonce") {
       const pkb = p256.getPublicKey(this.eph!, false);
       const z = p256.getSharedSecret(this.eph!, this.pka!, true).slice(1);
-      const keys = derive(z, this.spki, this.pka!, pkb, this.cb!, fromBase64(m.n!), this.nb!);
+      const keys = derive(
+        z,
+        this.spki,
+        this.pka!,
+        pkb,
+        this.cb!,
+        fromBase64(m.n!),
+        this.nb!,
+      );
       this.code = keys.code;
       this.seal = new Sealer(keys.deviceToPhone, DEVICE_TO_PHONE);
       this.open = new Opener(keys.phoneToDevice, PHONE_TO_DEVICE);
-      this.send("handshake", utf8.encode(JSON.stringify({ t: "reveal", n: toBase64(this.nb!) })));
+      this.send(
+        "handshake",
+        utf8.encode(JSON.stringify({ t: "reveal", n: toBase64(this.nb!) })),
+      );
     }
   }
 
@@ -180,7 +225,8 @@ export class FakeScreen {
     if (!rec) return;
     const req = JSON.parse(text.decode(this.open!.open(rec))) as Request;
     this.requests.push(req);
-    const refuse = (code: string, detail: string) => this.reply({ id: req.id, ok: false, error: { code, detail } });
+    const refuse = (code: string, detail: string) =>
+      this.reply({ id: req.id, ok: false, error: { code, detail } });
     const custom = this.o.ops?.[req.op];
     if (custom) {
       try {
@@ -198,7 +244,10 @@ export class FakeScreen {
           this.nonce = toBase64(randomBytes(16));
           return this.reply({ id: req.id, ok: true });
         }
-        return refuse("grant_refused", "That grant isn't for this screen, or it has been used.");
+        return refuse(
+          "grant_refused",
+          "That grant isn't for this screen, or it has been used.",
+        );
       case "confirm":
         if (this.o.owner) return refuse("unexpected", "Nothing to confirm.");
         this.authorized = true;
@@ -207,13 +256,22 @@ export class FakeScreen {
         this.reply({ id: req.id, ok: true });
         return this.disconnect();
     }
-    if (!this.authorized) return refuse("unauthorized", "Confirm the code on the screen, or present a grant, first.");
+    if (!this.authorized)
+      return refuse(
+        "unauthorized",
+        "Confirm the code on the screen, or present a grant, first.",
+      );
     switch (req.op) {
       case "networks":
         return this.reply({
           id: req.id,
           ok: true,
-          body: { networks: [{ ssid: "Guest", signal: 40, security: "WPA2" }, { ssid: "Venue", signal: 80, security: "WPA2" }] },
+          body: {
+            networks: [
+              { ssid: "Guest", signal: 40, security: "WPA2" },
+              { ssid: "Venue", signal: 80, security: "WPA2" },
+            ],
+          },
         });
       case "provision":
         if (this.o.owner) break;

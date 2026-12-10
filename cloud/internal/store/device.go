@@ -3,9 +3,12 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/nexiq/signage/protocol/devicewire"
 )
 
 // Device lifecycle statuses.
@@ -51,7 +54,11 @@ type Device struct {
 	Compatible string `json:"compatible,omitempty"`
 	// SealingKey is what Wi-Fi credentials for it are sealed to (base64
 	// DER SPKI, protocol/wifi-seal.md); "" before P14.
-	SealingKey string `json:"sealing_key,omitempty"`
+	SealingKey               string                       `json:"sealing_key,omitempty"`
+	HomePreferences          *devicewire.HomePreferences  `json:"home_preferences,omitempty"`
+	HomePreferencesVersion   int64                        `json:"home_preferences_version"`
+	OutputAssignments        devicewire.OutputAssignments `json:"output_assignments,omitempty"`
+	OutputAssignmentsVersion int64                        `json:"output_assignments_version"`
 }
 
 // deviceColumns is the column list every device query selects, in scan order.
@@ -61,7 +68,7 @@ const deviceColumns = `id, org_id, workspace_id, serial, model, name, status,
 	group_id, playlist_id, layout_id, tags, capabilities,
 	telemetry, device_online(id), last_seen, registered_by, created_at,
 	board, versions, manifest_version, applied_manifest_version, manifest_status, clone_suspected_at, slot, compatible,
-	sealing_key`
+	sealing_key, home_preferences, home_preferences_version, output_assignments, output_assignments_version`
 
 func scanDevice(row rowScanner) (*Device, error) {
 	d := &Device{}
@@ -70,7 +77,8 @@ func scanDevice(row rowScanner) (*Device, error) {
 		&groupID, &playlistID, &layoutID, &d.Tags, &d.Capabilities,
 		&d.Telemetry, &d.Online, &d.LastSeen, &registeredBy, &d.CreatedAt,
 		&d.Board, &d.Versions, &d.ManifestVersion, &d.AppliedManifestVersion, &d.ManifestStatus, &d.CloneSuspectedAt,
-		&d.Slot, &d.Compatible, &d.SealingKey)
+		&d.Slot, &d.Compatible, &d.SealingKey,
+		&d.HomePreferences, &d.HomePreferencesVersion, &d.OutputAssignments, &d.OutputAssignmentsVersion)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -119,7 +127,9 @@ func (s *Store) devicesShowing(ctx context.Context, orgID, column, id string) ([
 		return nil, errors.New("store: DevicesShowing: unsupported column " + column)
 	}
 	rows, err := s.db.Query(ctx,
-		`SELECT `+deviceColumns+` FROM devices WHERE org_id = $1 AND `+column+` = $2`, orgID, id)
+		`SELECT `+deviceColumns+` FROM devices WHERE org_id = $1 AND
+		   (`+column+` = $2 OR EXISTS (SELECT 1 FROM jsonb_each(output_assignments) AS assignment(port, target)
+		     WHERE target->>'ref' = $2 AND target->>'kind' = $3))`, orgID, id, strings.TrimSuffix(column, "_id"))
 	if err != nil {
 		return nil, err
 	}
@@ -144,19 +154,43 @@ type OptionalID struct {
 
 // DevicePatch is an operator's edit to one device. Unset fields are left alone.
 type DevicePatch struct {
-	Name        *string
-	WorkspaceID OptionalID
-	PlaylistID  OptionalID
-	LayoutID    OptionalID
-	GroupID     OptionalID
-	Tags        *[]string
+	Name            *string
+	WorkspaceID     OptionalID
+	PlaylistID      OptionalID
+	LayoutID        OptionalID
+	GroupID         OptionalID
+	Tags            *[]string
+	HomeSet         bool
+	HomePreferences *devicewire.HomePreferences
+	HomeExpected    *int64
+	OutputsSet      bool
+	Outputs         devicewire.OutputAssignments
+	OutputsExpected *int64
 }
+
+var (
+	ErrHomeVersionConflict    = errors.New("home preferences changed")
+	ErrOutputsVersionConflict = errors.New("output assignments changed")
+)
 
 // updateDevice applies an operator's edit. The org filter is part of the
 // UPDATE, so a cross-org write changes nothing, and every id the patch assigns
 // must exist in the same organization or ErrInvalidReference is returned.
 func (s *Store) updateDevice(ctx context.Context, orgID, id string, p DevicePatch) (*Device, error) {
 	tx := s.db // the tenant transaction UpdateDevice runs this in
+	if p.HomeExpected != nil {
+		var current int64
+		err := tx.QueryRow(ctx, `SELECT home_preferences_version FROM devices WHERE id = $1 AND org_id = $2 FOR UPDATE`, id, orgID).Scan(&current)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		if err != nil {
+			return nil, err
+		}
+		if current != *p.HomeExpected {
+			return nil, ErrHomeVersionConflict
+		}
+	}
 
 	if p.WorkspaceID.Set && p.WorkspaceID.Value != "" {
 		var ok bool
@@ -185,6 +219,31 @@ func (s *Store) updateDevice(ctx context.Context, orgID, id string, p DevicePatc
 			return nil, ErrInvalidReference
 		}
 	}
+	if p.OutputsSet {
+		if !p.Outputs.Valid() {
+			return nil, ErrInvalidReference
+		}
+		for _, target := range p.Outputs {
+			var table string
+			switch target.Kind {
+			case devicewire.TargetPlaylist:
+				table = "playlists"
+			case devicewire.TargetLayout:
+				table = "layouts"
+			default:
+				continue
+			}
+			var found int
+			err := tx.QueryRow(ctx, `SELECT 1 FROM `+table+` WHERE org_id = $1 AND id = $2 AND published IS NOT NULL FOR SHARE`,
+				orgID, target.Ref).Scan(&found)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil, ErrInvalidReference
+			}
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
 
 	var tags []string
 	if p.Tags != nil {
@@ -193,6 +252,10 @@ func (s *Store) updateDevice(ctx context.Context, orgID, id string, p DevicePatc
 			tags = []string{}
 		}
 	}
+	var outputs any
+	if len(p.Outputs) > 0 {
+		outputs = p.Outputs
+	}
 	d, err := scanDevice(tx.QueryRow(ctx,
 		`UPDATE devices SET
 		   name         = COALESCE($3::text, name),
@@ -200,15 +263,22 @@ func (s *Store) updateDevice(ctx context.Context, orgID, id string, p DevicePatc
 		   playlist_id  = CASE WHEN $6::bool THEN NULLIF($7::text, '') ELSE playlist_id END,
 		   layout_id    = CASE WHEN $8::bool THEN NULLIF($9::text, '') ELSE layout_id END,
 		   group_id     = CASE WHEN $10::bool THEN NULLIF($11::text, '') ELSE group_id END,
-		   tags         = CASE WHEN $12::bool THEN $13::text[] ELSE tags END
-		 WHERE id = $1 AND org_id = $2
+		   tags         = CASE WHEN $12::bool THEN $13::text[] ELSE tags END,
+		   home_preferences = CASE WHEN $14::bool THEN $15::jsonb ELSE home_preferences END,
+		   home_preferences_version = home_preferences_version + CASE WHEN $14::bool THEN 1 ELSE 0 END,
+		   output_assignments = CASE WHEN $16::bool THEN $17::jsonb ELSE output_assignments END,
+		   output_assignments_version = output_assignments_version + CASE WHEN $16::bool THEN 1 ELSE 0 END
+		 WHERE id = $1 AND org_id = $2 AND ($18::bigint IS NULL OR output_assignments_version = $18)
 		 RETURNING `+deviceColumns,
 		id, orgID, p.Name,
 		p.WorkspaceID.Set, p.WorkspaceID.Value,
 		p.PlaylistID.Set, p.PlaylistID.Value,
 		p.LayoutID.Set, p.LayoutID.Value,
 		p.GroupID.Set, p.GroupID.Value,
-		p.Tags != nil, tags))
+		p.Tags != nil, tags, p.HomeSet, p.HomePreferences, p.OutputsSet, outputs, p.OutputsExpected))
+	if p.OutputsExpected != nil && errors.Is(err, ErrNotFound) {
+		return nil, ErrOutputsVersionConflict
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -221,7 +291,9 @@ func (s *Store) unassignDevice(ctx context.Context, orgID, id string) error {
 	tag, err := s.db.Exec(ctx,
 		`UPDATE devices SET
 		   org_id = NULL, workspace_id = NULL, group_id = NULL,
-		   playlist_id = NULL, layout_id = NULL,
+		   playlist_id = NULL, layout_id = NULL, home_preferences = NULL, output_assignments = NULL,
+		   output_assignments_version = output_assignments_version + 1,
+		   home_preferences_version = home_preferences_version + 1,
 		   status = $3, activated_at = NULL
 		 WHERE id = $1 AND org_id = $2`,
 		id, orgID, DeviceUnassigned)

@@ -133,6 +133,31 @@ if command -v rauc >/dev/null && command -v mksquashfs >/dev/null && command -v 
   else
     fail "mkbundle failed: $(cat "$scratch/mk")"
   fi
+  # OS 0 and OS 1 have distinct compatibility IDs for the same board.
+  printf '[system]\ncompatible=nexiq-signage-rpi3_64_os1\n' > "$w/target/etc/rauc/system.conf"
+  printf 'VERSION_ID="1.4.0"\nNEXIQ_OS_MAJOR=1\n' > "$w/target/usr/lib/os-release"
+  if os/rauc/mkbundle.sh --images "$w/images" --target "$w/target" --out-dir "$w/bridge" --from-os0 >"$scratch/mk" 2>&1; then
+    info=$(rauc --conf="$w/sys.conf" info "$w/bridge/nexiq-signage-rpi3_64-1.4.0.raucb" 2>/dev/null)
+    grep -qE "^Compatible:[[:space:]]+'nexiq-signage-rpi3_64'$" <<<"$info" &&
+      grep -q bootloader <<<"$info" &&
+      grep -qx 'compatible=nexiq-signage-rpi3_64_os1' "$w/target/etc/rauc/system.conf" &&
+      pass 'signed migration uses the OS 0 installer ID and includes the OS 1 boot region' ||
+      fail "invalid migration bundle: $info"
+  else
+    fail "migration bundle failed: $(cat "$scratch/mk")"
+  fi
+  if os/rauc/mkbundle.sh --images "$w/images" --target "$w/target" --out-dir "$w/bridge" --from-os0 --no-boot >/dev/null 2>&1; then
+    fail 'migration accepted a root-only bundle'
+  else
+    pass 'migration requires the matching boot image'
+  fi
+  mkdir -p "$w/target/usr/lib/nexiq"
+  touch "$w/target/usr/lib/nexiq/developer.enabled"
+  if os/rauc/mkbundle.sh --images "$w/images" --target "$w/target" --out-dir "$w/bridge" --from-os0 >/dev/null 2>&1; then
+    fail 'migration accepted an image waiting for developer sign-in'
+  else
+    pass 'migration rejects an OS that cannot boot unattended'
+  fi
   # A signer the keyring doesn't trust is refused.
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 -subj /CN=stranger \
     -addext extendedKeyUsage=codeSigning -keyout "$w/s.key" -out "$w/s.pem" >/dev/null 2>&1

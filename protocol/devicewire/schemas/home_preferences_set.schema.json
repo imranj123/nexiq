@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexiq.app/schemas/device/v1/home_preferences_set.schema.json",
+  "title": "home_preferences_set",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "organization_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "preferences": {
+      "$ref": "defs.schema.json#/$defs/homePreferences"
+    }
+  },
+  "required": [
+    "organization_id",
+    "version",
+    "preferences"
+  ]
+}

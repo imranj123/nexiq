@@ -1,3 +1,4 @@
+import { haptic } from "@/lib/haptics";
 import {
   Host,
   Icon,
@@ -6,8 +7,7 @@ import {
   Text,
 } from "@expo/ui/jetpack-compose";
 import { StyleSheet, type ViewStyle } from "react-native";
-import { resolvedScheme } from "@/theme/appearance";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 import type { TabBarProps } from "./material-tab-bar-types";
 
 /**
@@ -20,7 +20,7 @@ import type { TabBarProps } from "./material-tab-bar-types";
  * app is running, so these are read per render. As a module constant they
  * would hold whatever the colours were at app start.
  */
-function itemColors() {
+function itemColors(palette: typeof import("@/theme/material").palette) {
   return {
     selectedIconColor: palette.onSecondaryContainer,
     selectedTextColor: palette.onSurface,
@@ -51,13 +51,14 @@ const TAB_ICONS: Record<string, { idle: number; active: number }> = {
  * rather than being re-implemented in JavaScript.
  */
 export function MaterialTabBar({ state, descriptors, emitter, navigateToTab }: TabBarProps) {
+  const palette = usePalette();
   const container = palette.surfaceContainer;
-  const colors = itemColors();
+  const colors = itemColors(palette);
 
   return (
     <Host
       matchContents={{ vertical: true }}
-      colorScheme={resolvedScheme()}
+      colorScheme={palette.scheme}
       style={{ backgroundColor: container }}
     >
       <NavigationBar containerColor={container}>
@@ -85,6 +86,7 @@ export function MaterialTabBar({ state, descriptors, emitter, navigateToTab }: T
                 });
 
                 if (!selected && !event.defaultPrevented) {
+                  haptic("selection");
                   navigateToTab(route.key);
                 }
               }}

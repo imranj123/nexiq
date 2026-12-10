@@ -1,6 +1,6 @@
 import { Icon } from "@expo/ui/jetpack-compose";
 import { palette } from "@/theme/material";
-import { M3Banner, M3Button, M3Empty, M3Loading, M3Screen } from "@/components/m3";
+import { M3Banner, M3Button, M3Empty, M3Screen, M3Skeleton } from "@/components/m3";
 import { Card, CardCaption, CardRow, CardTitle, Grow, IconBlob } from "@/components/m3/cards.android";
 import { invoiceLines } from "@/lib/billing";
 import type { BillingHistoryViewProps } from "./billing-view-types";
@@ -36,7 +36,7 @@ export function BillingHistoryView({
         failed ? (
           <M3Banner message={failed} onRetry={onRetry} />
         ) : (
-          <M3Loading label="Loading bills" />
+          <M3Skeleton variant="rows" />
         )
       ) : invoices.length === 0 ? (
         <M3Empty title="No bills yet" body="Bills appear here once your plan is charged." icon={require("@/assets/icons/receipt_long.xml")} />

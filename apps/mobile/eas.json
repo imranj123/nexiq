@@ -6,23 +6,47 @@
   "build": {
     "development": {
       "distribution": "internal",
-      "android": { "buildType": "apk", "gradleCommand": ":app:assembleDebug" },
-      "ios": { "buildConfiguration": "Debug", "simulator": true },
+      "android": {
+        "buildType": "apk",
+        "gradleCommand": ":app:assembleDebug"
+      },
+      "ios": {
+        "buildConfiguration": "Debug",
+        "simulator": true
+      },
       "environment": "development",
-      "env": { "APP_ENV": "development" }
+      "env": {
+        "APP_ENV": "development"
+      }
     },
     "preview": {
       "distribution": "internal",
-      "android": { "buildType": "apk" },
+      "android": {
+        "buildType": "apk"
+      },
       "channel": "preview",
       "environment": "preview",
-      "env": { "APP_ENV": "preview" }
+      "env": {
+        "APP_ENV": "preview"
+      }
     },
     "production": {
       "channel": "production",
       "autoIncrement": true,
       "environment": "production",
-      "env": { "APP_ENV": "production" }
+      "env": {
+        "APP_ENV": "production"
+      }
+    },
+    "testing": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "environment": "development",
+      "env": {
+        "APP_ENV": "testing"
+      }
     }
   },
   "submit": {

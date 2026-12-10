@@ -112,6 +112,40 @@ jobs:
           docker run --rm -v "$PWD:/src:ro" "aquasec/trivy:${TRIVY_VERSION}" config \
             --severity HIGH,CRITICAL --exit-code 1 /src
 
+  os-release:
+    name: Shipped OS (Grype on the latest release's SBOMs)
+    # Advisories published after a release reach screens already in the field:
+    # the weekly run scans what the latest device-v* release shipped.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Scan each board's SBOM
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 50 \
+            --json tagName --jq '[.[] | select(.tagName | startswith("device-v"))][0].tagName // ""')"
+          if [[ -z "$tag" ]]; then
+            echo "No device-v* release yet." >>"$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          mkdir -p sboms
+          if ! gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*.cdx.json' --dir sboms; then
+            echo "${tag} has no SBOMs (released before they were attached)." >>"$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          status=0
+          for sbom in sboms/*.cdx.json; do
+            echo "### ${tag}: $(basename "$sbom")" >>"$GITHUB_STEP_SUMMARY"
+            python3 os/security/cve-scan.py "$sbom" --summary "$GITHUB_STEP_SUMMARY" || status=1
+          done
+          exit "$status"
+
   workflows:
     name: Workflow security (zizmor)
     runs-on: ubuntu-24.04

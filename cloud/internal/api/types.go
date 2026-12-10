@@ -3,6 +3,8 @@ package api
 import (
 	"encoding/json"
 	"time"
+
+	"github.com/nexiq/signage/protocol/devicewire"
 )
 
 // The API's resources: the contract both apps are generated from.
@@ -142,11 +144,15 @@ type Device struct {
 	// UpdateAvailable is set in lists only (GET /v1/devices/{id}/update has the detail).
 	UpdateAvailable string `json:"update_available,omitempty" doc:"In lists: the newer OS version on the organization's channel, when there is one."`
 	// The manifest: what the cloud has for it, and what it last applied.
-	ManifestVersion        int64   `json:"manifest_version" doc:"The version of its current manifest."`
-	AppliedManifestVersion int64   `json:"applied_manifest_version" doc:"The manifest version it last reported applying."`
-	ManifestStatus         string  `json:"manifest_status,omitempty" enum:"applied,partial,failed" doc:"How that went: partial when some media could not be fetched."`
-	CloneSuspectedAt       *string `json:"clone_suspected_at,omitempty" format:"date-time" doc:"Set when two units presented this screen's key: check the unit, then clear it."`
-	SealingKey             string  `json:"sealing_key,omitempty" doc:"What to seal Wi-Fi credentials to for POST /v1/devices/{id}/wifi: a P-256 key, base64 DER SPKI (protocol/wifi-seal.md). Absent on screens that can't change Wi-Fi through the cloud."`
+	ManifestVersion          int64                        `json:"manifest_version" doc:"The version of its current manifest."`
+	AppliedManifestVersion   int64                        `json:"applied_manifest_version" doc:"The manifest version it last reported applying."`
+	ManifestStatus           string                       `json:"manifest_status,omitempty" enum:"applied,partial,failed" doc:"How that went: partial when some media could not be fetched."`
+	CloneSuspectedAt         *string                      `json:"clone_suspected_at,omitempty" format:"date-time" doc:"Set when two units presented this screen's key: check the unit, then clear it."`
+	SealingKey               string                       `json:"sealing_key,omitempty" doc:"What to seal Wi-Fi credentials to for POST /v1/devices/{id}/wifi: a P-256 key, base64 DER SPKI (protocol/wifi-seal.md). Absent on screens that can't change Wi-Fi through the cloud."`
+	HomePreferences          *devicewire.HomePreferences  `json:"home_preferences,omitempty"`
+	HomePreferencesVersion   *int64                       `json:"home_preferences_version,omitempty"`
+	OutputAssignments        devicewire.OutputAssignments `json:"output_assignments,omitempty" doc:"Independent content assignments by physical HDMI port."`
+	OutputAssignmentsVersion *int64                       `json:"output_assignments_version,omitempty"`
 }
 
 // WifiChange moves a screen to another network through the cloud. The
@@ -174,18 +180,20 @@ type ClaimRequest struct {
 
 // DevicePatch changes a screen. Absent fields are left alone; null clears.
 type DevicePatch struct {
-	Name        *string          `json:"name,omitempty" minLength:"1" maxLength:"120"`
-	WorkspaceID Nullable[string] `json:"workspace_id,omitzero"`
-	PlaylistID  Nullable[string] `json:"playlist_id,omitzero"`
-	LayoutID    Nullable[string] `json:"layout_id,omitzero"`
-	GroupID     Nullable[string] `json:"group_id,omitzero"`
-	Tags        *[]string        `json:"tags,omitempty" maxItems:"32"`
+	Name              *string                                `json:"name,omitempty" minLength:"1" maxLength:"120"`
+	WorkspaceID       Nullable[string]                       `json:"workspace_id,omitzero"`
+	PlaylistID        Nullable[string]                       `json:"playlist_id,omitzero"`
+	LayoutID          Nullable[string]                       `json:"layout_id,omitzero"`
+	GroupID           Nullable[string]                       `json:"group_id,omitzero"`
+	Tags              *[]string                              `json:"tags,omitempty" maxItems:"32"`
+	HomePreferences   Nullable[devicewire.HomePreferences]   `json:"home_preferences,omitzero"`
+	OutputAssignments Nullable[devicewire.OutputAssignments] `json:"output_assignments,omitzero" doc:"Replace the HDMI assignment map. Null restores legacy playback."`
 }
 
 // CommandCreate sends a screen one command. It waits for the screen when it
 // is offline, until it expires.
 type CommandCreate struct {
-	Name string       `json:"name" enum:"reboot,display_power,identify,refresh,clear_cache,key" doc:"refresh re-fetches the screen's content; clear_cache drops its downloaded media; identify shows its name briefly; key is one press of the on-screen remote."`
+	Name string       `json:"name" enum:"reboot,boot_recovery,factory_reset,display_mode,display_power,identify,refresh,clear_cache,key" doc:"refresh re-fetches the screen's content; clear_cache drops its downloaded media; identify shows its name briefly; key is one press of the on-screen remote."`
 	Args *CommandArgs `json:"args,omitempty"`
 	// TTLSeconds bounds how long it waits for an offline screen.
 	TTLSeconds int `json:"ttl_s,omitempty" minimum:"10" maximum:"86400" doc:"How long the command waits for an offline screen, in seconds (default 300)."`
@@ -193,9 +201,14 @@ type CommandCreate struct {
 
 // CommandArgs are a command's arguments.
 type CommandArgs struct {
+	Action  string `json:"action,omitempty" enum:"test,keep,revert,mirror,single"`
+	Mode    string `json:"mode,omitempty" maxLength:"64"`
+	TrialID string `json:"trial_id,omitempty" maxLength:"128"`
+	Confirm string `json:"confirm,omitempty" enum:"erase-display"`
 	On      *bool  `json:"on,omitempty" doc:"display_power: turn the display on (true) or off (false)."`
 	Seconds int    `json:"seconds,omitempty" minimum:"1" maximum:"300" doc:"identify: how long to show the screen's name, in seconds."`
 	Key     string `json:"key,omitempty" enum:"up,down,left,right,ok,back,home,settings" doc:"key: which remote button was pressed."`
+	Output  string `json:"output,omitempty" maxLength:"31" pattern:"^HDMI-A-[1-9][0-9]*$" doc:"identify or key: a physical HDMI port. Omit for the primary display."`
 }
 
 // DeviceCommand is a command sent to a screen, and how it went.
@@ -204,7 +217,7 @@ type DeviceCommand struct {
 	DeviceID    string          `json:"device_id"`
 	Name        string          `json:"name"`
 	Args        json.RawMessage `json:"args,omitempty"`
-	Status      string          `json:"status" enum:"queued,sent,succeeded,failed,unsupported,expired" doc:"queued: waiting for the screen; sent: the screen has it; then its outcome, or expired if it never answered in time."`
+	Status      string          `json:"status" enum:"queued,sent,accepted,succeeded,failed,unsupported,expired" doc:"queued: waiting for the screen; sent: the screen has it; accepted: forwarded without execution receipt; succeeded: confirmed execution; or expired if it never answered in time."`
 	Error       string          `json:"error,omitempty"`
 	CreatedAt   time.Time       `json:"created_at"`
 	ExpiresAt   time.Time       `json:"expires_at"`
@@ -500,6 +513,7 @@ type Product struct {
 	MediaID        *string  `json:"media_id,omitempty" doc:"A photo or video already in the library."`
 	MotionID       *string  `json:"motion_id,omitempty" doc:"An optional second image or video from the library."`
 	SoldOut        bool     `json:"sold_out"`
+	Category       string   `json:"category,omitempty" maxLength:"40" doc:"A short group such as Burgers or Drinks. Empty means none."`
 	Calories       *int32   `json:"calories,omitempty"`
 	Allergens      []string `json:"allergens"`
 	Offer          *Offer   `json:"offer,omitempty"`
@@ -520,6 +534,7 @@ type ProductCreate struct {
 	MediaID        string   `json:"media_id,omitempty" maxLength:"128"`
 	MotionID       string   `json:"motion_id,omitempty" maxLength:"128"`
 	SoldOut        bool     `json:"sold_out,omitempty"`
+	Category       string   `json:"category,omitempty" maxLength:"40" doc:"A short group such as Burgers or Drinks."`
 	Calories       *int32   `json:"calories,omitempty" minimum:"0"`
 	Allergens      []string `json:"allergens,omitempty" maxItems:"16"`
 }
@@ -535,6 +550,7 @@ type ProductPatch struct {
 	MediaID        Nullable[string] `json:"media_id,omitzero" maxLength:"128"`
 	MotionID       Nullable[string] `json:"motion_id,omitzero" maxLength:"128"`
 	SoldOut        *bool            `json:"sold_out,omitempty"`
+	Category       *string          `json:"category,omitempty" maxLength:"40"`
 	Calories       Nullable[int32]  `json:"calories,omitzero" minimum:"0"`
 	Allergens      *[]string        `json:"allergens,omitempty" maxItems:"16"`
 }
@@ -567,7 +583,7 @@ type MenuStyle struct {
 	Muted           string        `json:"muted,omitempty" doc:"Secondary text, #RRGGBB."`
 	CardColor       string        `json:"card_color,omitempty" doc:"Product card colour when the card is filled, #RRGGBB."`
 	Columns         int32         `json:"columns,omitempty" minimum:"1" maximum:"3"`
-	Photo           string        `json:"photo,omitempty" enum:"left,top,circle,wide,none" doc:"Where the product photo sits."`
+	Photo           string        `json:"photo,omitempty" enum:"left,top,circle,wide,none,cutout" doc:"Where the product photo sits. cutout hangs a transparent picture out of the card."`
 	Price           string        `json:"price,omitempty" enum:"trailing,chip,banner,below" doc:"How the price is drawn."`
 	NameStyle       string        `json:"name_style,omitempty" enum:"plain,banner,upper" doc:"How the product name is drawn."`
 	Card            string        `json:"card,omitempty" enum:"plain,filled,outline" doc:"The product's own frame."`
@@ -590,17 +606,96 @@ type MenuStyle struct {
 
 // MenuElement is one piece on a free board, placed as a percentage of the screen.
 type MenuElement struct {
-	ID    string  `json:"id" maxLength:"40"`
-	Kind  string  `json:"kind" enum:"text,products,badge,bar"`
-	X     float64 `json:"x" minimum:"0" maximum:"100"`
-	Y     float64 `json:"y" minimum:"0" maximum:"100"`
-	W     float64 `json:"w" minimum:"4" maximum:"100"`
-	H     float64 `json:"h" minimum:"4" maximum:"100"`
-	Text  string  `json:"text,omitempty" maxLength:"120"`
-	Size  int32   `json:"size,omitempty" minimum:"0" maximum:"120"`
-	Color string  `json:"color,omitempty" doc:"#RRGGBB. Empty uses the board accent or ink."`
-	Enter string  `json:"enter,omitempty" enum:"none,fade,rise,pop" doc:"How the piece arrives."`
-	Delay int32   `json:"delay,omitempty" minimum:"0" maximum:"4000" doc:"Wait before the entrance, in milliseconds."`
+	ID          string       `json:"id" maxLength:"40"`
+	Kind        string       `json:"kind" enum:"text,products,product,badge,bar,shape,image,line"`
+	X           float64      `json:"x" minimum:"0" maximum:"100"`
+	Y           float64      `json:"y" minimum:"0" maximum:"100"`
+	W           float64      `json:"w" minimum:"4" maximum:"100"`
+	H           float64      `json:"h" minimum:"4" maximum:"100"`
+	Text        string       `json:"text,omitempty" maxLength:"120"`
+	Size        int32        `json:"size,omitempty" minimum:"0" maximum:"120"`
+	Color       string       `json:"color,omitempty" doc:"#RRGGBB. Empty uses the board accent or ink."`
+	Enter       string       `json:"enter,omitempty" enum:"none,fade,rise,pop" doc:"How the piece arrives."`
+	Delay       int32        `json:"delay,omitempty" minimum:"0" maximum:"4000" doc:"Wait before the entrance, in milliseconds."`
+	Duration    int32        `json:"duration,omitempty" minimum:"0" maximum:"4000" doc:"How long the entrance takes, in milliseconds. 0 is the usual length."`
+	Ease        string       `json:"ease,omitempty" enum:"linear,ease,ease-out" doc:"How the entrance moves. Empty eases out."`
+	Photo       string       `json:"photo,omitempty" enum:"left,top,circle,wide,none,inside,cutout" doc:"This card's picture. Empty follows the board. inside sits the picture in the card."`
+	Price       string       `json:"price,omitempty" enum:"trailing,chip,banner,below" doc:"This card's price. Empty follows the board."`
+	NameStyle   string       `json:"name_style,omitempty" enum:"plain,banner,upper" doc:"This card's name. Empty follows the board."`
+	Card        string       `json:"card,omitempty" enum:"plain,filled,outline" doc:"This card's frame. Empty follows the board."`
+	ProductID   string       `json:"product_id,omitempty" maxLength:"128" doc:"The product a product card shows."`
+	Parts       []CardPart   `json:"parts,omitempty" maxItems:"16" doc:"The layers inside a product card. Empty keeps the preset card."`
+	Category    string       `json:"category,omitempty" maxLength:"40" doc:"When set on a products layer, only products in this category are drawn."`
+	PageSize    int32        `json:"page_size,omitempty" minimum:"0" maximum:"12" doc:"How many products are on screen at once. 0 shows them all."`
+	PageEvery   int32        `json:"page_every,omitempty" minimum:"0" maximum:"60" doc:"Seconds before the next page. 0 stays on the first page."`
+	PageEnter   string       `json:"page_enter,omitempty" enum:"none,fade,slide" doc:"How the next page arrives. Empty fades."`
+	Name        string       `json:"name,omitempty" maxLength:"40" doc:"A name in the layers list. Empty uses the words on the piece."`
+	Hidden      bool         `json:"hidden,omitempty" doc:"When true the screen does not draw this piece."`
+	Locked      bool         `json:"locked,omitempty" doc:"When true the designer will not move this piece."`
+	Rotation    int32        `json:"rotation,omitempty" minimum:"-180" maximum:"180" doc:"Degrees clockwise. 0 is upright."`
+	Opacity     int32        `json:"opacity,omitempty" minimum:"0" maximum:"100" doc:"0 to 100. Empty or 0 is fully opaque."`
+	Radius      int32        `json:"radius,omitempty" minimum:"0" maximum:"200" doc:"Corner radius in pixels at the reference size."`
+	Stroke      string       `json:"stroke,omitempty" doc:"Outline colour, #RRGGBB or #RRGGBBAA."`
+	StrokeWidth int32        `json:"stroke_width,omitempty" minimum:"0" maximum:"40" doc:"Outline width in pixels at the reference size."`
+	Weight      string       `json:"weight,omitempty" enum:"regular,medium,bold" doc:"How heavy the words are. Empty follows the look."`
+	Align       string       `json:"align,omitempty" enum:"start,center" doc:"How the words sit. Empty is start."`
+	Shape       string       `json:"shape,omitempty" enum:"rect,round,circle" doc:"The outline of a shape or picture on the board."`
+	Fit         string       `json:"fit,omitempty" enum:"cover,contain"`
+	Source      string       `json:"source,omitempty" enum:"product,media"`
+	MediaID     string       `json:"media_id,omitempty" maxLength:"128" doc:"A picture from the library, for kind image."`
+	FillTo      string       `json:"fill_to,omitempty" doc:"Gradient end, #RRGGBB or #RRGGBBAA. Empty is a solid color."`
+	FillAngle   int32        `json:"fill_angle,omitempty" minimum:"0" maximum:"360" doc:"Gradient direction. 0 is left to right, 90 is top to bottom."`
+	Shadow      *LayerShadow `json:"shadow,omitempty"`
+}
+
+// LayerShadow is a drop shadow on a board piece or card part. Omit the object
+// when there is no shadow. A glow is offset 0 with a blur.
+type LayerShadow struct {
+	X     int32  `json:"x,omitempty" minimum:"-80" maximum:"80" doc:"Shadow offset X, pixels at the reference size."`
+	Y     int32  `json:"y,omitempty" minimum:"-80" maximum:"80"`
+	Blur  int32  `json:"blur,omitempty" minimum:"0" maximum:"24" doc:"Shadow blur, pixels at the reference size. Max 24."`
+	Color string `json:"color,omitempty" doc:"#RRGGBB or #RRGGBBAA."`
+}
+
+// CardPart is one layer inside a product card, placed as a percentage of the card.
+type CardPart struct {
+	ID          string       `json:"id" maxLength:"40"`
+	Kind        string       `json:"kind" enum:"shape,text,image"`
+	X           float64      `json:"x" minimum:"0" maximum:"100"`
+	Y           float64      `json:"y" minimum:"0" maximum:"100"`
+	W           float64      `json:"w" minimum:"4" maximum:"100"`
+	H           float64      `json:"h" minimum:"4" maximum:"100"`
+	Shape       string       `json:"shape,omitempty" enum:"rect,round,circle" doc:"The outline a picture is clipped to."`
+	Field       string       `json:"field,omitempty" enum:"name,price,description,text" doc:"Which product words to draw. text is the part's own line."`
+	Text        string       `json:"text,omitempty" maxLength:"120"`
+	Size        int32        `json:"size,omitempty" minimum:"0" maximum:"120"`
+	Color       string       `json:"color,omitempty" doc:"#RRGGBB."`
+	Align       string       `json:"align,omitempty" enum:"start,center"`
+	Fit         string       `json:"fit,omitempty" enum:"cover,contain" doc:"How a picture fills the shape."`
+	Source      string       `json:"source,omitempty" enum:"product,media" doc:"The product photo, or a file from the library. Empty clips nothing."`
+	MediaID     string       `json:"media_id,omitempty" maxLength:"128" doc:"A picture already in the library."`
+	Points      []CardPoint  `json:"points,omitempty" maxItems:"8" doc:"Corners of a free outline, as a percentage of the shape."`
+	Fade        string       `json:"fade,omitempty" enum:"top,right,bottom,left" doc:"Which side of the fill fades out."`
+	Angle       int32        `json:"angle,omitempty" minimum:"0" maximum:"360" doc:"Gradient angle in degrees. 0 uses the fade side."`
+	End         string       `json:"end,omitempty" doc:"Second colour, #RRGGBB or #RRGGBBAA. Empty fades to clear."`
+	Name        string       `json:"name,omitempty" maxLength:"40" doc:"A name in the layers list. Empty uses the kind."`
+	Hidden      bool         `json:"hidden,omitempty" doc:"When true the screen does not draw this layer."`
+	Locked      bool         `json:"locked,omitempty" doc:"When true the designer will not move this layer."`
+	Rotation    int32        `json:"rotation,omitempty" minimum:"-180" maximum:"180" doc:"Degrees clockwise. 0 is upright."`
+	Opacity     int32        `json:"opacity,omitempty" minimum:"0" maximum:"100" doc:"0 to 100. Empty or 0 is fully opaque."`
+	Radius      int32        `json:"radius,omitempty" minimum:"0" maximum:"200" doc:"Corner radius in pixels at the reference size."`
+	Stroke      string       `json:"stroke,omitempty" doc:"Outline colour, #RRGGBB or #RRGGBBAA."`
+	StrokeWidth int32        `json:"stroke_width,omitempty" minimum:"0" maximum:"40" doc:"Outline width in pixels at the reference size."`
+	Weight      string       `json:"weight,omitempty" enum:"regular,medium,bold" doc:"How heavy the words are. Empty follows the look."`
+	FillTo      string       `json:"fill_to,omitempty" doc:"Gradient end, #RRGGBB or #RRGGBBAA. Empty is a solid color."`
+	FillAngle   int32        `json:"fill_angle,omitempty" minimum:"0" maximum:"360" doc:"Gradient direction. 0 is left to right, 90 is top to bottom."`
+	Shadow      *LayerShadow `json:"shadow,omitempty"`
+}
+
+// CardPoint is one corner of a free outline, as a percentage of its shape.
+type CardPoint struct {
+	X float64 `json:"x" minimum:"0" maximum:"100"`
+	Y float64 `json:"y" minimum:"0" maximum:"100"`
 }
 
 // Menu is a versioned board. Screens show the last published copy.

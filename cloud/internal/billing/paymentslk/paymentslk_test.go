@@ -109,9 +109,54 @@ func TestCustomersAndCheckoutsAreSentAsPaymentsLKExpects(t *testing.T) {
 	}
 }
 
+// What the sandbox answers for a trial: trialing at once, no checkout, no
+// card. The customer is sent to the portal to add one, returning to the app.
+func TestATrialWithoutACardSendsTheCustomerToThePortal(t *testing.T) {
+	c, f := newFake(t)
+	f.on("POST /v1/subscriptions", reply{status: 200, body: `{"object":"subscription","id":"sub_1","status":"trialing",
+		"checkoutUrl":null,"cardId":null,"reference":"org_1","price":{"id":"price_1"}}`})
+	f.on("POST /v1/billing_portal/sessions", reply{status: 200, body: `{"url":"https://payments.lk/billing/abc"}`})
+	started, err := c.CreateCheckout(context.Background(), billing.Checkout{
+		OrgID: "org_1", CustomerID: "cus_1", PriceID: "price_1", TrialDays: 14,
+		SuccessURL: "nexiq://billing/return?checkout=done", CancelURL: "nexiq://billing/return?checkout=canceled",
+	})
+	if err != nil || started.URL != "https://payments.lk/billing/abc" || started.SubscriptionID != "sub_1" {
+		t.Fatalf("checkout %+v %v", started, err)
+	}
+	portal := f.seen[1]
+	if portal.Path != "/v1/billing_portal/sessions" || portal.Body["customerId"] != "cus_1" ||
+		portal.Body["returnUrl"] != "nexiq://billing/return?checkout=done" {
+		t.Fatalf("portal request %+v", portal)
+	}
+}
+
+func TestNothingToPayWithACardOnFileGoesStraightBack(t *testing.T) {
+	c, f := newFake(t)
+	f.on("POST /v1/subscriptions", reply{status: 200, body: `{"object":"subscription","id":"sub_1","status":"trialing",
+		"checkoutUrl":null,"cardId":"card_1","reference":"org_1","price":{"id":"price_1"}}`})
+	started, err := c.CreateCheckout(context.Background(), billing.Checkout{
+		OrgID: "org_1", CustomerID: "cus_1", PriceID: "price_1", TrialDays: 14, SuccessURL: "nexiq://billing/return?checkout=done",
+	})
+	if err != nil || started.URL != "nexiq://billing/return?checkout=done" || len(f.seen) != 1 {
+		t.Fatalf("checkout %+v %v, %d requests", started, err, len(f.seen))
+	}
+}
+
+// A refused field comes back named, so the cloud can say what was wrong.
+func TestARefusalNamesTheField(t *testing.T) {
+	c, f := newFake(t)
+	f.on("POST /v1/billing_portal/sessions", reply{status: 400, body: `{"code":"VALIDATION_FAILED","message":"Some of the details provided are not valid.",
+		"details":[{"path":"returnUrl","message":"Use an https URL, or your app's own scheme such as myshop://paid."}]}`})
+	_, err := c.CreatePortal(context.Background(), "cus_1", "http://acme.nexiq.localhost/billing")
+	var r billing.Refusal
+	if !errors.As(err, &r) || !strings.Contains(r.Refusal(), "returnUrl: Use an https URL") {
+		t.Fatalf("refusal %v", err)
+	}
+}
+
 func TestRetriesWhatPaymentsLKAsksToBeRetriedWithTheSameKey(t *testing.T) {
 	c, f := newFake(t)
-	f.on("POST /v1/billingPortal/sessions",
+	f.on("POST /v1/billing_portal/sessions",
 		reply{status: 503, body: `{"code":"UNAVAILABLE","reason":"maintenance","message":"Try again.","traceId":"t1"}`},
 		reply{status: 429, body: `{"code":"RATE_LIMITED","reason":"rate_limited"}`, header: map[string]string{"Retry-After": "1"}},
 		reply{status: 200, body: `{"url":"https://payments.lk/portal/x"}`})

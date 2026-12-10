@@ -4,6 +4,7 @@
 # Usage: os/docker/build.sh <board> [extra make args...]
 #        <board> = rpi4_64_prebuilt | rpi5_prebuilt | rpizero2w_64_prebuilt |
 #                  rpi3_64_prebuilt (production images, prebuilt Flutter engine)
+#                  cm5_prebuilt (official IO Board, development only)
 #                  rpi3_64 | rpizero2w_64 | rpi4_64 | rpi5 (engine from source)
 #                  rpi3_64_bootonly | qemu_aarch64
 #
@@ -42,6 +43,8 @@ usage() {
 usage: os/docker/build.sh <board> [extra make args...]
   board: rpi4_64_prebuilt | rpi5_prebuilt | rpizero2w_64_prebuilt | rpi3_64_prebuilt
          rpi3_64 | rpizero2w_64 | rpi4_64 | rpi5 | rpi3_64_bootonly | qemu_aarch64
+         cm5_prebuilt (development only)
+         rpi3_64_os1 | rpizero2w_64_os1 | rpi4_64_os1 | rpi5_os1 (NEXIQ OS 1: the shell, no Flutter)
   env:   NEXIQ_CHANNEL=dev|beta|stable|local NEXIQ_FLAVOR=development|release
          NEXIQ_LOCAL_CLOUD_URL=ws://<lan-ip>:8787/v1/connect (local only)
          NEXIQ_OS_VERSION=1.2.3
@@ -51,6 +54,7 @@ examples:
   os/docker/build.sh rpi4_64 menuconfig      # interactive config
   os/docker/build.sh rpi4_64 nexiqd-rebuild  # rebuild one package
   os/docker/build.sh rpi4_64 shell           # interactive shell in the tree
+  os/docker/build.sh rpi4_64 sbom            # output/sbom.cdx.json (CycloneDX)
 EOF
   exit 2
 }
@@ -58,7 +62,8 @@ EOF
 BOARD="${1:-}"
 case "$BOARD" in
   rpi3_64|rpizero2w_64|rpi4_64|rpi5|rpi3_64_bootonly|qemu_aarch64) ;;
-  rpi3_64_prebuilt|rpi4_64_prebuilt|rpi5_prebuilt|rpizero2w_64_prebuilt) ;;
+  rpi3_64_prebuilt|rpi4_64_prebuilt|rpi5_prebuilt|rpizero2w_64_prebuilt|cm5_prebuilt) ;;
+  rpi3_64_os1|rpizero2w_64_os1|rpi4_64_os1|rpi5_os1) ;;
   ""|-h|--help) usage ;;
   *) echo "unknown board: $BOARD" >&2; usage ;;
 esac
@@ -72,6 +77,10 @@ NEXIQ_OS_VERSION="${NEXIQ_OS_VERSION:-0.0.0-dev}"
 NEXIQ_GIT_SHA="${NEXIQ_GIT_SHA:-$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || echo unknown)}"
 case "$NEXIQ_CHANNEL" in dev|beta|stable|local) ;; *) echo "NEXIQ_CHANNEL must be dev, beta, stable or local" >&2; exit 2 ;; esac
 case "$NEXIQ_FLAVOR" in development|release) ;; *) echo "NEXIQ_FLAVOR must be development or release" >&2; exit 2 ;; esac
+if [ "$BOARD" = cm5_prebuilt ] && [ "$NEXIQ_FLAVOR" = release ]; then
+  echo "CM5 production is disabled until verified boot, encrypted DATA and secure-element bench gates pass" >&2
+  exit 2
+fi
 if [ "$NEXIQ_CHANNEL" = stable ] && [ "$NEXIQ_FLAVOR" != release ]; then
   echo "stable images are release flavour: a production device never allows root login" >&2
   exit 2
@@ -103,9 +112,28 @@ case "$(uname -s 2>/dev/null)" in
     ;;
 esac
 
-# "shell" is a convenience target, not a make target.
+# "shell" and "sbom" are convenience targets, not make targets. "sbom" writes
+# output/sbom.cdx.json: Buildroot's CycloneDX description of the configured
+# image (packages, versions, licences, CPEs, patches), for os/security/cve-scan.py.
 WANT_SHELL=0
+WANT_SBOM=0
 if [ "${1:-}" = "shell" ]; then WANT_SHELL=1; shift; fi
+if [ "${1:-}" = "sbom" ]; then WANT_SBOM=1; shift; fi
+
+# Mount the developer password hash as a file, so it never enters Docker's
+# environment or the build log. No hash selects the ordinary pilot image.
+DEV_HASH_ARGS=()
+DEV_HASH_IN_CONTAINER=""
+if [ -n "${NEXIQ_DEVELOPER_PASSWORD_HASH_FILE:-}" ]; then
+  case "$BOARD:$NEXIQ_FLAVOR:$NEXIQ_CHANNEL" in
+    *_os1:development:dev) ;;
+    *) echo 'developer access requires an OS 1 development image on the dev channel' >&2; exit 2 ;;
+  esac
+  hash_file="$(cd "$(dirname "$NEXIQ_DEVELOPER_PASSWORD_HASH_FILE")" && pwd)/$(basename "$NEXIQ_DEVELOPER_PASSWORD_HASH_FILE")"
+  [ -f "$hash_file" ] || { echo 'developer password hash file missing' >&2; exit 2; }
+  DEV_HASH_IN_CONTAINER=/run/nexiq-build-developer-hash
+  DEV_HASH_ARGS=(-v "$hash_file:$DEV_HASH_IN_CONTAINER:ro")
+fi
 
 # On an Apple Silicon Mac, Docker runs arm64 containers natively, but the
 # upstream Raspberry Pi defconfigs use the Bootlin EXTERNAL toolchain, whose
@@ -151,7 +179,15 @@ RUN_CMD='
     make BR2_EXTERNAL="${BR2_EXTERNAL}" "nexiq_${NEXIQ_BOARD}_defconfig"
   fi
 
+  bash /repo/os/docker/select-rhea-proof.sh
+
   if [ "${WANT_SHELL}" = "1" ]; then exec bash; fi
+  if [ "${WANT_SBOM}" = "1" ]; then
+    make -s --no-print-directory BR2_EXTERNAL="${BR2_EXTERNAL}" show-info >output/show-info.json
+    python3 utils/generate-cyclonedx -i output/show-info.json -o output/sbom.cdx.json \
+      --project-name "nexiq-os-${NEXIQ_BOARD}" --project-version "${NEXIQ_OS_VERSION}"
+    exec python3 /repo/os/security/sbom-kernel.py output/sbom.cdx.json output/build/linux-custom/Makefile
+  fi
   exec make BR2_EXTERNAL="${BR2_EXTERNAL}" "$@"
 '
 
@@ -162,19 +198,25 @@ TTY_FLAGS=(-i)
 docker run --rm "${TTY_FLAGS[@]}" "${PLATFORM_ARGS[@]}" \
   -v "${VOLUME}:${BR_WORKDIR}" \
   -v "${DL_VOLUME}:/dl" \
+  ${DEV_HASH_ARGS[@]+"${DEV_HASH_ARGS[@]}"} \
+  -e "NEXIQ_DEVELOPER_PASSWORD_HASH_FILE=${DEV_HASH_IN_CONTAINER}" \
   -v "${HOST_REPO}:/repo:ro" \
   -e "BUILDROOT_VERSION=${BUILDROOT_VERSION}" \
   -e "BUILDROOT_COMMIT=${BUILDROOT_COMMIT}" \
   -e "BUILDROOT_GIT=${BUILDROOT_GIT}" \
   -e "BR2_EXTERNAL=/repo/os/buildroot" \
   -e "BR2_DL_DIR=/dl" \
+  -e "NEXIQ_RHEA_PROOF=${NEXIQ_RHEA_PROOF:-0}" \
   -e "NEXIQ_BOARD=${BOARD}" \
   -e "NEXIQ_CHANNEL=${NEXIQ_CHANNEL}" \
   -e "NEXIQ_LOCAL_CLOUD_URL=${NEXIQ_LOCAL_CLOUD_URL:-}" \
   -e "NEXIQ_FLAVOR=${NEXIQ_FLAVOR}" \
+  -e "NEXIQ_IDENTITY=${NEXIQ_IDENTITY:-software}" \
+  -e "NEXIQ_DATA_SECURITY=${NEXIQ_DATA_SECURITY:-plaintext}" \
   -e "NEXIQ_OS_VERSION=${NEXIQ_OS_VERSION}" \
   -e "NEXIQ_GIT_SHA=${NEXIQ_GIT_SHA}" \
   -e "WANT_SHELL=${WANT_SHELL}" \
+  -e "WANT_SBOM=${WANT_SBOM}" \
   -w "${BR_WORKDIR}" \
   "$IMAGE_TAG" \
   bash -c "$RUN_CMD" -- "$@"

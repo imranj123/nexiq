@@ -12,8 +12,15 @@ jest.mock("expo-secure-store", () => ({
   deleteItemAsync: async (k: string) => void mockSecure.delete(k),
 }));
 
-function json(status: number, body: unknown, type = "application/json"): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": type } });
+function json(
+  status: number,
+  body: unknown,
+  type = "application/json",
+): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": type },
+  });
 }
 
 let requests: Request[] = [];
@@ -24,14 +31,16 @@ beforeEach(() => {
   requests = [];
   replies = [];
   mockSecure.clear();
-  globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const req = input instanceof Request ? input : new Request(input, init);
-    requests.push(req);
-    const next = replies.shift();
-    if (!next) throw new Error("unexpected request " + req.url);
-    if (next instanceof Error) throw next;
-    return next;
-  }) as typeof fetch;
+  globalThis.fetch = jest.fn(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const req = input instanceof Request ? input : new Request(input, init);
+      requests.push(req);
+      const next = replies.shift();
+      if (!next) throw new Error("unexpected request " + req.url);
+      if (next instanceof Error) throw next;
+      return next;
+    },
+  ) as typeof fetch;
 });
 
 // The client captures fetch when it is created, so load it per test.
@@ -45,12 +54,30 @@ function load(): typeof import("../index") {
 }
 
 describe("cloud client", () => {
-  const user = { id: "u1", email: "a@acme.test", name: "A", email_verified: true, mfa_enabled: true };
-  const org = { id: "org_1", name: "Acme", slug: "acme", status: "active", mfa_required: false };
+  const user = {
+    id: "u1",
+    email: "a@acme.test",
+    name: "A",
+    email_verified: true,
+    mfa_enabled: true,
+  };
+  const org = {
+    id: "org_1",
+    name: "Acme",
+    slug: "acme",
+    status: "active",
+    mfa_required: false,
+  };
   const signedIn = (token: string, scope: "account" | "org") =>
     json(200, {
       status: "signed_in",
-      session: { token, scope, expires_at: "2026-12-01T00:00:00Z", user, ...(scope === "org" ? { org, role: "owner" } : {}) },
+      session: {
+        token,
+        scope,
+        expires_at: "2026-12-01T00:00:00Z",
+        user,
+        ...(scope === "org" ? { org, role: "owner" } : {}),
+      },
     });
 
   it("signs in to the account, then swaps its token for the organization's", async () => {
@@ -62,22 +89,39 @@ describe("cloud client", () => {
 
     replies.push(signedIn("tok_account", "account"));
     await api.verifyMFA("ch_1", { code: "123456" });
-    expect(api.getSession()).toMatchObject({ token: "tok_account", scope: "account" });
+    expect(api.getSession()).toMatchObject({
+      token: "tok_account",
+      scope: "account",
+    });
 
     replies.push(signedIn("tok_org", "org"));
     replies.push(new Response(null, { status: 204 }));
     await api.chooseOrg("acme");
     expect(requests[2].headers.get("Authorization")).toBe("Bearer tok_account");
     expect(await requests[2].json()).toEqual({ org_slug: "acme" });
-    expect(api.getSession()).toMatchObject({ token: "tok_org", scope: "org", org: { slug: "acme" } });
-    expect(JSON.parse(mockSecure.get("nexiq_session_v2")!).token).toBe("tok_org");
+    expect(api.getSession()).toMatchObject({
+      token: "tok_org",
+      scope: "org",
+      org: { slug: "acme" },
+    });
+    expect(JSON.parse(mockSecure.get("nexiq_session_v2")!).token).toBe(
+      "tok_org",
+    );
 
     // The account token it replaced is revoked.
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(new URL(requests[3].url).pathname).toBe("/v1/auth/logout");
     expect(requests[3].headers.get("Authorization")).toBe("Bearer tok_account");
 
-    replies.push(json(200, { id: "u1", email: "a@acme.test", name: "A", scope: "org", workspaces: [] }));
+    replies.push(
+      json(200, {
+        id: "u1",
+        email: "a@acme.test",
+        name: "A",
+        scope: "org",
+        workspaces: [],
+      }),
+    );
     await api.getMe();
     expect(requests[4].headers.get("Authorization")).toBe("Bearer tok_org");
     expect(requests[4].headers.get("X-Org-Slug")).toBeNull();
@@ -92,7 +136,13 @@ describe("cloud client", () => {
     expect(await api.loadSession()).toMatchObject({ token: "tok_old" });
     const ended = jest.fn();
     api.onUnauthorized(ended);
-    replies.push(json(401, { status: 401, title: "Unauthorized" }, "application/problem+json"));
+    replies.push(
+      json(
+        401,
+        { status: 401, title: "Unauthorized" },
+        "application/problem+json",
+      ),
+    );
     await expect(api.getMe()).rejects.toMatchObject({ status: 401 });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(api.getSession()).toBeNull();
@@ -103,7 +153,10 @@ describe("cloud client", () => {
   it("asks sessions from before organization sign-in to sign in again", async () => {
     const api = load();
     mockSecure.set("nexiq_token", "tok_legacy");
-    mockSecure.set("nexiq_session", JSON.stringify({ token: "tok_legacy", email: "a@acme.test" }));
+    mockSecure.set(
+      "nexiq_session",
+      JSON.stringify({ token: "tok_legacy", email: "a@acme.test" }),
+    );
     expect(await api.loadSession()).toBeNull();
   });
 
@@ -112,7 +165,10 @@ describe("cloud client", () => {
     replies.push(json(200, { id: "pi_1", name: "Kitchen" }));
     const res = await api.claimDevice("482913", "Kitchen");
     expect(res).toEqual({ device: { id: "pi_1", name: "Kitchen" } });
-    expect(await requests[0].json()).toEqual({ pairing_code: "482913", name: "Kitchen" });
+    expect(await requests[0].json()).toEqual({
+      pairing_code: "482913",
+      name: "Kitchen",
+    });
   });
 
   it("reports problems with their code and detail", async () => {
@@ -120,7 +176,12 @@ describe("cloud client", () => {
     replies.push(
       json(
         409,
-        { status: 409, title: "Conflict", code: "device_offline", detail: "The screen is not connected." },
+        {
+          status: 409,
+          title: "Conflict",
+          code: "device_offline",
+          detail: "The screen is not connected.",
+        },
         "application/problem+json",
       ),
     );
@@ -148,11 +209,18 @@ describe("cloud client", () => {
     replies.push(
       json(
         412,
-        { status: 412, title: "Precondition Failed", code: "version_conflict", detail: "Someone else changed it." },
+        {
+          status: 412,
+          title: "Precondition Failed",
+          code: "version_conflict",
+          detail: "Someone else changed it.",
+        },
         "application/problem+json",
       ),
     );
-    const err = await api.updateLayout("lay_1", { name: "Lobby" }, 4).catch((e: unknown) => e);
+    const err = await api
+      .updateLayout("lay_1", { name: "Lobby" }, 4)
+      .catch((e: unknown) => e);
     expect(requests[0].method).toBe("PATCH");
     expect(requests[0].headers.get("If-Match")).toBe('"4"');
     expect(api.isConflict(err)).toBe(true);
@@ -164,7 +232,14 @@ describe("cloud client", () => {
 
   it("reads, changes, publishes and deletes a playlist against the version it saw", async () => {
     const api = load();
-    const pl = { id: "pl_1", name: "Lobby", status: "draft", has_unpublished_changes: false, items: [], version: 3 };
+    const pl = {
+      id: "pl_1",
+      name: "Lobby",
+      status: "draft",
+      has_unpublished_changes: false,
+      items: [],
+      version: 3,
+    };
     replies.push(json(200, pl));
     expect((await api.getPlaylist("pl_1")).version).toBe(3);
     expect(requests[0].method).toBe("GET");
@@ -179,13 +254,26 @@ describe("cloud client", () => {
     replies.push(json(200, { ...pl, status: "published", version: 5 }));
     expect((await api.publishPlaylist("pl_1", 4)).status).toBe("published");
     expect(requests[2].method).toBe("POST");
-    expect(new URL(requests[2].url).pathname).toBe("/v1/playlists/pl_1/publish");
+    expect(new URL(requests[2].url).pathname).toBe(
+      "/v1/playlists/pl_1/publish",
+    );
     expect(requests[2].headers.get("If-Match")).toBe('"4"');
 
-    replies.push(json(201, { id: "apr_1", resource_type: "playlist", resource_id: "pl_1", status: "pending" }));
+    replies.push(
+      json(201, {
+        id: "apr_1",
+        resource_type: "playlist",
+        resource_id: "pl_1",
+        status: "pending",
+      }),
+    );
     await api.askToPublish("playlist", "pl_1", "For the lobby");
     expect(new URL(requests[3].url).pathname).toBe("/v1/approvals");
-    expect(await requests[3].json()).toEqual({ resource_type: "playlist", resource_id: "pl_1", note: "For the lobby" });
+    expect(await requests[3].json()).toEqual({
+      resource_type: "playlist",
+      resource_id: "pl_1",
+      note: "For the lobby",
+    });
 
     replies.push(new Response(null, { status: 204 }));
     await api.deletePlaylist("pl_1", 5);
@@ -201,7 +289,9 @@ describe("cloud client", () => {
     expect(created.id).toBe("pl_1");
     expect(requests).toHaveLength(2);
     const key = requests[0].headers.get("Idempotency-Key");
-    expect(key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(key).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
     expect(requests[1].headers.get("Idempotency-Key")).toBe(key);
     expect(await requests[1].json()).toEqual({ name: "Lobby", items: [] });
 
@@ -227,39 +317,133 @@ describe("screen setup API", () => {
   it("talks to the screen on its setup network, with the session", async () => {
     const api = load();
     replies.push(
-      json(200, { device_id: "dev", name: "Lobby", version: "1", claimed: false, online: false, provision: { state: "idle" } }),
+      json(200, {
+        device_id: "dev",
+        name: "Lobby",
+        version: "1",
+        claimed: false,
+        online: false,
+        provision: { state: "idle" },
+      }),
       json(200, { token: "sess", expires_at: "2030-01-01T00:00:00Z" }),
-      json(200, { networks: [{ ssid: "Venue", signal: 80, security: "WPA2" }] }),
+      json(200, {
+        networks: [{ ssid: "Venue", signal: 80, security: "WPA2" }],
+      }),
       json(202, { state: "connecting" }),
       json(200, { state: "failed", error: "wifi_join_failed" }),
     );
     expect((await api.getSetupInfo()).name).toBe("Lobby");
     expect((await api.openSetupSession("482910")).token).toBe("sess");
     expect(await api.listSetupNetworks("sess")).toHaveLength(1);
-    expect((await api.provisionScreen("sess", { wifi: { ssid: "Venue", psk: "pw" }, claim_intent: "i" })).state).toBe("connecting");
+    expect(
+      (
+        await api.provisionScreen("sess", {
+          wifi: { ssid: "Venue", psk: "pw" },
+          claim_intent: "i",
+        })
+      ).state,
+    ).toBe("connecting");
     expect((await api.getProvision("sess")).error).toBe("wifi_join_failed");
-    expect(requests.map((r) => `${r.method} ${new URL(r.url).pathname}`)).toEqual([
+    expect(
+      requests.map((r) => `${r.method} ${new URL(r.url).pathname}`),
+    ).toEqual([
       "GET /v1/info",
       "POST /v1/session",
       "GET /v1/wifi/networks",
       "POST /v1/provision",
       "GET /v1/provision",
     ]);
-    expect(requests.every((r) => r.url.startsWith("http://192.168.4.1:8080/"))).toBe(true);
+    expect(
+      requests.every((r) => r.url.startsWith("http://192.168.4.1:8080/")),
+    ).toBe(true);
     expect(requests[2].headers.get("Authorization")).toBe("Bearer sess");
-    expect(await requests[3].clone().json()).toEqual({ wifi: { ssid: "Venue", psk: "pw" }, claim_intent: "i" });
+    expect(await requests[3].clone().json()).toEqual({
+      wifi: { ssid: "Venue", psk: "pw" },
+      claim_intent: "i",
+    });
+  });
+
+  it("keeps offline management PINs on the authenticated local transport", async () => {
+    const api = load();
+    replies.push(new Response(null, { status: 204 }));
+    await api.authorizeSetupManagement(
+      "setup-session",
+      {
+        device_id: "dev",
+        name: "Lobby",
+        version: "1",
+        claimed: true,
+        online: false,
+        provision: { state: "idle" },
+        management: { required: true },
+      },
+      "24681357",
+    );
+    expect(requests).toHaveLength(1);
+    expect(requests[0].url).toBe(
+      "http://192.168.4.1:8080/v1/management/approve",
+    );
+    expect(requests[0].headers.get("Authorization")).toBe(
+      "Bearer setup-session",
+    );
+    expect(await requests[0].clone().json()).toEqual({ pin: "24681357" });
+  });
+
+  it("uses a distinct signed owner proof to upgrade a setup session", async () => {
+    const api = load();
+    replies.push(
+      json(200, { required: true, nonce: "A".repeat(43) }),
+      json(200, {
+        grant: "signed-owner-proof",
+        expires_at: "2030-01-01T00:00:00Z",
+      }),
+      new Response(null, { status: 204 }),
+    );
+    await api.authorizeSetupManagement("setup-session", {
+      device_id: "dev",
+      name: "Lobby",
+      version: "1",
+      claimed: true,
+      online: false,
+      provision: { state: "idle" },
+      management: { required: true },
+    });
+    expect(requests.map((r) => new URL(r.url).pathname)).toEqual([
+      "/v1/management/challenge",
+      "/v1/devices/dev/management-grants",
+      "/v1/management/approve",
+    ]);
+    expect(await requests[1].clone().json()).toEqual({ nonce: "A".repeat(43) });
+    expect(await requests[2].clone().json()).toEqual({
+      grant: "signed-owner-proof",
+    });
   });
 
   it("turns the screen's problems into errors with their code", async () => {
     const api = load();
     replies.push(
-      new Response(JSON.stringify({ status: 429, code: "locked", detail: "Too many wrong PINs; wait and try again." }), {
-        status: 429,
-        headers: { "Content-Type": "application/problem+json", "Retry-After": "31" },
-      }),
+      new Response(
+        JSON.stringify({
+          status: 429,
+          code: "locked",
+          detail: "Too many wrong PINs; wait and try again.",
+        }),
+        {
+          status: 429,
+          headers: {
+            "Content-Type": "application/problem+json",
+            "Retry-After": "31",
+          },
+        },
+      ),
     );
     const err = await api.openSetupSession("000000").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(api.LocalError);
-    expect(err).toMatchObject({ status: 429, code: "locked", retryAfter: "31", message: "Too many wrong PINs; wait and try again." });
+    expect(err).toMatchObject({
+      status: 429,
+      code: "locked",
+      retryAfter: "31",
+      message: "Too many wrong PINs; wait and try again.",
+    });
   });
 });

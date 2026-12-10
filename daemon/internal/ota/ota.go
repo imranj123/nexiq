@@ -74,7 +74,8 @@ type Status struct {
 	// Sideload: the bundle came from a phone, not an offer.
 	Sideload bool `json:"sideload,omitempty"`
 	// DeferredUntil is when a deferred update goes on.
-	DeferredUntil *time.Time `json:"deferred_until,omitempty"`
+	DeferredUntil *time.Time         `json:"deferred_until,omitempty"`
+	InstallWindow *devicewire.Window `json:"install_window,omitempty"`
 }
 
 // Terminal reports whether the phase ends an update.
@@ -122,6 +123,8 @@ type Options struct {
 	// Source is where bundles come from: the cloud's HTTPS origin and the
 	// access token, "" while offline.
 	Source func() (base, token string)
+	// BundleURL overrides only the firmware fetch path for anonymous recovery.
+	BundleURL func(base string, offer devicewire.OtaOffer) string
 	// Send reports to the cloud; an error means it was not sent (offline).
 	Send func(devicewire.OtaState) error
 	// Publish tells the TV (nil status: no update).
@@ -203,6 +206,7 @@ func New(o Options) (*Manager, error) {
 			o.Log.Error("the update state was unreadable; forgetting it", "err", err)
 			break
 		}
+		j.Status.InstallWindow = j.Offer.Window
 		m.cur = &j
 		if j.Status.Phase == RebootPending && j.BootID != "" && j.BootID != o.BootID {
 			// The reboot happened: see which slot came up.
@@ -265,6 +269,9 @@ func (m *Manager) Offer(o devicewire.OtaOffer) {
 	case !shaPattern.MatchString(o.Bundle.SHA256) || o.Bundle.Size <= 0:
 		refuse(ErrChecksum, "the offer has no valid checksum")
 		return
+	case olderThanRunning(o.Version, m.o.OSVersion):
+		refuse(ErrNotNewer, "the system runs "+m.o.OSVersion+" and refuses older bundles")
+		return
 	}
 	m.mu.Lock()
 	if m.cur != nil {
@@ -282,7 +289,7 @@ func (m *Manager) Offer(o devicewire.OtaOffer) {
 	}
 	m.cur = &job{
 		Offer:  o,
-		Status: Status{OfferID: o.OfferID, Phase: Offered, Version: o.Version, Mandatory: o.Mandatory},
+		Status: Status{OfferID: o.OfferID, Phase: Offered, Version: o.Version, Mandatory: o.Mandatory, InstallWindow: o.Window},
 		Bundle: filepath.Join(m.o.Dir, o.Bundle.SHA256+".raucb"),
 	}
 	m.mu.Unlock()
@@ -465,6 +472,9 @@ func (m *Manager) download(ctx context.Context, j *job) bool {
 	m.mu.Unlock()
 	defer cancel()
 	url := base + "/v1/device/ota/" + j.Offer.OfferID + "/bundle"
+	if m.o.BundleURL != nil {
+		url = m.o.BundleURL(base, j.Offer)
+	}
 	err := fetch(dctx, m.o.HTTP, url, token, j.Bundle, j.Offer.Bundle, func(done int64) {
 		m.progress(j, float64(done)/float64(j.Offer.Bundle.Size))
 	})

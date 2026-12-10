@@ -1,16 +1,9 @@
-import { useCallback, useMemo, useState } from "react";
+import { usePaletteRevision } from "@/theme/palette-revision";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useRouter } from "expo-router";
 import { createLayout, duplicateLayout, listLayouts, type Layout } from "@/lib/api";
-import {
-  M3Empty,
-  M3Fab,
-  M3Picker,
-  M3Row,
-  M3Screen,
-  M3Section,
-  M3Skeleton,
-  M3ZonePreview,
-} from "@/components/m3";
+import { LayoutsView } from "@/components/layouts-view";
+import { M3Picker } from "@/components/m3";
 import { useRefresh } from "@/components/m3/use-refresh";
 import { useLiveRefresh } from "@/lib/live-refresh";
 import { isCached, useCached } from "@/lib/screen-cache";
@@ -19,6 +12,7 @@ import { isCached, useCached } from "@/lib/screen-cache";
 const BLANK = "__blank__";
 
 export default function LayoutsScreen() {
+  usePaletteRevision();
   const router = useRouter();
   const [layouts, setLayouts] = useCached<Layout[]>("layouts", []);
   // Opens on what it last showed, and refreshes behind it.
@@ -26,6 +20,10 @@ export default function LayoutsScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [picking, setPicking] = useState(false);
+  const [tab, setTab] = useState("mine");
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(0);
+  const creating = useRef(false);
 
   const load = useCallback(async () => {
     setError("");
@@ -46,6 +44,8 @@ export default function LayoutsScreen() {
   const custom = useMemo(() => layouts.filter((l) => !l.is_template), [layouts]);
 
   async function startFromTemplate(layout: Layout) {
+    if (creating.current) return;
+    creating.current = true;
     setBusy(true);
     setError("");
     try {
@@ -54,11 +54,14 @@ export default function LayoutsScreen() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Duplicate failed");
     } finally {
+      creating.current = false;
       setBusy(false);
     }
   }
 
   async function createBlank() {
+    if (creating.current) return;
+    creating.current = true;
     setBusy(true);
     setError("");
     try {
@@ -67,56 +70,52 @@ export default function LayoutsScreen() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Create failed");
     } finally {
+      creating.current = false;
       setBusy(false);
     }
   }
 
-  function renderGroup(group: Layout[], isTemplate: boolean) {
-    return group.map((layout, index) => (
-      <M3Row
-        key={layout.id}
-        index={index}
-        count={group.length}
-        title={layout.name}
-        meta={`${(layout.zones || []).length} zones · ${layout.template}`}
-        caption={isTemplate ? "Tap to start from this template" : undefined}
-        media={<M3ZonePreview zones={layout.zones || []} />}
-        onPress={() =>
-          isTemplate
-            ? void startFromTemplate(layout)
-            : router.push(`/(app)/layouts/${layout.id}` as never)
-        }
-      />
-    ));
-  }
+  const group = tab === "mine" ? custom : templates;
+  const matches = group.filter((layout) => `${layout.name} ${layout.template}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  const pages = Math.max(1, Math.ceil(matches.length / 20));
+  const currentPage = Math.min(page, pages - 1);
+  const visible = matches.slice(currentPage * 20, (currentPage + 1) * 20);
 
   return (
-    <M3Screen
-      snackbar={{
-        message: error,
-        actionLabel: "Retry",
-        onAction: load,
-        onDismiss: () => setError(""),
-      }}
-      title="Layouts"
-      subtitle="Templates and zone content"
-      onBack={router.back}
+    <LayoutsView
+      loading={loading}
       busy={busy}
+      error={error}
       refreshing={refreshing}
       onRefresh={onRefresh}
+      onRetry={load}
+      onDismissError={() => setError("")}
+      onBack={router.back}
+      tab={tab}
+      onTab={(value) => { setTab(value); setPage(0); }}
+      query={query}
+      onQuery={(value) => { setQuery(value); setPage(0); }}
+      customCount={custom.length}
+      templateCount={templates.length}
+      visible={visible}
+      matches={matches}
+      isTemplate={tab === "templates"}
+      page={currentPage}
+      pages={pages}
+      onPage={setPage}
+      onOpen={(layout) => {
+        if (busy) return;
+        if (tab === "templates") void startFromTemplate(layout);
+        else router.push(`/(app)/layouts/${layout.id}` as never);
+      }}
+      onNew={() => setPicking(true)}
       sheet={
         <M3Picker
           visible={picking}
           title="Start a new layout"
           options={[
-            // Not `null`: this sheet picks what to *create*, so nothing should
-            // read as already chosen, and `value={null}` would tick Blank.
             { id: BLANK, label: "Blank", meta: "One fullscreen zone" },
-            ...templates.map((layout) => ({
-              id: layout.id,
-              label: layout.name,
-              meta: `${(layout.zones || []).length} zones`,
-            })),
+            ...templates.map((layout) => ({ id: layout.id, label: layout.name, meta: `${(layout.zones || []).length} zones` })),
           ]}
           value={null}
           onChange={(id) => {
@@ -130,42 +129,6 @@ export default function LayoutsScreen() {
           emptyBody="No templates have been seeded yet."
         />
       }
-      fab={
-        <M3Fab
-          label="New layout"
-          icon={require("@/assets/icons/add.xml")}
-          onPress={() => setPicking(true)}
-        />
-      }
-    >
-
-      {loading ? (
-        <M3Skeleton variant="rows" />
-      ) : (
-        <>
-          <M3Section label="Default templates" />
-          {templates.length === 0 ? (
-            <M3Empty
-              icon={require("@/assets/icons/dashboard.xml")}
-              title="No templates"
-              body="No templates have been seeded yet."
-            />
-          ) : (
-            renderGroup(templates, true)
-          )}
-
-          <M3Section label="My layouts" />
-          {custom.length === 0 ? (
-            <M3Empty
-              title="No layouts yet"
-              icon={require("@/assets/icons/dashboard.xml")}
-              body="Start from a template above, or create a blank layout."
-            />
-          ) : (
-            renderGroup(custom, false)
-          )}
-        </>
-      )}
-    </M3Screen>
+    />
   );
 }

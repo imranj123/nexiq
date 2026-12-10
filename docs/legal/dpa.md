@@ -4,7 +4,9 @@
 
 # Data processing agreement
 
-Between the customer (controller) and [NEXIQ legal entity] (processor), under the terms of service.
+Author: Arshad Aiyoob · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
+Between the customer (controller) and Arshad Aiyoob / NEXIQ (processor; legal entity pending counsel), under the terms of service.
 
 ## Annex 1: the processing
 

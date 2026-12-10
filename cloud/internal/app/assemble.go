@@ -117,6 +117,9 @@ func assemble(_ context.Context, cfg *config.Config, log *slog.Logger, reg prome
 		handle("/v1/connect", hub)
 		handle("/v1/device/manifest", http.HandlerFunc(hub.ServeManifest))
 		handle("/v1/device/assets/{sha256}", http.HandlerFunc(hub.ServeAsset))
+		handle("/v1/device/recovery/offer", http.HandlerFunc(hub.ServeRecoveryOffer))
+		handle("/v1/rescue/{compatible}/{channel}/offer", http.HandlerFunc(hub.ServePublicRescue))
+		handle("/v1/rescue/releases/{release}/bundle", http.HandlerFunc(hub.ServePublicRescueBundle))
 		handle("/v1/device/ota/{offer}/bundle", http.HandlerFunc(hub.ServeBundle))
 		p.drain = append(p.drain, func(ctx context.Context) { hub.Drain(ctx, cfg.GatewayDrain) })
 	}

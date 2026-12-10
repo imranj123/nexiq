@@ -240,7 +240,7 @@ A `plans.pricing` column holds `flat` or `per_screen`, and Stripe plans keep `pe
 
 ### 7. Docs and operations
 
-- **ADR 0019:** payments.lk as a billing provider, one provider per installation. It amends
+- **ADR 0035:** payments.lk as a billing provider, one provider per installation. It amends
   ADR 0014.
 - **Threat model:**
   - forged payments.lk webhooks (HMAC, store once, re-fetch);
@@ -256,7 +256,7 @@ A `plans.pricing` column holds `flat` or `per_screen`, and Stripe plans keep `pe
 
 ## Tasks (one commit each; CI green throughout)
 
-- [x] 0. Plan, ADR 0019, threat model, subprocessors.
+- [x] 0. Plan, ADR 0035, threat model, subprocessors.
   - Status: done, with task 8.
 - [x] 1. Cloud: neutral names, plus `plans.pricing`, the `trial_screens` platform setting
   (default 1), and claims refused with `card_required` until a subscription with a card exists.
@@ -381,7 +381,7 @@ A `plans.pricing` column holds `flat` or `per_screen`, and Stripe plans keep `pe
       unknown provider is refused.
     - Compose and the env example; ExternalSecret entries for staging and production.
     - The runbook: setting up payments.lk, changing prices, the sandbox drill, the new SQL.
-    - ADR 0019, the threat model (forged webhooks, return URLs, screens lent without a card, lost
+    - ADR 0035, the threat model (forged webhooks, return URLs, screens lent without a card, lost
       webhooks), subprocessors and go/no-go.
 
 ## Verification

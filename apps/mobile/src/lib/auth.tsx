@@ -226,7 +226,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // is signed in; after a launch the radio's background scan starts again.
   useEffect(() => {
     if (!ready) return;
-    if (!session) stopNearbyNotifications();
+    if (!session || (me && !canNotifyNearby(me.role))) stopNearbyNotifications();
     else if (me && canNotifyNearby(me.role)) resumeNearbyNotifications();
   }, [ready, session, me]);
 

@@ -32,29 +32,31 @@ const (
 
 // Message types. C→D: sent by the cloud; D→C: sent by the device.
 const (
-	TypeChallenge          = "challenge"            // C→D
-	TypeHello              = "hello"                // D→C
-	TypeWelcome            = "welcome"              // C→D
-	TypeAccessToken        = "access_token"         // C→D
-	TypeGoaway             = "goaway"               // C→D
-	TypeError              = "error"                // both
-	TypePairingCode        = "pairing_code"         // C→D
-	TypePairingCodeRequest = "pairing_code_request" // D→C
-	TypeClaimed            = "claimed"              // C→D
-	TypeClaimRejected      = "claim_rejected"       // C→D
-	TypeReleased           = "released"             // C→D
-	TypeManifestAvailable  = "manifest_available"   // C→D
-	TypeManifestApplied    = "manifest_applied"     // D→C
-	TypeCommand            = "command"              // C→D
-	TypeCommandResult      = "command_result"       // D→C
-	TypeStatus             = "status"               // D→C
-	TypeMetrics            = "metrics"              // D→C
-	TypeEvent              = "event"                // D→C
-	TypePopBatch           = "pop_batch"            // D→C
-	TypePopAck             = "pop_ack"              // C→D
-	TypeOtaOffer           = "ota_offer"            // C→D
-	TypeOtaCancel          = "ota_cancel"           // C→D
-	TypeOtaState           = "ota_state"            // D→C
+	TypeChallenge             = "challenge"               // C→D
+	TypeHello                 = "hello"                   // D→C
+	TypeWelcome               = "welcome"                 // C→D
+	TypeAccessToken           = "access_token"            // C→D
+	TypeGoaway                = "goaway"                  // C→D
+	TypeError                 = "error"                   // both
+	TypePairingCode           = "pairing_code"            // C→D
+	TypePairingCodeRequest    = "pairing_code_request"    // D→C
+	TypeClaimed               = "claimed"                 // C→D
+	TypeClaimRejected         = "claim_rejected"          // C→D
+	TypeReleased              = "released"                // C→D
+	TypeManifestAvailable     = "manifest_available"      // C→D
+	TypeManifestApplied       = "manifest_applied"        // D→C
+	TypeHomePreferencesSet    = "home_preferences_set"    // D→C
+	TypeHomePreferencesResult = "home_preferences_result" // C→D
+	TypeCommand               = "command"                 // C→D
+	TypeCommandResult         = "command_result"          // D→C
+	TypeStatus                = "status"                  // D→C
+	TypeMetrics               = "metrics"                 // D→C
+	TypeEvent                 = "event"                   // D→C
+	TypePopBatch              = "pop_batch"               // D→C
+	TypePopAck                = "pop_ack"                 // C→D
+	TypeOtaOffer              = "ota_offer"               // C→D
+	TypeOtaCancel             = "ota_cancel"              // C→D
+	TypeOtaState              = "ota_state"               // D→C
 )
 
 // Types lists every message type, for tests and dispatch tables.
@@ -62,26 +64,31 @@ var Types = []string{
 	TypeChallenge, TypeHello, TypeWelcome, TypeAccessToken, TypeGoaway, TypeError,
 	TypePairingCode, TypePairingCodeRequest, TypeClaimed, TypeClaimRejected, TypeReleased,
 	TypeManifestAvailable, TypeManifestApplied, TypeCommand, TypeCommandResult,
+	TypeHomePreferencesSet, TypeHomePreferencesResult,
 	TypeStatus, TypeMetrics, TypeEvent, TypePopBatch, TypePopAck,
 	TypeOtaOffer, TypeOtaCancel, TypeOtaState,
 }
 
 // Commands a device may be sent.
 const (
-	CommandReboot       = "reboot"
-	CommandDisplayPower = "display_power" // args: {"on": bool}
-	CommandIdentify     = "identify"      // args: {"seconds": int}
-	CommandScreenshot   = "screenshot"
-	CommandRefresh      = "refresh"
-	CommandClearCache   = "clear_cache"
-	CommandKey          = "key" // args: {"key": "up|down|left|right|ok|back|home|settings"}
-	CommandUploadLogs   = "upload_logs"
-	CommandFactoryReset = "factory_reset"
-	CommandWifi         = "wifi" // args: {"sealed": "v1.…"} (protocol/wifi-seal.md)
+	CommandDisplayMode       = "display_mode"
+	CommandReboot            = "reboot"
+	CommandBootRecovery      = "boot_recovery"
+	CommandDisplayPower      = "display_power" // args: {"on": bool}
+	CommandIdentify          = "identify"      // args: {"seconds": int}
+	CommandScreenshot        = "screenshot"
+	CommandRefresh           = "refresh"
+	CommandClearCache        = "clear_cache"
+	CommandKey               = "key" // args: {"key": "up|down|left|right|ok|back|home|settings"}
+	CommandUploadLogs        = "upload_logs"
+	CommandFactoryReset      = "factory_reset"
+	CommandManagementApprove = "management_approve" // args: purpose-bound signed grant, never a service PIN
+	CommandWifi              = "wifi"               // args: {"sealed": "v1.…"} (protocol/wifi-seal.md)
 )
 
 // Commands lists every command name.
 var Commands = []string{
-	CommandReboot, CommandDisplayPower, CommandIdentify, CommandScreenshot,
-	CommandRefresh, CommandClearCache, CommandKey, CommandUploadLogs, CommandFactoryReset, CommandWifi,
+	CommandDisplayMode, CommandReboot, CommandBootRecovery, CommandDisplayPower, CommandIdentify, CommandScreenshot,
+	CommandRefresh, CommandClearCache, CommandKey, CommandUploadLogs, CommandFactoryReset, CommandManagementApprove,
+	CommandWifi,
 }

@@ -1,5 +1,6 @@
 name: nexiq_player
 description: NEXIQ Digital Signage TV player for flutter-pi on Raspberry Pi.
+# Author: Arshad Aiyoob · https://github.com/arshadaiyoob
 publish_to: none
 version: 1.0.0+1
 

@@ -1,5 +1,7 @@
 # NEXIQ admin web — agent guide
 
+Author: Arshad Aiyoob · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
 The web consoles (organization, platform) on Vite, React, shadcn/ui and Tailwind v4.
 
 ## Checks

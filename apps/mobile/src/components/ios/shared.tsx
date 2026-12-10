@@ -1,8 +1,12 @@
+import Animated, { FadeInUp, FadeOutDown } from "react-native-reanimated";
+import { useAccessibilityPreferences } from "@/lib/use-accessibility-preferences";
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions } from "react-native";
 import { Button, HStack, Host, Image, ProgressView, Text } from "@expo/ui/swift-ui";
 import {
   font,
+  background,
+  shapes,
   foregroundStyle,
   frame,
   glassEffect,
@@ -13,8 +17,7 @@ import {
   padding,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
-import { resolvedScheme } from "@/theme/appearance";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 import type { M3SnackbarRequest } from "../m3/types";
 
 /**
@@ -44,6 +47,7 @@ export const BUSY_MIN_VISIBLE_MS = 700;
  * vanished into it. On a prominent button it takes the label colour instead.
  */
 export function ButtonSpinner({ prominent = true }: { prominent?: boolean }) {
+  const palette = usePalette();
   return (
     <ProgressView modifiers={[frame({ maxWidth: FILL }), tint(prominent ? palette.onPrimary : palette.primary)]} />
   );
@@ -75,34 +79,35 @@ export function useHeldBusy(active: boolean): boolean {
  * clears itself after a few seconds.
  */
 export function GlassToast({ request, bottom }: { request?: M3SnackbarRequest; bottom: number }) {
+  const palette = usePalette();
+  const { width } = useWindowDimensions();
   const message = request?.message;
-  const shown = useRef<string | undefined>(undefined);
-
+  const displayMessage = message?.includes("fetch failed") ? "Couldn’t connect. Check your connection and try again." : message;
+  const { reducedMotion, reducedTransparency } = useAccessibilityPreferences();
+  const dismiss = useRef(request?.onDismiss);
+  useEffect(() => { dismiss.current = request?.onDismiss; }, [request?.onDismiss]);
   useEffect(() => {
-    if (!message) {
-      shown.current = undefined;
-      return;
-    }
-    if (shown.current === message) return;
-    shown.current = message;
-    const timer = setTimeout(() => request?.onDismiss?.(), 4000);
+    if (!message) return;
+    const timer = setTimeout(() => dismiss.current?.(), 4000);
     return () => clearTimeout(timer);
-  }, [message, request]);
+  }, [message]);
 
   if (!message) return null;
 
   return (
-    <View pointerEvents="box-none" style={[styles.toast, { bottom }]}>
-      <Host matchContents colorScheme={resolvedScheme()}>
+    <Animated.View key={message} entering={reducedMotion ? undefined : FadeInUp.duration(180)} exiting={reducedMotion ? undefined : FadeOutDown.duration(150)} pointerEvents="box-none" style={[styles.toast, { bottom }]}>
+      <Host matchContents={{ vertical: true }} style={{ width: width - 32 }} colorScheme={palette.scheme}>
         <HStack
           spacing={12}
           modifiers={[
+            frame({ maxWidth: FILL }),
             padding({ horizontal: 18, vertical: 12 }),
-            glassEffect({ glass: { variant: "regular", interactive: true }, shape: "capsule" }),
+            reducedTransparency ? background(palette.surfaceContainerHigh, shapes.roundedRectangle({ cornerRadius: 24, roundedCornerStyle: "continuous" })) : glassEffect({ glass: { variant: "regular", interactive: true }, shape: "roundedRectangle", cornerRadius: 24 }),
+            foregroundStyle(palette.onSurface),
           ]}
         >
           <Image systemName="exclamationmark.circle.fill" modifiers={[foregroundStyle(palette.error)]} />
-          <Text modifiers={[font({ textStyle: "subheadline" }), multilineTextAlignment("leading")]}>{message}</Text>
+          <Text modifiers={[font({ textStyle: "subheadline" }), multilineTextAlignment("leading"), frame({ maxWidth: FILL, alignment: "leading" })]}>{displayMessage}</Text>
           {request?.actionLabel ? (
             <Button
               label={request.actionLabel}
@@ -115,7 +120,7 @@ export function GlassToast({ request, bottom }: { request?: M3SnackbarRequest; b
           ) : null}
         </HStack>
       </Host>
-    </View>
+    </Animated.View>
   );
 }
 

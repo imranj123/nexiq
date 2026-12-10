@@ -1,3 +1,4 @@
+import { haptic, performWithFeedback } from "@/lib/haptics";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   claimDevice,
@@ -217,6 +218,7 @@ export function usePairing(initial?: SetupLink | null) {
         if (got.status === "claimed" && got.device) {
           stopFollowing();
           setPaired({ id: got.device.id, name: got.device.name || got.device.id });
+          haptic("success");
           setStep("done");
           return;
         }
@@ -270,7 +272,7 @@ export function usePairing(initial?: SetupLink | null) {
     setBusy(true);
     setError("");
     try {
-      const { device } = await claimDevice(code.trim(), name?.trim() || undefined);
+      const { device } = await performWithFeedback(() => claimDevice(code.trim(), name?.trim() || undefined));
       setPaired({ id: device.id, name: device.name || device.id });
       setStep("done");
     } catch (err) {

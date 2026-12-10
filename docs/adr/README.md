@@ -1,5 +1,7 @@
 # Architecture decision records
 
+Author: Arshad Aiyoob · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
 Each record states one decision, the context that forced it, and what it costs.
 Records are immutable once accepted: a change of mind is a new record that
 supersedes the old one.
@@ -24,4 +26,20 @@ supersedes the old one.
 | [0016](0016-mobile-releases.md) | Mobile releases: an install per environment, EAS builds, updates promoted by approval | Accepted |
 | [0017](0017-licensing.md) | Licensing: proprietary, with an end-user licence for the apps and screen software | Proposed |
 | [0018](0018-ble-setup.md) | Setting screens up over Bluetooth LE, with the setup network as the fallback | Accepted |
-| [0019](0019-payments-lk.md) | payments.lk as the billing provider, one provider per installation; the card comes first | Accepted |
+| [0019](0019-cm5-boot-trust.md) | Authenticate the CM5 boot chain through the installed root | Accepted design; hardware gates open |
+| [0020](0020-board-bound-data.md) | Encrypt CM5 DATA with a device-unique secret | Accepted design; hardware gates open |
+| [0021](0021-hardware-device-identity.md) | Use a factory-registered secure-element signing key on CM5 | Accepted design; hardware gates open |
+| [0022](0022-independent-appliance-recovery.md) | Keep rescue independently trusted and require local consent for DATA loss | Accepted design; hardware gates open |
+| [0023](0023-rk3588-board-power-and-outline.md) | RK3588 80 × 80 mm outline, lower HDMI and protected dual-input power | Accepted design; CAD integration and hardware gates open |
+| [0024](0024-rk3588-hdmi-ground-via-in-pad.md) | Trial a filled/capped through Ground via for the HDMI1 BGA breakout | Proposed layout trial; fabricator acceptance required |
+| [0025](0025-nexiq-shell.md) | The TV interface is part of the OS: a native shell that owns the display | Accepted |
+| [0026](0026-os-major-versions.md) | NEXIQ OS major versions: 0 is what has shipped, 1 is the shell | Accepted |
+| [0027](0027-rollback-floor.md) | A security epoch and a monotonic floor against rollback | Accepted design; hardware gates open |
+| [0028](0028-nexiq-consumer-hardware-and-boot-trust.md) | Separate proprietary consumer hardware from inherited CAD; qualify RK3588 trusted recovery | Independent redesign selected; implementation/qualification open |
+| [0029](0029-host-rhea-system-ui.md) | Host Rhea system UI inside the shell, retaining display ownership and media isolation | Accepted design; opt-in implementation and hardware gate open |
+| [0030](0030-protected-local-management.md) | Separate local management from content with daemon sessions and a private socket | Accepted design; opt-in implementation, image and phone delivery pending |
+| [0031](0031-local-developer-access.md) | Require local sign-in for an OS 1 developer image and its diagnostics | Accepted for development, Pi console qualification open |
+| [0032](0032-independent-hdmi-playback.md) | Keep one DRM owner and run separate content for an assigned HDMI port | Implemented for development, hardware qualification open |
+| [0033](0033-flasher-desktop-framework.md) | Build NEXIQ Flasher with Tauri 2 | Accepted |
+| [0034](0034-phone-system-controls.md) | Phone system controls use live commands and device receipts | Accepted for local testing; physical qualification open |
+| [0035](0035-payments-lk.md) | payments.lk as the billing provider, one provider per installation; the card comes first | Accepted |

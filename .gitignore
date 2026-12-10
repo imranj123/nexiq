@@ -10,6 +10,8 @@ data/hq.json
 data/device.json
 *.img
 *.img.xz
+# The flasher's multi-block xz test image (1.7 KB), made by the xz command.
+!apps/flasher/src-tauri/tests/fixtures/disk.img.xz
 *.log
 .DS_Store
 .env
@@ -36,7 +38,9 @@ daemon/.data/
 # A machine's own compose overrides (e.g. publishing S3 on the LAN for a Pi)
 compose.override.yaml
 
-# Local development / AI tooling.cache/.claude/
+# Local development / AI tooling
+.cache/
+.claude/
 
 **/.claude/
 

@@ -1,5 +1,7 @@
 # Legal texts
 
+Author: Arshad Aiyoob · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
 Drafts, **not in force** until counsel has reviewed them and they're published on the public site
 (`/terms`, `/privacy`, `/acceptable-use`, `/subprocessors`; the admin app's `features/public/legal.tsx`
 shows placeholders until then). The product facts in them are checked against the code; keep them

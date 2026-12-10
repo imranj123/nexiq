@@ -1,8 +1,7 @@
 import { Button, Circle, Host, Menu, Section, Text, ZStack } from "@expo/ui/swift-ui";
 import { disabled, font, foregroundStyle, frame } from "@expo/ui/swift-ui/modifiers";
 import { useAuth } from "@/lib/auth";
-import { resolvedScheme } from "@/theme/appearance";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 
 /** Matches the diameter of the Liquid Glass bar buttons beside it. */
 const SIZE = 44;
@@ -16,6 +15,7 @@ const SIZE = 44;
  * so the orange circle *is* the bubble rather than a glyph inside one.
  */
 export function VenueButton() {
+  const palette = usePalette();
   const { me, session } = useAuth();
   const venue = me?.workspaces?.[0]?.name ?? me?.org?.name;
   if (!venue) return null;
@@ -24,7 +24,7 @@ export function VenueButton() {
   const account = me?.email || session?.user.email;
 
   return (
-    <Host matchContents colorScheme={resolvedScheme()}>
+    <Host matchContents colorScheme={palette.scheme}>
       <Menu
         label={
           <ZStack modifiers={[frame({ width: SIZE, height: SIZE })]}>

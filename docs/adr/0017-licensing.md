@@ -5,7 +5,8 @@ decision · Date: 2026-09-28
 
 ## Context
 
-The repository has no root LICENSE, which by default means all rights are reserved. Some of NEXIQ
+The repository now has a root `LICENSE` (all rights reserved, copyright Arshad Aiyoob,
+https://github.com/arshadaiyoob). Counsel still has to confirm the entity name. Some of NEXIQ
 reaches people outside the company, and each part needs a clear licence:
 
 - the mobile app, through the stores;

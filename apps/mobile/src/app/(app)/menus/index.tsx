@@ -1,3 +1,4 @@
+import { usePaletteRevision } from "@/theme/palette-revision";
 import { useCallback, useState } from "react";
 import { useRouter } from "expo-router";
 import { M3Empty, M3Fab, M3PromptDialog, M3Row, M3Screen, M3Skeleton } from "@/components/m3";
@@ -11,6 +12,7 @@ import { isCached, useCached } from "@/lib/screen-cache";
 
 /** Menus the organization publishes to screens. */
 export default function MenusScreen() {
+  usePaletteRevision();
   const router = useRouter();
   const { session } = useAuth();
   const editor = atLeast(session?.role, "editor");

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,6 +7,9 @@ import '../models/link_status.dart';
 import '../models/ota_state.dart';
 import '../models/player_state.dart';
 import '../services/daemon.dart';
+import '../services/remote_keys.dart';
+import '../models/command.dart';
+import 'settings_screen.dart';
 import '../setup/setup_flow.dart';
 import '../theme/tv.dart';
 import '../widgets/nearby_mark.dart';
@@ -83,6 +87,8 @@ class _SetupScreenState extends State<SetupScreen> {
   /// Someone chose "Set up another way": don't bring the nearby screen back.
   bool _otherWay = false;
   bool _finishing = false;
+  bool _settings = false;
+  StreamSubscription<PlayerCommand>? _commands;
   final _nameController = TextEditingController();
   final _nameFocus = FocusNode();
 
@@ -91,6 +97,17 @@ class _SetupScreenState extends State<SetupScreen> {
   @override
   void initState() {
     super.initState();
+    _commands = widget.daemon.commands.listen((command) {
+      if (command.name != 'key') return;
+      final key = '${command.args['key']}';
+      if (key == 'settings') {
+        setState(() => _settings = true);
+      } else if (key == 'home') {
+        _home();
+      } else {
+        pressRemoteKey(key);
+      }
+    });
     _state = _keepPreview(widget.initialState);
     _region = _state.region.isNotEmpty ? _state.region : 'GB';
     _language = _state.language.isNotEmpty ? _state.language : 'en-GB';
@@ -108,9 +125,20 @@ class _SetupScreenState extends State<SetupScreen> {
   void dispose() {
     widget.daemon.state.removeListener(_refreshState);
     widget.daemon.connected.removeListener(_refreshState);
+    _commands?.cancel();
     _nameController.dispose();
     _nameFocus.dispose();
     super.dispose();
+  }
+
+  void _home() {
+    if (_finishing) return;
+    setState(() {
+      _settings = false;
+      _otherWay = true;
+      _path = SetupPath.unset;
+      _index = 0;
+    });
   }
 
   List<SetupStep> get _steps => setupSteps(_path);
@@ -272,6 +300,30 @@ class _SetupScreenState extends State<SetupScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (_, event) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        if (event.logicalKey == LogicalKeyboardKey.settings) {
+          setState(() => _settings = true);
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.goHome) {
+          _home();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: _settings
+          ? SettingsScreen(
+              daemon: widget.daemon,
+              state: _state,
+              onClose: () => setState(() => _settings = false))
+          : _screen(),
+    );
+  }
+
+  Widget _screen() {
     if (otaTakesOver(_state.ota, screenBusy: true)) {
       return OtaScreen(ota: _state.ota!);
     }

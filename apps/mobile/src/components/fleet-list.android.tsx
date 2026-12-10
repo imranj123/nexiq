@@ -2,9 +2,9 @@ import { Column, FilterChip, Icon, Row, Text } from "@expo/ui/jetpack-compose";
 import { fillMaxWidth, padding } from "@expo/ui/jetpack-compose/modifiers";
 import type { Device } from "@/lib/api";
 import { typeScale } from "@/constants/m3";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 import { VenueButton } from "@/components/venue-button";
-import { M3Appear, M3Banner, M3Empty, M3Screen, M3Skeleton } from "@/components/m3";
+import { M3Appear, M3Empty, M3Screen, M3Skeleton } from "@/components/m3";
 import {
   BigValue,
   Card,
@@ -57,10 +57,12 @@ export function FleetList({
   venue,
   updatedAt,
   notice,
+  noticeTitle,
   onNotice,
   updates,
   freshIds,
 }: FleetListProps) {
+  const palette = usePalette();
   // Nothing loaded yet and the last try failed: say that, not "0 of 0".
   const unreachable = !!error && !updatedAt;
   // The headline climbs to its count rather than appearing at it.
@@ -87,7 +89,6 @@ export function FleetList({
       onRefresh={onRefresh}
       snackbar={{ message: error, actionLabel: "Retry", onAction: onRetry, onDismiss: onDismissError }}
     >
-      {notice ? <M3Banner message={notice} onRetry={onNotice} actionLabel="Billing" /> : null}
       {updates ? (
         <Card tone="tonal" onPress={updates.onPress}>
           <CardRow>
@@ -99,6 +100,22 @@ export function FleetList({
           </CardRow>
         </Card>
       ) : null}
+      {/* Billing's notice leads the fleet's group: the whole card opens
+          Billing, and it joins the hero card below as one connected piece. */}
+      {notice ? (
+        <Card tone="tonal" group="top" onPress={onNotice}>
+          <CardRow>
+            <IconBlob icon={require("@/assets/icons/credit_card.xml")} shape="puffy" emphasis size={44} tone="tonal" />
+            <Grow>
+              <CardTitle tone="tonal">{noticeTitle ?? "Billing"}</CardTitle>
+              <CardCaption tone="tonal">{notice}</CardCaption>
+            </Grow>
+            {onNotice ? (
+              <Icon source={require("@/assets/icons/chevron_right.xml")} size={22} tint={palette.onSecondaryContainer} />
+            ) : null}
+          </CardRow>
+        </Card>
+      ) : null}
       {/* The very first load, with nothing cached: the shape of the fleet. */}
       {loading && !devices.length && !unreachable ? <M3Skeleton variant="cards" /> : null}
       {unreachable || (loading && !devices.length) ? null : (
@@ -106,9 +123,9 @@ export function FleetList({
           <Card
             tone="hero"
             spacing={16}
-            backdrop={<StarField total={total} online={onlineCount} />}
+            hostedBackdrop={<StarField total={total} online={onlineCount} />}
             // Connected to what needs attention, when something does.
-            group={offline > 0 ? "top" : undefined}
+            group={notice ? (offline > 0 ? "middle" : "bottom") : offline > 0 ? "top" : undefined}
           >
             <CardRow>
               <Grow>
@@ -120,8 +137,8 @@ export function FleetList({
             {total > 0 ? <Ticks total={ticks} lit={Math.round((onlineCount / total) * ticks)} /> : null}
             <StatusPill
               tone="hero"
-              color={offline > 0 ? palette.error : stateColors().online}
-              label={offline > 0 ? `${offline} offline` : "All reporting"}
+              color={offline > 0 ? palette.error : stateColors(palette).online}
+              label={total === 0 ? "Ready for your first screen" : offline > 0 ? `${offline} offline` : "All reporting"}
             />
           </Card>
 
@@ -231,6 +248,7 @@ function NeedsAttention({
   onOpen: (id: string) => void;
   onShowAll: () => void;
 }) {
+  const palette = usePalette();
   if (count === 0) return null;
   const only = count === 1 ? offline[0] : undefined;
   const title = only ? `${only.name || only.id} is offline` : `${count} screens are offline`;
@@ -271,6 +289,7 @@ function ScreenCard({
   seen: string;
   onPress: () => void;
 }) {
+  const palette = usePalette();
   return (
     <Card half onPress={onPress} spacing={10}>
       <CardRow>
@@ -288,7 +307,7 @@ function ScreenCard({
         <CardCaption lines={1}>{[delivery, playlist].filter(Boolean).join(" · ")}</CardCaption>
       </Column>
       <StatusPill
-        color={device.online ? stateColors().online : stateColors().offline}
+        color={device.online ? stateColors(palette).online : stateColors(palette).offline}
         label={device.online ? "Online" : seen}
       />
     </Card>

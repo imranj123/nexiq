@@ -3,7 +3,7 @@ import { Column, Icon, Row, SegmentedButton, SingleChoiceSegmentedButtonRow, Tex
 import { fillMaxWidth, padding } from "@expo/ui/jetpack-compose/modifiers";
 import type { Approval } from "@/lib/api";
 import { typeScale } from "@/constants/m3";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 import { M3Button, M3Empty, M3PromptDialog, M3Screen, M3Skeleton } from "@/components/m3";
 import {
   Card,
@@ -46,6 +46,7 @@ export function ApprovalsView({
   onRefresh,
   onBack,
 }: ApprovalsViewProps) {
+  const palette = usePalette();
   const [rejecting, setRejecting] = useState<Approval | null>(null);
   const oldest = pending[0];
 
@@ -79,12 +80,12 @@ export function ApprovalsView({
       }
     >
       <SingleChoiceSegmentedButtonRow modifiers={[fillMaxWidth(), padding(0, 0, 0, 12)]}>
-        <SegmentedButton selected={tab === "pending"} onClick={() => onTabChange("pending")} colors={segmentColors()}>
+        <SegmentedButton selected={tab === "pending"} onClick={() => onTabChange("pending")} colors={segmentColors(palette)}>
           <SegmentedButton.Label>
             <Text style={typeScale.labelLarge}>{pending.length ? `Pending (${pending.length})` : "Pending"}</Text>
           </SegmentedButton.Label>
         </SegmentedButton>
-        <SegmentedButton selected={tab === "history"} onClick={() => onTabChange("history")} colors={segmentColors()}>
+        <SegmentedButton selected={tab === "history"} onClick={() => onTabChange("history")} colors={segmentColors(palette)}>
           <SegmentedButton.Label>
             <Text style={typeScale.labelLarge}>History</Text>
           </SegmentedButton.Label>
@@ -132,7 +133,7 @@ export function ApprovalsView({
   );
 }
 
-function segmentColors() {
+function segmentColors(palette: typeof import("@/theme/material").palette) {
   return {
     activeContainerColor: palette.secondaryContainer,
     activeContentColor: palette.onSecondaryContainer,
@@ -156,6 +157,7 @@ function RequestCard({
   onApprove: () => void;
   onReject: () => void;
 }) {
+  const palette = usePalette();
   const kind = resourceKind(approval.resource_type);
   return (
     <Card spacing={14}>
@@ -179,6 +181,7 @@ function RequestCard({
 }
 
 function DecisionCard({ approval }: { approval: Approval }) {
+  const palette = usePalette();
   const approved = approval.status === "approved";
   return (
     <Card spacing={10}>
@@ -186,7 +189,7 @@ function DecisionCard({ approval }: { approval: Approval }) {
         <Icon
           source={approved ? require("@/assets/icons/check_circle.xml") : require("@/assets/icons/cancel.xml")}
           size={28}
-          tint={approved ? stateColors().online : palette.error}
+          tint={approved ? stateColors(palette).online : palette.error}
         />
         <Grow>
           <CardTitle>{approval.resource_name || approval.resource_id}</CardTitle>
@@ -208,6 +211,7 @@ function DecisionCard({ approval }: { approval: Approval }) {
 
 /** A note, set apart the way a quoted reply is. */
 function Quote({ children }: { children: string }) {
+  const palette = usePalette();
   return (
     <Row modifiers={[fillMaxWidth(), padding(4, 0, 0, 0)]} horizontalArrangement={{ spacedBy: 10 }}>
       <Text style={typeScale.titleLarge} color={palette.primary}>

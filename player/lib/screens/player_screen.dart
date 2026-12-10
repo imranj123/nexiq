@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models/link_status.dart';
 import '../models/ota_state.dart';
@@ -59,6 +60,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   String _signature = '';
   bool _known = false;
   bool _settings = false;
+  bool _uploadingPlays = false;
+  String? _videoError;
 
   @override
   void initState() {
@@ -107,19 +110,50 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!mounted) return;
     switch (key) {
       case 'settings':
-        if (_state != null) setState(() => _settings = true);
+        _openSettings();
         return;
       case 'home':
-        setState(() => _settings = false);
+        _closeSettings();
         return;
       default:
         pressRemoteKey(key);
     }
   }
 
+  /// Settings covers the whole screen, so what played under it stops: a
+  /// video decoding behind an opaque page took the Pi 3's GPU from Settings.
+  void _openSettings() {
+    if (_state == null || _settings) return;
+    _slideTimer?.cancel();
+    _endSlide();
+    setState(() => _settings = true);
+  }
+
+  void _closeSettings() {
+    if (!_settings) return;
+    setState(() {
+      _settings = false;
+      _shown++;
+      _videoError = null;
+    });
+    _startSlide();
+  }
+
+  /// What can play now. A video waits for its file where the screen can't
+  /// stream: opening its URL failed, and the retry flashed the picture.
+  /// Nothing else ready: the videos stay, and the screen waits in black.
+  List<Slide> _playable(List<Slide> slides) {
+    if (!videoNeedsFile) return slides;
+    final ready = [
+      for (final s in slides)
+        if (!s.item.isVideo || (s.item.path ?? '').isNotEmpty) s,
+    ];
+    return ready.isEmpty ? slides : ready;
+  }
+
   void _onProgram() {
     final program = widget.daemon.program.value;
-    final slides = program.slides();
+    final slides = _playable(program.slides());
     final signature = program.signature;
     if (_known && signature == _signature) return;
     _known = true;
@@ -139,6 +173,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _slides = slides;
       _index = 0;
       _shown++;
+      _videoError = null;
       _changing = true;
     });
     _changeTimer?.cancel();
@@ -150,7 +185,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _startSlide() {
     _slideTimer?.cancel();
-    if (_slides.isEmpty) return;
+    if (_slides.isEmpty || _settings) return;
     _slideStarted = DateTime.now();
     // A video plays to its end (VideoSlide says when); the timer is only a
     // safety net against a video that never reports it.
@@ -188,6 +223,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     setState(() {
       _index = (_index + 1) % _slides.length;
       _shown++;
+      _videoError = null;
     });
     _startSlide();
   }
@@ -210,7 +246,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   Future<void> _flushPlays() async {
-    if (_plays.isEmpty) return;
+    if (_plays.isEmpty || _uploadingPlays) return;
+    _uploadingPlays = true;
     final batch = List<PlayRecord>.of(_plays.take(200));
     try {
       await widget.daemon.postPop(batch);
@@ -218,6 +255,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     } catch (_) {
       // Kept for the next round; cap what waits in memory.
       if (_plays.length > 2000) _plays.removeRange(0, _plays.length - 2000);
+    } finally {
+      _uploadingPlays = false;
     }
   }
 
@@ -236,32 +275,54 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (_, event) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        if (event.logicalKey == LogicalKeyboardKey.settings) {
+          _openSettings();
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.goHome) {
+          _closeSettings();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: _screen(),
+    );
+  }
+
+  Widget _screen() {
     final ota = _state?.ota;
     if (otaTakesOver(ota, screenBusy: _slides.isNotEmpty)) {
       return OtaScreen(ota: ota!);
     }
-    final stage = AnimatedSwitcher(
-      duration: const Duration(milliseconds: 520),
-      switchInCurve: TvMotion.curve,
-      switchOutCurve: Curves.easeInCubic,
-      transitionBuilder: (child, animation) {
-        return FadeTransition(opacity: animation, child: child);
-      },
-      child: _stage(),
-    );
-    if (!_settings || _state == null) return stage;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        stage,
-        SettingsScreen(
-          key: const ValueKey('settings'),
-          daemon: widget.daemon,
-          state: _state!,
-          onClose: () => setState(() => _settings = false),
-        ),
-      ],
-    );
+    // Settings is opaque: nothing is kept playing, or drawn, behind it.
+    if (_settings && _state != null) {
+      return SettingsScreen(
+        key: const ValueKey('settings'),
+        daemon: widget.daemon,
+        state: _state!,
+        onClose: _closeSettings,
+      );
+    }
+    return _stage();
+  }
+
+  /// A clip that failed while it was the only thing to show is tried again
+  /// after a pause. At once, a broken file reopened the decoder in a loop.
+  void _videoFailed(Slide slide, String reason) {
+    debugPrint('video ${slide.assetId}: $reason');
+    if (_slides.length > 1) {
+      _advance(outcome: 'error');
+      return;
+    }
+    setState(
+        () => _videoError = 'Video couldn’t play. Retrying in 15 seconds…');
+    _slideTimer?.cancel();
+    _slideTimer =
+        Timer(const Duration(seconds: 15), () => _advance(outcome: 'error'));
   }
 
   Widget _stage() {
@@ -284,44 +345,102 @@ class _PlayerScreenState extends State<PlayerScreen> {
       return EmptyContentScreen(
         key: const ValueKey('empty'),
         state: _state!,
-        onSettings: () => setState(() => _settings = true),
+        onSettings: _openSettings,
       );
     }
 
     final slide = _slides[_index];
+    final waiting =
+        slide.item.isVideo && videoNeedsFile && (slide.item.path ?? '').isEmpty;
+    final ota = _state?.ota;
     return KeyedSubtree(
       key: const ValueKey('playing'),
       child: Scaffold(
         backgroundColor: Colors.black,
         body: Stack(fit: StackFit.expand, children: [
-          AnimatedSwitcher(
-            duration: TvMotion.slide,
-            switchInCurve: TvMotion.curve,
-            switchOutCurve: Curves.easeInCubic,
-            transitionBuilder: (child, animation) {
-              return FadeTransition(opacity: animation, child: child);
-            },
-            child: slide.item.isVideo
-                ? VideoSlide(
-                    key: ValueKey('${slide.itemId}-$_index-$_shown'),
-                    item: slide.item,
-                    open: widget.videoOpener,
-                    onEnded: _advance,
-                    onError: (reason) {
-                      debugPrint('video ${slide.assetId}: $reason');
-                      _advance(outcome: 'error');
-                    },
-                  )
-                : PlaylistSlide(
-                    key: ValueKey(slide.item.kind == 'layout'
-                        ? 'layout-${slide.layoutId}'
-                        : '${slide.itemId}-$_index-$_shown'),
-                    item: slide.item,
-                  ),
-          ),
+          if (waiting || _videoError != null)
+            Center(
+                child: RepaintBoundary(
+                    child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const CircularProgressIndicator(color: Colors.white),
+                const SizedBox(height: 24),
+                Text(_videoError ?? 'Waiting for the video to download…',
+                    style: const TextStyle(fontSize: 24, color: Colors.white)),
+                const SizedBox(height: 12),
+                const Text('Settings is available from your remote.',
+                    style: TextStyle(fontSize: 18, color: Colors.white70)),
+              ],
+            )))
+          else if (slide.item.isVideo)
+            VideoSlide(
+              key: const ValueKey('playback-video'),
+              playbackId: _shown,
+              item: slide.item,
+              open: widget.videoOpener,
+              onEnded: _advance,
+              onError: (reason) => _videoFailed(slide, reason),
+            )
+          else
+            AnimatedSwitcher(
+              // Layouts may own video decoders, so only still-image slides
+              // crossfade. State changes and video transitions are immediate.
+              duration:
+                  slide.item.kind == 'layout' ? Duration.zero : TvMotion.slide,
+              child: PlaylistSlide(
+                key: ValueKey(slide.item.kind == 'layout'
+                    ? 'layout-${slide.layoutId}'
+                    : '${slide.itemId}-$_index-$_shown'),
+                item: slide.item,
+              ),
+            ),
           Positioned(
-              right: 48, bottom: 40, child: _ChangePill(shown: _changing)),
+              right: 48,
+              bottom: 40,
+              child: _ChangePill(shown: _changing || waiting)),
+          if (ota != null && otaDownloadShown(ota))
+            Positioned(left: 48, bottom: 40, child: _UpdatePill(ota: ota)),
         ]),
+      ),
+    );
+  }
+}
+
+/// "Downloading update · 42%" over content that keeps playing. No spinner:
+/// the number moves, and the page under it isn't redrawn every frame.
+class _UpdatePill extends StatelessWidget {
+  const _UpdatePill({required this.ota});
+
+  final OtaStatus ota;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: RepaintBoundary(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: const Color(0xE61C1C1E),
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.system_update_alt,
+                  size: 18, color: Colors.white),
+              const SizedBox(width: 12),
+              Text(
+                otaDownloadLabel(ota),
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.white,
+                  decoration: TextDecoration.none,
+                ),
+              ),
+            ]),
+          ),
+        ),
       ),
     );
   }

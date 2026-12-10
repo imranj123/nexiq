@@ -55,6 +55,12 @@ func (a *Agent) enterSetup(ctx context.Context, fresh bool) error {
 	}
 	a.mu.Unlock()
 
+	if a.management != nil && a.state.Get().SetupDone && fresh {
+		if _, err := a.management.Challenge(); err != nil {
+			return err
+		}
+	}
+
 	st := a.state.Get()
 	psk := st.SetupPSK
 	if psk == "" {
@@ -159,9 +165,16 @@ func (b *setupBackend) Info() setup.Info {
 	st := a.state.Get()
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	var access *setup.ManagementInfo
+	if a.management != nil && st.Claimed {
+		access = &setup.ManagementInfo{Required: true}
+		if challenge := a.management.CurrentChallenge(); challenge != nil {
+			access.Nonce = challenge.Nonce
+		}
+	}
 	return setup.Info{
 		DeviceID: a.o.Identity.ID(), Name: st.Name, Board: a.o.Board, Version: a.o.Version,
-		Claimed: st.Claimed, Online: a.link.Online(), Provision: a.provision,
+		Claimed: st.Claimed, Online: a.link.Online(), Provision: a.provision, Management: access,
 	}
 }
 
@@ -203,6 +216,9 @@ func (b *setupBackend) Status() setup.Status {
 // the background, since joining the venue's network drops the phone.
 func (b *setupBackend) Provision(req setup.Request) error {
 	a := (*Agent)(b)
+	if st := a.state.Get(); a.management != nil && st.SetupDone && st.Claimed && a.requireManagement(req.ManagementToken) != nil {
+		return &setup.OpError{Status: 403, Code: "management_required", Detail: "Approve management with an organization owner or admin before changing this screen."}
+	}
 	a.mu.Lock()
 	if a.provisionBusy {
 		a.mu.Unlock()

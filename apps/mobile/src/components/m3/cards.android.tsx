@@ -18,7 +18,8 @@ import { typeScale } from "@/constants/m3";
 import { resolvedScheme } from "@/theme/appearance";
 import { withHaptic } from "@/lib/haptics";
 import { useCountTo } from "@/lib/count-to";
-import { palette } from "@/theme/material";
+import { palette as fallbackPalette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 
 /**
  * The NEXIQ card language, in Material 3 Expressive. iOS draws the same
@@ -37,7 +38,7 @@ export const CARD_CORNER = 32;
  * Semantic state colours. Online keeps a fixed green, never the wallpaper's
  * accent: a screen must never read as fine because someone's accent is green.
  */
-export function stateColors() {
+export function stateColors(palette: typeof import("@/theme/material").palette = fallbackPalette) {
   const light = resolvedScheme() === "light";
   return {
     online: light ? "#1e8e4a" : "#6fdc9a",
@@ -55,7 +56,7 @@ export function withAlpha(color: string, alpha: number): string {
 
 export type CardTone = "surface" | "hero" | "tonal";
 
-function toneColors(tone: CardTone) {
+function toneColors(tone: CardTone, palette: typeof import("@/theme/material").palette) {
   if (tone === "hero") return { fill: palette.primaryContainer, text: palette.onPrimaryContainer };
   if (tone === "tonal") return { fill: palette.secondaryContainer, text: palette.onSecondaryContainer };
   return { fill: palette.surfaceContainer, text: palette.onSurface };
@@ -77,23 +78,26 @@ function cardCorners(group: "top" | "middle" | "bottom" | undefined) {
  */
 export function Card({
   children,
+  backdrop,
   tone = "surface",
   onPress,
   onLongPress,
   spacing = 12,
   half,
-  backdrop,
+  hostedBackdrop,
   group,
 }: {
   children: ReactNode;
+  /** Compose content filling the card behind its content (the fleet's signal). */
+  backdrop?: ReactNode;
   tone?: CardTone;
   onPress?: () => void;
   /** The card's actions, the way Material lists offer them on a long press. */
   onLongPress?: () => void;
   spacing?: number;
   half?: boolean;
-  /** A React Native layer filling the card behind its content (the fleet's starlight). */
-  backdrop?: ReactElement;
+  /** A React Native layer filling the card behind its content (the fleet's starlight), hosted in Compose. */
+  hostedBackdrop?: ReactElement;
   /**
    * Its place in a run of cards that belong together, which Material 3
    * Expressive draws connected: large outer corners, tight inner ones, a
@@ -101,50 +105,30 @@ export function Card({
    */
   group?: "top" | "middle" | "bottom";
 }) {
-  const colors = toneColors(tone);
+  const palette = usePalette();
+  const colors = toneColors(tone, palette);
   const shape = Shapes.RoundedCorner(cardCorners(group));
-  if (backdrop) {
+  // Compose's combinedClickable plays the long-press cue itself; a JS one
+  // would double it. A plain press gets the kit's tap.
+  const press = onLongPress
+    ? [combinedClickable({ onClick: withHaptic(onPress), onLongClick: onLongPress })]
+    : onPress
+      ? [clickable(withHaptic(onPress))]
+      : [];
+  const shell = [...(half ? [weight(1)] : [fillMaxWidth()]), clip(shape), background(colors.fill)];
+  if (backdrop || hostedBackdrop) {
     return (
-      <Box
-        modifiers={[
-          ...(half ? [weight(1)] : [fillMaxWidth()]),
-          clip(shape),
-          background(colors.fill),
-        ]}
-      >
-        <RNHostView modifiers={[matchParentSize()]}>{backdrop}</RNHostView>
-        <Column
-          modifiers={[
-            fillMaxWidth(),
-            ...(onLongPress
-              ? [combinedClickable({ onClick: withHaptic(onPress), onLongClick: withHaptic(onLongPress, "longPress") })]
-              : onPress
-                ? [clickable(withHaptic(onPress)!)]
-                : []),
-            paddingAll(20),
-          ]}
-          verticalArrangement={{ spacedBy: spacing }}
-        >
+      <Box modifiers={shell}>
+        {hostedBackdrop ? <RNHostView modifiers={[matchParentSize()]}>{hostedBackdrop}</RNHostView> : null}
+        {backdrop ? <Box modifiers={[matchParentSize()]}>{backdrop}</Box> : null}
+        <Column modifiers={[fillMaxWidth(), ...press, paddingAll(20)]} verticalArrangement={{ spacedBy: spacing }}>
           {children}
         </Column>
       </Box>
     );
   }
   return (
-    <Column
-      modifiers={[
-        ...(half ? [weight(1)] : [fillMaxWidth()]),
-        clip(shape),
-        background(colors.fill),
-        ...(onLongPress
-          ? [combinedClickable({ onClick: withHaptic(onPress), onLongClick: withHaptic(onLongPress, "longPress") })]
-          : onPress
-            ? [clickable(withHaptic(onPress)!)]
-            : []),
-        paddingAll(20),
-      ]}
-      verticalArrangement={{ spacedBy: spacing }}
-    >
+    <Column modifiers={[...shell, ...press, paddingAll(20)]} verticalArrangement={{ spacedBy: spacing }}>
       {children}
     </Column>
   );
@@ -208,6 +192,7 @@ export function IconBlob({
   size?: number;
   tone?: CardTone;
 }) {
+  const palette = usePalette();
   const fill = emphasis
     ? palette.primary
     : tone === "hero"
@@ -233,7 +218,8 @@ export function BigValue({
   size?: number;
   tone?: CardTone;
 }) {
-  const colors = toneColors(tone);
+  const palette = usePalette();
+  const colors = toneColors(tone, palette);
   return (
     <Row verticalAlignment="bottom" horizontalArrangement={{ spacedBy: 6 }}>
       <Text style={{ fontSize, fontWeight: "400" }} color={colors.text}>
@@ -258,6 +244,7 @@ export function StatusPill({
   color?: string;
   tone?: CardTone;
 }) {
+  const palette = usePalette();
   const fill = tone === "hero" ? palette.surfaceContainerLowest : palette.surfaceContainerHighest;
   return (
     <Row
@@ -275,6 +262,7 @@ export function StatusPill({
 
 /** Secondary text inside a card. */
 export function CardCaption({ children, tone = "surface", lines }: { children: string; tone?: CardTone; lines?: number }) {
+  const palette = usePalette();
   const color = tone === "hero" ? palette.onPrimaryContainer : tone === "tonal" ? palette.onSecondaryContainer : palette.onSurfaceVariant;
   return (
     <Text style={typeScale.bodyMedium} color={color} maxLines={lines} overflow={lines ? "ellipsis" : undefined}>
@@ -285,8 +273,9 @@ export function CardCaption({ children, tone = "surface", lines }: { children: s
 
 /** A card's title. */
 export function CardTitle({ children, tone = "surface" }: { children: string; tone?: CardTone }) {
+  const palette = usePalette();
   return (
-    <Text style={typeScale.titleMedium} color={toneColors(tone).text} maxLines={1} overflow="ellipsis">
+    <Text style={typeScale.titleMedium} color={toneColors(tone, palette).text} maxLines={1} overflow="ellipsis">
       {children}
     </Text>
   );
@@ -316,6 +305,7 @@ export function Grow({ children }: { children?: ReactNode }) {
 
 /** A heading between cards, with a count in a lighter tone. */
 export function CardHeading({ title, count }: { title: string; count?: number }) {
+  const palette = usePalette();
   return (
     <Row modifiers={[fillMaxWidth(), padding(6, 22, 6, 8)]} verticalAlignment="bottom" horizontalArrangement={{ spacedBy: 8 }}>
       <Text style={typeScale.titleLarge} color={palette.onSurface}>
@@ -335,6 +325,7 @@ export function CardHeading({ title, count }: { title: string; count?: number })
  * fleet at a glance.
  */
 export function Ticks({ total, lit, tone = "hero" }: { total: number; lit: number; tone?: CardTone }) {
+  const palette = usePalette();
   const on = tone === "hero" ? palette.primary : palette.primary;
   const off = tone === "hero" ? palette.surfaceContainerLowest : palette.surfaceContainerHighest;
   // They light one by one, on opening and as screens come and go.

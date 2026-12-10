@@ -41,18 +41,19 @@ var (
 
 // OSRelease is an OS update bundle.
 type OSRelease struct {
-	ID         string `json:"id"`
-	Version    string `json:"version"`
-	Compatible string `json:"compatible" doc:"The board family it installs on (RAUC's compatible), e.g. nexiq-signage-rpi4_64."`
-	Channel    string `json:"channel" enum:"dev,beta,stable"`
-	Status     string `json:"status" enum:"uploading,verifying,ready,failed,yanked"`
-	SHA256     string `json:"sha256,omitempty"`
-	Size       int64  `json:"size"`
-	Notes      string `json:"notes"`
-	Error      string `json:"error,omitempty"`
-	CreatedAt  string `json:"created_at" format:"date-time"`
-	ReadyAt    string `json:"ready_at,omitempty" format:"date-time"`
-	YankedAt   string `json:"yanked_at,omitempty" format:"date-time"`
+	RescueApprovedAt string `json:"rescue_approved_at,omitempty" format:"date-time"`
+	ID               string `json:"id"`
+	Version          string `json:"version"`
+	Compatible       string `json:"compatible" doc:"The board family it installs on (RAUC's compatible), e.g. nexiq-signage-rpi4_64."`
+	Channel          string `json:"channel" enum:"dev,beta,stable"`
+	Status           string `json:"status" enum:"uploading,verifying,ready,failed,yanked"`
+	SHA256           string `json:"sha256,omitempty"`
+	Size             int64  `json:"size"`
+	Notes            string `json:"notes"`
+	Error            string `json:"error,omitempty"`
+	CreatedAt        string `json:"created_at" format:"date-time"`
+	ReadyAt          string `json:"ready_at,omitempty" format:"date-time"`
+	YankedAt         string `json:"yanked_at,omitempty" format:"date-time"`
 }
 
 func toOSRelease(r *store.Release) OSRelease {
@@ -63,7 +64,7 @@ func toOSRelease(r *store.Release) OSRelease {
 	return OSRelease{
 		ID: r.ID, Version: r.Version, Compatible: r.Compatible, Channel: r.Channel, Status: r.Status, SHA256: r.SHA256,
 		Size: size, Notes: r.Notes, Error: r.Error, CreatedAt: rfc3339(r.CreatedAt), ReadyAt: timeString(r.ReadyAt),
-		YankedAt: timeString(r.YankedAt),
+		YankedAt: timeString(r.YankedAt), RescueApprovedAt: timeString(r.RescueApprovedAt),
 	}
 }
 
@@ -191,6 +192,8 @@ func (s *server) registerOTA(api huma.API) {
 		"More part URLs for a release upload", "updates", nf), s.signReleaseParts)
 	huma.Register(api, operation("complete-os-release-upload", http.MethodPost, "/v1/platform/os-releases/{id}/complete",
 		"Finish uploading a release", "updates", nf, withErrors(http.StatusBadRequest)), s.completeRelease)
+	huma.Register(api, operation("approve-rescue-release", http.MethodPost, "/v1/platform/os-releases/{id}/rescue-approval",
+		"Approve or revoke a rescue release", "updates", nf, conflict), s.approveRescueRelease)
 	huma.Register(api, operation("yank-os-release", http.MethodPost, "/v1/platform/os-releases/{id}/yank",
 		"Withdraw a release", "updates", nf, conflict,
 		withDescription("No new offers; its rollouts stop and open offers are withdrawn.")), s.yankRelease)
@@ -209,6 +212,7 @@ func (s *server) registerOTA(api huma.API) {
 				return s.changeRollout(ctx, in.ID, a.verb)
 			})
 	}
+	s.registerOTAFreeze(api)
 	huma.Register(api, operation("list-platform-device-updates", http.MethodGet, "/v1/platform/devices/{id}/updates",
 		"A unit's update history", "updates"), s.platformDeviceUpdates)
 
@@ -224,6 +228,32 @@ func (s *server) registerOTA(api huma.API) {
 		s.updateDeviceOS)
 	huma.Register(api, operation("list-device-updates", http.MethodGet, "/v1/devices/{id}/updates", "A screen's update history",
 		"updates", nf), s.listDeviceUpdates)
+}
+
+type rescueApprovalInput struct {
+	ReleaseIDPath
+	Body struct {
+		Approved bool `json:"approved"`
+	}
+}
+
+func (s *server) approveRescueRelease(ctx context.Context, in *rescueApprovalInput) (*bodyOut[OSRelease], error) {
+	var rel *store.Release
+	err := s.store.InTx(ctx, func(tx *store.Store) error {
+		var err error
+		rel, err = tx.ApproveRescue(ctx, in.ID, caller(ctx).User().ID, in.Body.Approved)
+		if err != nil {
+			return err
+		}
+		return s.auditIn(ctx, tx, "", "ota.rescue_approval", "os_release", rel.ID, map[string]any{"approved": in.Body.Approved})
+	})
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, huma.Error409Conflict("Rescue requires a ready release without a halted rollout.")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &bodyOut[OSRelease]{Body: toOSRelease(rel)}, nil
 }
 
 // ── Releases ─────────────────────────────────────────────────────────
@@ -440,6 +470,9 @@ func (s *server) getRollout(ctx context.Context, in *RolloutIDPath) (*bodyOut[Ro
 }
 
 func (s *server) createRollout(ctx context.Context, in *struct{ Body RolloutCreate }) (*bodyOut[Rollout], error) {
+	if err := s.refuseWhileFrozen(ctx); err != nil {
+		return nil, err
+	}
 	b := in.Body
 	n := store.NewRollout{
 		ReleaseID: b.ReleaseID, Stages: b.Stages, SoakSeconds: 24 * 3600, MaxFailureRate: 0.05, MaxRollbackRate: 0.02,
@@ -490,13 +523,18 @@ func (s *server) stopRollout(ctx context.Context, id, status, reason string) (*s
 	if err != nil {
 		return nil, err
 	}
-	open, err := s.store.OpenAttempts(ctx, id)
+	return r, s.withdrawOffers(ctx, id)
+}
+
+// withdrawOffers cancels a rollout's open offers and tells the screens.
+func (s *server) withdrawOffers(ctx context.Context, rolloutID string) error {
+	open, err := s.store.OpenAttempts(ctx, rolloutID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for _, a := range open {
 		if _, err := s.store.CancelAttempt(ctx, a.OfferID); err != nil && !errors.Is(err, store.ErrNotFound) {
-			return nil, err
+			return err
 		}
 		if s.link != nil {
 			if err := s.link.Send(ctx, a.DeviceID, devicewire.TypeOtaCancel, devicewire.OtaCancel{OfferID: a.OfferID}); err != nil &&
@@ -505,7 +543,7 @@ func (s *server) stopRollout(ctx context.Context, id, status, reason string) (*s
 			}
 		}
 	}
-	return r, nil
+	return nil
 }
 
 func (s *server) changeRollout(ctx context.Context, id, verb string) (*bodyOut[Rollout], error) {
@@ -517,6 +555,9 @@ func (s *server) changeRollout(ctx context.Context, id, verb string) (*bodyOut[R
 	case "pause":
 		r, err = s.store.SetRolloutStatus(ctx, id, store.RolloutPaused, "", store.RolloutRunning)
 	case "resume":
+		if err := s.refuseWhileFrozen(ctx); err != nil {
+			return nil, err
+		}
 		r, err = s.store.SetRolloutStatus(ctx, id, store.RolloutRunning, "", store.RolloutPaused)
 	case "cancel":
 		r, err = s.stopRollout(ctx, id, store.RolloutCancelled, "")
@@ -709,6 +750,9 @@ func (s *server) updateDeviceOS(ctx context.Context, in *deviceIDPath) (*bodyOut
 	if d.Compatible == "" || !containsString(d.Capabilities, "ota") {
 		return nil, problem(http.StatusConflict, CodeConflict, "This screen's software can't update itself. Reflash it.")
 	}
+	if err := s.refuseWhileFrozen(ctx); err != nil {
+		return nil, err
+	}
 	p, err := s.store.UpdatePolicyOf(ctx, orgID(ctx))
 	if err != nil {
 		return nil, err
@@ -741,7 +785,7 @@ func (s *server) updateDeviceOS(ctx context.Context, in *deviceIDPath) (*bodyOut
 		OfferID: a.OfferID, Version: rel.Version, Channel: rel.Channel, Compatible: rel.Compatible,
 		Bundle: devicewire.Bundle{SHA256: rel.SHA256, Size: rel.Size},
 		// Someone asked for it: it isn't the screen's to put off.
-		Mandatory: true,
+		Mandatory: true, Authorization: "management",
 	}
 	if p.WindowStart != "" {
 		offer.Window = &devicewire.Window{Start: p.WindowStart, End: p.WindowEnd}

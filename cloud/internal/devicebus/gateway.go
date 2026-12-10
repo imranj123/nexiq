@@ -37,6 +37,12 @@ type Local interface {
 	Sessions() map[string]SessionInfo
 }
 
+// LiveLocal resolves only the captured socket and enforces expiry at write.
+// A gateway without this capability refuses live input during rolling upgrades.
+type LiveLocal interface {
+	WriteLiveLocal(deviceID, sessionID string, body []byte, expires time.Time) error
+}
+
 // SessionInfo identifies one device socket.
 type SessionInfo struct {
 	ID     string
@@ -303,14 +309,17 @@ func (g *Gateway) deliverAll(ctx context.Context, deviceID string, w *worker) {
 func (g *Gateway) deliverNext(ctx context.Context, deviceID string) bool {
 	var id int64
 	var body []byte
+	var sessionID *string
+	var expires time.Time
 	err := g.bus.pool.QueryRow(ctx,
 		`UPDATE device_outbox SET claimed_at = now(), claimed_by = $2
 		 WHERE id = (
 		   SELECT id FROM device_outbox
 		   WHERE device_id = $1 AND claimed_at IS NULL AND expires_at > now()
+           AND (session_id IS NULL OR session_id = (SELECT session_id FROM device_sessions WHERE device_id = $1 AND instance_id = $2))
 		   ORDER BY id LIMIT 1
 		   FOR UPDATE SKIP LOCKED)
-		 RETURNING id, body`, deviceID, g.instance).Scan(&id, &body)
+		 RETURNING id, body, session_id, expires_at`, deviceID, g.instance).Scan(&id, &body, &sessionID, &expires)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false
 	}
@@ -319,9 +328,19 @@ func (g *Gateway) deliverNext(ctx context.Context, deviceID string) bool {
 		return false
 	}
 	record := `UPDATE device_outbox SET delivered_at = now() WHERE id = $1`
-	if err := g.local.WriteLocal(deviceID, body); err != nil {
+	var writeErr error
+	if sessionID != nil {
+		if live, ok := g.local.(LiveLocal); ok {
+			writeErr = live.WriteLiveLocal(deviceID, *sessionID, body, expires)
+		} else {
+			writeErr = ErrOffline
+		}
+	} else {
+		writeErr = g.local.WriteLocal(deviceID, body)
+	}
+	if writeErr != nil {
 		record = `UPDATE device_outbox SET failed_at = now() WHERE id = $1`
-		g.log.Info("device message not delivered", "device_id", deviceID, "id", id, "err", err)
+		g.log.Info("device message not delivered", "device_id", deviceID, "id", id, "err", writeErr)
 	}
 	if _, err := g.bus.pool.Exec(ctx, record, id); err != nil {
 		g.log.Warn("record device message outcome", "id", id, "err", err)

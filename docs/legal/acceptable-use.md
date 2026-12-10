@@ -3,6 +3,8 @@
 
 # Acceptable use policy
 
+Author: Arshad Aiyoob · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
 NEXIQ puts content on screens in public places, so what you show is seen by people who didn't choose
 to see it. You're responsible for your organization's content and for the people you invite.
 

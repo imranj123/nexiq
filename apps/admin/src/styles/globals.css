@@ -41,7 +41,7 @@
   --success-foreground: oklch(0.99 0 0);
   --warning: oklch(0.666 0.157 58);
   --warning-foreground: oklch(0.2 0.02 58);
-  --info: oklch(0.6 0.15 250);
+  --info: oklch(0.46 0.15 250);
 
   --chart-1: #ff6d1f;
   --chart-2: oklch(0.6 0.118 184.7);
@@ -87,7 +87,7 @@
   --success-foreground: oklch(0.16 0.03 150);
   --warning: oklch(0.769 0.165 70);
   --warning-foreground: oklch(0.2 0.03 70);
-  --info: oklch(0.7 0.14 250);
+  --info: oklch(0.78 0.11 250);
 
   --chart-1: #ff6d1f;
   --chart-2: oklch(0.696 0.17 162.5);

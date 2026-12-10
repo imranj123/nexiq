@@ -1,0 +1,5 @@
+#pragma once
+
+namespace nexiq {
+inline constexpr char theme_defaults[] = R"nexiq_theme(@NEXIQ_DEFAULT_THEME@)nexiq_theme";
+}

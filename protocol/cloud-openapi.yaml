@@ -466,6 +466,188 @@ components:
         - status
         - dunning
       type: object
+    CardPart:
+      additionalProperties: false
+      properties:
+        align:
+          enum:
+            - start
+            - center
+          type: string
+        angle:
+          description: Gradient angle in degrees. 0 uses the fade side.
+          format: int32
+          maximum: 360
+          minimum: 0
+          type: integer
+        color:
+          description: "#RRGGBB."
+          type: string
+        end:
+          description: "Second colour, #RRGGBB or #RRGGBBAA. Empty fades to clear."
+          type: string
+        fade:
+          description: Which side of the fill fades out.
+          enum:
+            - top
+            - right
+            - bottom
+            - left
+          type: string
+        field:
+          description: Which product words to draw. text is the part's own line.
+          enum:
+            - name
+            - price
+            - description
+            - text
+          type: string
+        fill_angle:
+          description: Gradient direction. 0 is left to right, 90 is top to bottom.
+          format: int32
+          maximum: 360
+          minimum: 0
+          type: integer
+        fill_to:
+          description: "Gradient end, #RRGGBB or #RRGGBBAA. Empty is a solid color."
+          type: string
+        fit:
+          description: How a picture fills the shape.
+          enum:
+            - cover
+            - contain
+          type: string
+        h:
+          format: double
+          maximum: 100
+          minimum: 4
+          type: number
+        hidden:
+          description: When true the screen does not draw this layer.
+          type: boolean
+        id:
+          maxLength: 40
+          type: string
+        kind:
+          enum:
+            - shape
+            - text
+            - image
+          type: string
+        locked:
+          description: When true the designer will not move this layer.
+          type: boolean
+        media_id:
+          description: A picture already in the library.
+          maxLength: 128
+          type: string
+        name:
+          description: A name in the layers list. Empty uses the kind.
+          maxLength: 40
+          type: string
+        opacity:
+          description: 0 to 100. Empty or 0 is fully opaque.
+          format: int32
+          maximum: 100
+          minimum: 0
+          type: integer
+        points:
+          description: Corners of a free outline, as a percentage of the shape.
+          items:
+            $ref: "#/components/schemas/CardPoint"
+          maxItems: 8
+          type: array
+        radius:
+          description: Corner radius in pixels at the reference size.
+          format: int32
+          maximum: 200
+          minimum: 0
+          type: integer
+        rotation:
+          description: Degrees clockwise. 0 is upright.
+          format: int32
+          maximum: 180
+          minimum: -180
+          type: integer
+        shadow:
+          $ref: "#/components/schemas/LayerShadow"
+        shape:
+          description: The outline a picture is clipped to.
+          enum:
+            - rect
+            - round
+            - circle
+          type: string
+        size:
+          format: int32
+          maximum: 120
+          minimum: 0
+          type: integer
+        source:
+          description: The product photo, or a file from the library. Empty clips nothing.
+          enum:
+            - product
+            - media
+          type: string
+        stroke:
+          description: "Outline colour, #RRGGBB or #RRGGBBAA."
+          type: string
+        stroke_width:
+          description: Outline width in pixels at the reference size.
+          format: int32
+          maximum: 40
+          minimum: 0
+          type: integer
+        text:
+          maxLength: 120
+          type: string
+        w:
+          format: double
+          maximum: 100
+          minimum: 4
+          type: number
+        weight:
+          description: How heavy the words are. Empty follows the look.
+          enum:
+            - regular
+            - medium
+            - bold
+          type: string
+        x:
+          format: double
+          maximum: 100
+          minimum: 0
+          type: number
+        "y":
+          format: double
+          maximum: 100
+          minimum: 0
+          type: number
+      required:
+        - id
+        - kind
+        - x
+        - "y"
+        - w
+        - h
+      type: object
+    CardPoint:
+      additionalProperties: false
+      properties:
+        x:
+          format: double
+          maximum: 100
+          minimum: 0
+          type: number
+        "y":
+          format: double
+          maximum: 100
+          minimum: 0
+          type: number
+      required:
+        - x
+        - "y"
+      type: object
     ChallengeRequest:
       additionalProperties: false
       properties:
@@ -576,6 +758,18 @@ components:
     CommandArgs:
       additionalProperties: false
       properties:
+        action:
+          enum:
+            - test
+            - keep
+            - revert
+            - mirror
+            - single
+          type: string
+        confirm:
+          enum:
+            - erase-display
+          type: string
         key:
           description: "key: which remote button was pressed."
           enum:
@@ -588,15 +782,26 @@ components:
             - home
             - settings
           type: string
+        mode:
+          maxLength: 64
+          type: string
         "on":
           description: "display_power: turn the display on (true) or off (false)."
           type: boolean
+        output:
+          description: "identify or key: a physical HDMI port. Omit for the primary display."
+          maxLength: 31
+          pattern: ^HDMI-A-[1-9][0-9]*$
+          type: string
         seconds:
           description: "identify: how long to show the screen's name, in seconds."
           format: int64
           maximum: 300
           minimum: 1
           type: integer
+        trial_id:
+          maxLength: 128
+          type: string
       type: object
     CommandCreate:
       additionalProperties: false
@@ -607,6 +812,9 @@ components:
           description: refresh re-fetches the screen's content; clear_cache drops its downloaded media; identify shows its name briefly; key is one press of the on-screen remote.
           enum:
             - reboot
+            - boot_recovery
+            - factory_reset
+            - display_mode
             - display_power
             - identify
             - refresh
@@ -700,6 +908,11 @@ components:
           type:
             - string
             - "null"
+        home_preferences:
+          $ref: "#/components/schemas/HomePreferences"
+        home_preferences_version:
+          format: int64
+          type: integer
         id:
           type: string
         last_seen:
@@ -731,6 +944,14 @@ components:
         online:
           description: Whether it holds a live connection now.
           type: boolean
+        output_assignments:
+          additionalProperties:
+            $ref: "#/components/schemas/Target"
+          description: Independent content assignments by physical HDMI port.
+          type: object
+        output_assignments_version:
+          format: int64
+          type: integer
         playlist_id:
           description: The playlist it shows, unless a layout is set.
           type:
@@ -811,10 +1032,11 @@ components:
           format: date-time
           type: string
         status:
-          description: "queued: waiting for the screen; sent: the screen has it; then its outcome, or expired if it never answered in time."
+          description: "queued: waiting for the screen; sent: the screen has it; accepted: forwarded without execution receipt; succeeded: confirmed execution; or expired if it never answered in time."
           enum:
             - queued
             - sent
+            - accepted
             - succeeded
             - failed
             - unsupported
@@ -835,6 +1057,26 @@ components:
           type:
             - string
             - "null"
+        home_preferences:
+          additionalProperties: false
+          properties:
+            show_home:
+              type: boolean
+            show_top_shelf:
+              type: boolean
+            tiles:
+              items:
+                type: string
+              maxItems: 6
+              minItems: 1
+              type: array
+          required:
+            - show_home
+            - show_top_shelf
+            - tiles
+          type:
+            - object
+            - "null"
         layout_id:
           type:
             - string
@@ -843,6 +1085,13 @@ components:
           maxLength: 120
           minLength: 1
           type: string
+        output_assignments:
+          additionalProperties:
+            $ref: "#/components/schemas/Target"
+          description: Replace the HDMI assignment map. Null restores legacy playback.
+          type:
+            - object
+            - "null"
         playlist_id:
           type:
             - string
@@ -1180,6 +1429,24 @@ components:
       required:
         - code
       type: object
+    HomePreferences:
+      additionalProperties: false
+      properties:
+        show_home:
+          type: boolean
+        show_top_shelf:
+          type: boolean
+        tiles:
+          items:
+            type: string
+          maxItems: 6
+          minItems: 1
+          type: array
+      required:
+        - show_home
+        - show_top_shelf
+        - tiles
+      type: object
     ImportError:
       additionalProperties: false
       properties:
@@ -1217,6 +1484,11 @@ components:
           type:
             - string
             - "null"
+        home_preferences:
+          $ref: "#/components/schemas/HomePreferences"
+        home_preferences_version:
+          format: int64
+          type: integer
         id:
           type: string
         last_seen:
@@ -1253,6 +1525,14 @@ components:
           type:
             - string
             - "null"
+        output_assignments:
+          additionalProperties:
+            $ref: "#/components/schemas/Target"
+          description: Independent content assignments by physical HDMI port.
+          type: object
+        output_assignments_version:
+          format: int64
+          type: integer
         playlist_id:
           description: The playlist it shows, unless a layout is set.
           type:
@@ -1497,6 +1777,30 @@ components:
       required:
         - items
       type: object
+    LayerShadow:
+      additionalProperties: false
+      properties:
+        blur:
+          description: Shadow blur, pixels at the reference size. Max 24.
+          format: int32
+          maximum: 24
+          minimum: 0
+          type: integer
+        color:
+          description: "#RRGGBB or #RRGGBBAA."
+          type: string
+        x:
+          description: Shadow offset X, pixels at the reference size.
+          format: int32
+          maximum: 80
+          minimum: -80
+          type: integer
+        "y":
+          format: int32
+          maximum: 80
+          minimum: -80
+          type: integer
+      type: object
     Layout:
       additionalProperties: false
       properties:
@@ -1722,6 +2026,42 @@ components:
           type: string
       required:
         - challenge
+      type: object
+    ManagementApproval:
+      additionalProperties: false
+      properties:
+        command_id:
+          type: string
+        expires_at:
+          format: date-time
+          type: string
+      required:
+        - command_id
+        - expires_at
+      type: object
+    ManagementApprovalRequest:
+      additionalProperties: false
+      properties:
+        nonce:
+          maxLength: 43
+          minLength: 43
+          pattern: ^[A-Za-z0-9_-]{43}$
+          type: string
+      required:
+        - nonce
+      type: object
+    ManagementGrant:
+      additionalProperties: false
+      properties:
+        expires_at:
+          format: date-time
+          type: string
+        grant:
+          description: Short-lived signed management proof. Keep in phone memory and present only to this device over its authenticated local session.
+          type: string
+      required:
+        - grant
+        - expires_at
       type: object
     Me:
       additionalProperties: false
@@ -2196,6 +2536,23 @@ components:
     MenuElement:
       additionalProperties: false
       properties:
+        align:
+          description: How the words sit. Empty is start.
+          enum:
+            - start
+            - center
+          type: string
+        card:
+          description: This card's frame. Empty follows the board.
+          enum:
+            - plain
+            - filled
+            - outline
+          type: string
+        category:
+          description: When set on a products layer, only products in this category are drawn.
+          maxLength: 40
+          type: string
         color:
           description: "#RRGGBB. Empty uses the board accent or ink."
           type: string
@@ -2205,6 +2562,19 @@ components:
           maximum: 4000
           minimum: 0
           type: integer
+        duration:
+          description: How long the entrance takes, in milliseconds. 0 is the usual length.
+          format: int32
+          maximum: 4000
+          minimum: 0
+          type: integer
+        ease:
+          description: How the entrance moves. Empty eases out.
+          enum:
+            - linear
+            - ease
+            - ease-out
+          type: string
         enter:
           description: How the piece arrives.
           enum:
@@ -2213,11 +2583,28 @@ components:
             - rise
             - pop
           type: string
+        fill_angle:
+          description: Gradient direction. 0 is left to right, 90 is top to bottom.
+          format: int32
+          maximum: 360
+          minimum: 0
+          type: integer
+        fill_to:
+          description: "Gradient end, #RRGGBB or #RRGGBBAA. Empty is a solid color."
+          type: string
+        fit:
+          enum:
+            - cover
+            - contain
+          type: string
         h:
           format: double
           maximum: 100
           minimum: 4
           type: number
+        hidden:
+          description: When true the screen does not draw this piece.
+          type: boolean
         id:
           maxLength: 40
           type: string
@@ -2225,12 +2612,123 @@ components:
           enum:
             - text
             - products
+            - product
             - badge
             - bar
+            - shape
+            - image
+            - line
+          type: string
+        locked:
+          description: When true the designer will not move this piece.
+          type: boolean
+        media_id:
+          description: A picture from the library, for kind image.
+          maxLength: 128
+          type: string
+        name:
+          description: A name in the layers list. Empty uses the words on the piece.
+          maxLength: 40
+          type: string
+        name_style:
+          description: This card's name. Empty follows the board.
+          enum:
+            - plain
+            - banner
+            - upper
+          type: string
+        opacity:
+          description: 0 to 100. Empty or 0 is fully opaque.
+          format: int32
+          maximum: 100
+          minimum: 0
+          type: integer
+        page_enter:
+          description: How the next page arrives. Empty fades.
+          enum:
+            - none
+            - fade
+            - slide
+          type: string
+        page_every:
+          description: Seconds before the next page. 0 stays on the first page.
+          format: int32
+          maximum: 60
+          minimum: 0
+          type: integer
+        page_size:
+          description: How many products are on screen at once. 0 shows them all.
+          format: int32
+          maximum: 12
+          minimum: 0
+          type: integer
+        parts:
+          description: The layers inside a product card. Empty keeps the preset card.
+          items:
+            $ref: "#/components/schemas/CardPart"
+          maxItems: 16
+          type: array
+        photo:
+          description: This card's picture. Empty follows the board. inside sits the picture in the card.
+          enum:
+            - left
+            - top
+            - circle
+            - wide
+            - none
+            - inside
+            - cutout
+          type: string
+        price:
+          description: This card's price. Empty follows the board.
+          enum:
+            - trailing
+            - chip
+            - banner
+            - below
+          type: string
+        product_id:
+          description: The product a product card shows.
+          maxLength: 128
+          type: string
+        radius:
+          description: Corner radius in pixels at the reference size.
+          format: int32
+          maximum: 200
+          minimum: 0
+          type: integer
+        rotation:
+          description: Degrees clockwise. 0 is upright.
+          format: int32
+          maximum: 180
+          minimum: -180
+          type: integer
+        shadow:
+          $ref: "#/components/schemas/LayerShadow"
+        shape:
+          description: The outline of a shape or picture on the board.
+          enum:
+            - rect
+            - round
+            - circle
           type: string
         size:
           format: int32
           maximum: 120
+          minimum: 0
+          type: integer
+        source:
+          enum:
+            - product
+            - media
+          type: string
+        stroke:
+          description: "Outline colour, #RRGGBB or #RRGGBBAA."
+          type: string
+        stroke_width:
+          description: Outline width in pixels at the reference size.
+          format: int32
+          maximum: 40
           minimum: 0
           type: integer
         text:
@@ -2241,6 +2739,13 @@ components:
           maximum: 100
           minimum: 4
           type: number
+        weight:
+          description: How heavy the words are. Empty follows the look.
+          enum:
+            - regular
+            - medium
+            - bold
+          type: string
         x:
           format: double
           maximum: 100
@@ -2396,13 +2901,14 @@ components:
           minimum: 0
           type: integer
         photo:
-          description: Where the product photo sits.
+          description: Where the product photo sits. cutout hangs a transparent picture out of the card.
           enum:
             - left
             - top
             - circle
             - wide
             - none
+            - cutout
           type: string
         preset:
           description: A starting arrangement. Product fields below override it.
@@ -2624,6 +3130,9 @@ components:
         ready_at:
           format: date-time
           type: string
+        rescue_approved_at:
+          format: date-time
+          type: string
         sha256:
           type: string
         size:
@@ -2705,6 +3214,32 @@ components:
         - part_size
         - part_count
         - parts
+      type: object
+    OTAFreeze:
+      additionalProperties: false
+      properties:
+        frozen:
+          type: boolean
+        frozen_at:
+          format: date-time
+          type: string
+        frozen_by:
+          type: string
+        reason:
+          type: string
+      required:
+        - frozen
+      type: object
+    OTAFreezeRequest:
+      additionalProperties: false
+      properties:
+        reason:
+          description: Why updates stop, for the audit log and the console.
+          maxLength: 500
+          minLength: 1
+          type: string
+      required:
+        - reason
       type: object
     Offer:
       additionalProperties: false
@@ -3839,6 +4374,10 @@ components:
         calories:
           format: int32
           type: integer
+        category:
+          description: A short group such as Burgers or Drinks. Empty means none.
+          maxLength: 40
+          type: string
         compare_at_cents:
           format: int64
           type: integer
@@ -3903,6 +4442,10 @@ components:
           format: int32
           minimum: 0
           type: integer
+        category:
+          description: A short group such as Burgers or Drinks.
+          maxLength: 40
+          type: string
         compare_at_cents:
           format: int64
           minimum: 0
@@ -3948,6 +4491,9 @@ components:
           type:
             - integer
             - "null"
+        category:
+          maxLength: 40
+          type: string
         compare_at_cents:
           format: int64
           minimum: 0
@@ -4028,6 +4574,14 @@ components:
           type: string
       required:
         - serial
+      type: object
+    RescueApprovalInputBody:
+      additionalProperties: false
+      properties:
+        approved:
+          type: boolean
+      required:
+        - approved
       type: object
     Revoked:
       additionalProperties: false
@@ -4734,6 +5288,16 @@ components:
           type: string
       required:
         - reason
+      type: object
+    Target:
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+        ref:
+          type: string
+      required:
+        - kind
       type: object
     TermsAcceptance:
       additionalProperties: false
@@ -7757,6 +8321,13 @@ paths:
       description: Needs the publisher role or higher in the organization.
       operationId: update-device
       parameters:
+        - description: The version (ETag) the change is based on. If the resource has changed since, the request fails with 412 version_conflict instead of overwriting the other change.
+          in: header
+          name: If-Match
+          schema:
+            description: The version (ETag) the change is based on. If the resource has changed since, the request fails with 412 version_conflict instead of overwriting the other change.
+            maxLength: 200
+            type: string
         - description: The screen's id.
           in: path
           name: id
@@ -7796,6 +8367,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: Not Found
+        "412":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Precondition Failed
         "422":
           content:
             application/problem+json:
@@ -7975,6 +8552,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
         "422":
           content:
             application/problem+json:
@@ -7991,6 +8574,182 @@ paths:
         - session: []
         - cookie: []
       summary: Send a screen a command
+      tags:
+        - devices
+  /v1/devices/{id}/management-approvals:
+    post:
+      description: Needs the admin role or higher in the organization.
+      operationId: approve-device-management
+      parameters:
+        - description: Any unique string, such as a UUID. Retrying the request with the same key (within a day, from the same session) returns the first response instead of doing it again.
+          in: header
+          name: Idempotency-Key
+          schema:
+            maxLength: 255
+            type: string
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ManagementApprovalRequest"
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagementApproval"
+          description: Accepted
+          headers:
+            ETag:
+              schema:
+                type: string
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Service Unavailable
+      security:
+        - session: []
+        - cookie: []
+      summary: Approve a fresh TV management challenge
+      tags:
+        - devices
+  /v1/devices/{id}/management-grants:
+    post:
+      description: Needs the admin role or higher in the organization.
+      operationId: create-device-management-grant
+      parameters:
+        - description: Any unique string, such as a UUID. Retrying the request with the same key (within a day, from the same session) returns the first response instead of doing it again.
+          in: header
+          name: Idempotency-Key
+          schema:
+            maxLength: 255
+            type: string
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ManagementApprovalRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagementGrant"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Service Unavailable
+      security:
+        - session: []
+        - cookie: []
+      summary: Authorize this phone's management session on a screen
       tags:
         - devices
   /v1/devices/{id}/owner-grants:
@@ -13562,6 +14321,81 @@ paths:
       summary: More part URLs for a release upload
       tags:
         - updates
+  /v1/platform/os-releases/{id}/rescue-approval:
+    post:
+      operationId: approve-rescue-release
+      parameters:
+        - description: Any unique string, such as a UUID. Retrying the request with the same key (within a day, from the same session) returns the first response instead of doing it again.
+          in: header
+          name: Idempotency-Key
+          schema:
+            maxLength: 255
+            type: string
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 64
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RescueApprovalInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OSRelease"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      security:
+        - session: []
+        - cookie: []
+      summary: Approve or revoke a rescue release
+      tags:
+        - updates
   /v1/platform/os-releases/{id}/yank:
     post:
       description: No new offers; its rollouts stop and open offers are withdrawn.
@@ -13630,6 +14464,130 @@ paths:
         - session: []
         - cookie: []
       summary: Withdraw a release
+      tags:
+        - updates
+  /v1/platform/ota-freeze:
+    delete:
+      description: "Rollouts the freeze paused stay paused: resume each one when it is safe."
+      operationId: thaw-ota
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      security:
+        - session: []
+        - cookie: []
+      summary: Lift the fleet-wide freeze
+      tags:
+        - updates
+    get:
+      operationId: get-ota-freeze
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OTAFreeze"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      security:
+        - session: []
+        - cookie: []
+      summary: Whether OS updates are frozen fleet-wide
+      tags:
+        - updates
+    put:
+      description: Every running rollout pauses and its open offers are withdrawn. While frozen, no rollout starts or resumes and no screen can be updated by hand. Screens already installing finish.
+      operationId: freeze-ota
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OTAFreezeRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OTAFreeze"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      security:
+        - session: []
+        - cookie: []
+      summary: Freeze OS updates fleet-wide
       tags:
         - updates
   /v1/platform/plans:

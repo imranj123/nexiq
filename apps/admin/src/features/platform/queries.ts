@@ -23,6 +23,7 @@ export const pk = {
   billingSettings: ["platform", "billing-settings"] as const,
   releases: ["platform", "os-releases"] as const,
   rollouts: ["platform", "rollouts"] as const,
+  otaFreeze: ["platform", "ota-freeze"] as const,
   orgBilling: (id: string) => ["platform", "org", id, "billing"] as const,
 };
 
@@ -198,6 +199,15 @@ export function useRollouts() {
   return useQuery({
     queryKey: pk.rollouts,
     queryFn: () => unwrap(client.GET("/v1/platform/rollouts")),
+    refetchInterval: 15_000,
+  });
+}
+
+/** Whether OS updates are frozen fleet-wide. */
+export function useOTAFreeze() {
+  return useQuery({
+    queryKey: pk.otaFreeze,
+    queryFn: () => unwrap(client.GET("/v1/platform/ota-freeze")),
     refetchInterval: 15_000,
   });
 }

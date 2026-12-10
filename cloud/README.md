@@ -1,5 +1,7 @@
 # Cloud control plane
 
+Author: Arshad Aiyoob · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
 The multi-tenant NEXIQ control plane: a Go service backed by PostgreSQL. It
 serves the admin and mobile APIs and the device WebSocket gateway.
 

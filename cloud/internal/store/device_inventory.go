@@ -106,7 +106,11 @@ func (s *Store) AssignDevice(ctx context.Context, deviceID, orgID, workspaceID s
 		   activated_at = CASE WHEN $4 = 'active' THEN now() END,
 		   group_id    = CASE WHEN org_id IS DISTINCT FROM $2 THEN NULL ELSE group_id END,
 		   playlist_id = CASE WHEN org_id IS DISTINCT FROM $2 THEN NULL ELSE playlist_id END,
-		   layout_id   = CASE WHEN org_id IS DISTINCT FROM $2 THEN NULL ELSE layout_id END
+		   layout_id   = CASE WHEN org_id IS DISTINCT FROM $2 THEN NULL ELSE layout_id END,
+		   home_preferences = CASE WHEN org_id IS DISTINCT FROM $2 THEN NULL ELSE home_preferences END,
+		   output_assignments = CASE WHEN org_id IS DISTINCT FROM $2 THEN NULL ELSE output_assignments END,
+		   output_assignments_version = output_assignments_version + CASE WHEN org_id IS DISTINCT FROM $2 THEN 1 ELSE 0 END,
+		   home_preferences_version = home_preferences_version + CASE WHEN org_id IS DISTINCT FROM $2 THEN 1 ELSE 0 END
 		 WHERE id = $1
 		 RETURNING `+deviceColumns,
 		deviceID, orgID, ws, status))
@@ -133,7 +137,9 @@ func (s *Store) ReturnToInventory(ctx context.Context, id string) (*Device, erro
 	return scanDevice(s.db.QueryRow(ctx,
 		`UPDATE devices SET
 		   org_id = NULL, workspace_id = NULL, group_id = NULL,
-		   playlist_id = NULL, layout_id = NULL,
+		   playlist_id = NULL, layout_id = NULL, home_preferences = NULL, output_assignments = NULL,
+		   output_assignments_version = output_assignments_version + 1,
+		   home_preferences_version = home_preferences_version + 1,
 		   status = $2, activated_at = NULL
 		 WHERE id = $1 AND status <> $3
 		 RETURNING `+deviceColumns,

@@ -1,4 +1,10 @@
-import type { Device, DeviceUpdate, RemoteAction, UpdateAttempt } from "@/lib/api";
+import type {
+  Device,
+  DeviceUpdate,
+  RemoteAction,
+  RemoteDelivery,
+  UpdateAttempt,
+} from "@/lib/api";
 import type { LinkVia } from "@/lib/use-screen-link";
 
 /** One assignable choice; `null` is a real choice ("None" clears it). */
@@ -28,15 +34,21 @@ export interface DeviceDetailViewProps {
   busy: boolean;
   layoutOptions: AssignOption[];
   playlistOptions: AssignOption[];
+  outputOptions: AssignOption[];
+  outputControls: { port: string; selected: string | null; label: string; remote: boolean }[];
+  onAssignOutput?: (port: string, choice: string | null) => Promise<void>;
   onRename: (name: string) => Promise<void>;
-  onAssign: (patch: { playlist_id?: string | null; layout_id?: string | null }) => Promise<void>;
+  onAssign: (patch: {
+    playlist_id?: string | null;
+    layout_id?: string | null;
+  }) => Promise<void>;
   /** Resolves `true` when the cloud accepted the command. */
   onReboot: () => Promise<boolean>;
   /**
    * One remote press: arrows, home, settings, or power. Resolves to whether
    * the screen already has the command. Does not mark the page busy.
    */
-  onRemote: (action: RemoteAction) => Promise<"sent" | "queued" | null>;
+  onRemote: (action: RemoteAction, output?: string) => Promise<RemoteDelivery | null>;
   /** The remote opened or closed: while open, the phone looks for the screen over Bluetooth. */
   onRemoteOpen: (open: boolean) => void;
   /** How remote presses travel: over Bluetooth when the screen is close. */
@@ -47,8 +59,12 @@ export interface DeviceDetailViewProps {
   update: DeviceUpdate | null;
   /** Its most recent update attempt, for how it ended. */
   lastUpdate: UpdateAttempt | null;
-  /** Opens the update sheet: what's new, and Update now. */
+  /** Opens Software Update: versions, installation, progress and history. */
   onOpenUpdate: () => void;
+  /** OS 1 Home preferences; absent when the screen has none, or for people who may not. */
+  onHomePreferences?: () => void;
+  /** OS 1 display mode, outputs, management approval and recovery; owners and admins only. */
+  onSystemSettings?: () => void;
   /** Opens the assigned layout's editor, or the layouts list when none is set. */
   onOpenLayout: () => void;
   onBack: () => void;

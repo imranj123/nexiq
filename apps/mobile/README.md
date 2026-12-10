@@ -1,5 +1,7 @@
 # NEXIQ Mobile
 
+Author: Arshad Aiyoob · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
 Production operator app for the NEXIQ screen fleet (Expo SDK 58 preview).
 
 ## Stack

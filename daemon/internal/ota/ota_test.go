@@ -385,6 +385,18 @@ func TestOffersThisScreenCantTakeAreRefused(t *testing.T) {
 	}
 }
 
+func TestAnOfferOlderThanTheSystemIsRefusedBeforeDownloading(t *testing.T) {
+	body := bundle(1024)
+	r := newRig(t, body, "boot-1", func(o *Options) { o.OSVersion = "2026.11.0" })
+	r.m.Offer(offerFor(body, "ota_10")) // 2026.10.0
+	if st := r.last(); st.Phase != Failed || st.ErrorCode != ErrNotNewer {
+		t.Fatalf("older: %+v", st)
+	}
+	if r.m.Status() != nil {
+		t.Fatal("a refused offer starts no update")
+	}
+}
+
 func TestAWithdrawnOfferStops(t *testing.T) {
 	body := bundle(1024)
 	r := newRig(t, body, "boot-1")

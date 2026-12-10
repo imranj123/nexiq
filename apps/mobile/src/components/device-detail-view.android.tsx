@@ -1,18 +1,34 @@
-import { useRef, useState } from "react";
+import { haptic, withHaptic } from "@/lib/haptics";
+import { useEffect, useRef, useState } from "react";
 import { relativeTime } from "@/lib/relative-time";
-import { Box, Column, Icon, ModalBottomSheet, Row, Text, type ModalBottomSheetRef } from "@expo/ui/jetpack-compose";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  Box,
+  Button,
+  FilledTonalButton,
+  TextButton,
+  Column,
+  Icon,
+  ModalBottomSheet,
+  Row,
+  Shape,
+  Text,
+  type ModalBottomSheetRef,
+} from "@expo/ui/jetpack-compose";
 import {
   background,
-  clickable,
   clip,
   fillMaxWidth,
+  defaultMinSize,
+  width,
+  weight,
   padding,
-  rotate,
   Shapes,
   size,
+  verticalScroll,
 } from "@expo/ui/jetpack-compose/modifiers";
 import { typeScale } from "@/constants/m3";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 import {
   M3Button,
   M3Dialog,
@@ -73,6 +89,9 @@ export function DeviceDetailView({
   busy,
   layoutOptions,
   playlistOptions,
+  outputOptions,
+  outputControls,
+  onAssignOutput,
   onRename,
   onAssign,
   onReboot,
@@ -83,26 +102,42 @@ export function DeviceDetailView({
   update,
   lastUpdate,
   onOpenUpdate,
+  onHomePreferences,
+  onSystemSettings,
   onOpenLayout,
   onBack,
 }: DeviceDetailViewProps) {
+  const palette = usePalette();
   const [picking, setPicking] = useState<"layout" | "playlist" | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [confirmingReboot, setConfirmingReboot] = useState(false);
   const [rebootSent, setRebootSent] = useState(false);
   const [remoteOpen, setRemoteOpen] = useState(false);
+  const [remoteOutput, setRemoteOutput] = useState<string>();
+  const [outputPicker, setOutputPicker] = useState<string | null>(null);
   const [remoteNote, setRemoteNote] = useState("");
-  const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
 
-  const openRemote = (open: boolean) => {
+  const openRemote = (open: boolean, output?: string) => {
+    if (open) setRemoteOutput(output);
     setRemoteOpen(open);
-    onRemoteOpen(open);
+    // Bluetooth carries the screen's own keys; an HDMI output's go through the cloud.
+    onRemoteOpen(open && !output);
   };
 
-  async function remote(action: Parameters<typeof onRemote>[0]) {
-    const result = await onRemote(action);
-    if (result !== "queued") return;
-    setRemoteNote("The screen is offline. This waits until it is back.");
+  async function remote(action: Parameters<typeof onRemote>[0], output?: string) {
+    const result = await onRemote(action, output);
+    setRemoteNote(
+      result === "completed"
+        ? "Completed by the screen."
+        : result === "sent"
+          ? "Delivered to the screen."
+          : result === "queued"
+            ? "The screen is offline. This waits until it is back."
+            : "Not delivered. Try again while connected.",
+    );
     if (noteTimer.current) clearTimeout(noteTimer.current);
     noteTimer.current = setTimeout(() => setRemoteNote(""), 2500);
   }
@@ -152,6 +187,19 @@ export function DeviceDetailView({
   );
   const storage = formatStorage(health.freeMB).split(" ");
   const software = describeUpdate(update, device.online, lastUpdate);
+  // Every HDMI output the screen reports or has an assignment for, with what
+  // can be done to it from here.
+  const identifiable = device.online && device.capabilities.includes("identify.output") ? health.activeHDMI : [];
+  const outputs = [...new Set([...outputControls.map(({ port }) => port), ...identifiable])].map((port) => {
+    const control = outputControls.find((item) => item.port === port);
+    return {
+      port,
+      label: control?.label,
+      assignable: !!control,
+      remote: !!control?.remote,
+      identify: identifiable.includes(port),
+    };
+  });
 
   return (
     <M3Screen
@@ -193,10 +241,22 @@ export function DeviceDetailView({
           />
           <RemoteSheet
             open={remoteOpen}
+            output={remoteOutput}
             note={remoteNote}
-            via={remoteVia}
-            onPress={(action) => void remote(action)}
+            via={remoteOutput ? "internet" : remoteVia}
+            onPress={(action) => void remote(action, remoteOutput)}
             onDismiss={() => openRemote(false)}
+          />
+          <M3Picker
+            visible={outputPicker !== null}
+            title={outputPicker ?? "HDMI assignment"}
+            options={outputOptions}
+            value={outputControls.find(({ port }) => port === outputPicker)?.selected ?? null}
+            onChange={(id) => outputPicker && void onAssignOutput?.(outputPicker, id)}
+            onDismiss={() => setOutputPicker(null)}
+            icon={require("@/assets/icons/monitor.xml")}
+            emptyTitle="No published content"
+            emptyBody="Publish a playlist or layout before assigning it."
           />
         </>
       }
@@ -271,7 +331,7 @@ export function DeviceDetailView({
         <CardRow>
           <StatusPill
             tone="hero"
-            color={device.online ? stateColors().online : palette.error}
+            color={device.online ? stateColors(palette).online : palette.error}
             label={device.online ? "Online" : "Offline"}
           />
         </CardRow>
@@ -280,7 +340,11 @@ export function DeviceDetailView({
 
       <Card group={onChangeWifi ? "middle" : "bottom"} onPress={() => openRemote(true)}>
         <CardRow>
-          <IconBlob icon={require("@/assets/icons/sensors.xml")} shape="cookie" size={44} />
+          <IconBlob
+            icon={require("@/assets/icons/sensors.xml")}
+            shape="cookie"
+            size={44}
+          />
           <Grow>
             <CardTitle>Remote</CardTitle>
             <CardCaption>Arrows, home, and settings</CardCaption>
@@ -298,6 +362,31 @@ export function DeviceDetailView({
             </Grow>
           </CardRow>
         </Card>
+      ) : null}
+
+      {outputs.length > 0 ? (
+        <>
+          {/* Each HDMI output is one part of a connected run: what it plays, its remote and Identify. */}
+          <CardHeading title="HDMI outputs" count={outputs.length} />
+          {outputs.map((output, index) => (
+            <OutputCard
+              key={output.port}
+              port={output.port}
+              label={output.label}
+              group={groupOf(index, outputs.length)}
+              onAssign={
+                onAssignOutput && output.assignable
+                  ? () => {
+                      if (!busy) setOutputPicker(output.port);
+                    }
+                  : undefined
+              }
+              onRemote={output.remote ? () => openRemote(true, output.port) : undefined}
+              onIdentify={output.identify ? () => void remote("identify", output.port) : undefined}
+            />
+          ))}
+          {!remoteOpen && remoteNote ? <CardCaption>{remoteNote}</CardCaption> : null}
+        </>
       ) : null}
 
       {hasTelemetry ? (
@@ -322,7 +411,7 @@ export function DeviceDetailView({
               }
             />
           </CardPair>
-          <Card group={software ? "top" : undefined}>
+          <Card group="top">
             <CardRow>
               <IconBlob
                 icon={require("@/assets/icons/lan.xml")}
@@ -343,8 +432,33 @@ export function DeviceDetailView({
         </>
       ) : null}
 
-      {software ? (
-        <SoftwareCard software={software} onOpen={onOpenUpdate} group={hasTelemetry ? "bottom" : undefined} />
+      {/* Always reachable: the phone can carry an update over even when the cloud can't. */}
+      <SoftwareCard software={software} onOpen={onOpenUpdate} group={hasTelemetry ? "bottom" : undefined} />
+
+      {onSystemSettings || onHomePreferences ? (
+        <>
+          <CardHeading title="System" />
+          {onSystemSettings ? (
+            <LinkCard
+              group={onHomePreferences ? "top" : undefined}
+              icon={require("@/assets/icons/monitor.xml")}
+              shape="clover"
+              title="Display & recovery"
+              caption="Display mode, outputs, management and recovery"
+              onPress={onSystemSettings}
+            />
+          ) : null}
+          {onHomePreferences ? (
+            <LinkCard
+              group={onSystemSettings ? "bottom" : undefined}
+              icon={require("@/assets/icons/widgets.xml")}
+              shape="puffy"
+              title="Home preferences"
+              caption="What the TV's Home shows, and in which order"
+              onPress={onHomePreferences}
+            />
+          ) : null}
+        </>
       ) : null}
 
       <CardHeading title="Content" />
@@ -413,41 +527,46 @@ function StatCard({
 }
 
 /**
- * The screen's software: what it runs and what's new, the steps of an update
- * while one runs, and how the last one ended. Installing is on the update
- * sheet, which says what's new and what will happen first.
+ * The screen's software, a compact entry: what it runs and what's new, the
+ * steps of an update while one runs, and how the last one ended. Tapping it
+ * opens Software Update, with installing, phone delivery and history.
  */
-/** The screen's software; tapping it opens Software Update, with its history. */
 function SoftwareCard({
   software,
   onOpen,
   group,
 }: {
-  software: UpdateSummary;
+  /** `null` when the cloud can't say: the page still checks and delivers. */
+  software: UpdateSummary | null;
   onOpen: () => void;
   /** Connected under the LAN address, when the screen reports one. */
   group?: "bottom";
 }) {
-  const tone = software.available ? "tonal" : "surface";
-  const failed = software.outcome?.tone === "error";
+  const palette = usePalette();
+  const tone = software?.available ? "tonal" : "surface";
+  const failed = software?.outcome?.tone === "error";
   return (
     <Card tone={tone} group={group} onPress={onOpen}>
       <CardRow>
         <IconBlob
           icon={require("@/assets/icons/system_update.xml")}
           shape="puffy"
-          emphasis={software.available || !!software.steps}
+          emphasis={!!software?.available || !!software?.steps}
           size={44}
           tone={tone}
         />
         <Grow>
-          <CardCaption tone={tone}>Software</CardCaption>
-          <CardTitle tone={tone}>{software.title}</CardTitle>
-          <CardCaption tone={tone}>{software.caption}</CardCaption>
+          <CardCaption tone={tone}>Software Update</CardCaption>
+          <CardTitle tone={tone}>{software?.title ?? "Check software"}</CardTitle>
+          <CardCaption tone={tone}>{software?.caption ?? "Versions, downloads and update history"}</CardCaption>
         </Grow>
-        <Icon source={require("@/assets/icons/chevron_right.xml")} size={22} tint={palette.onSurfaceVariant} />
+        <Icon
+          source={require("@/assets/icons/chevron_right.xml")}
+          size={22}
+          tint={tone === "tonal" ? palette.onSecondaryContainer : palette.onSurfaceVariant}
+        />
       </CardRow>
-      {software.steps ? (
+      {software?.steps ? (
         <Column verticalArrangement={{ spacedBy: 10 }}>
           {software.steps.map((step) => (
             <Column key={step.label} verticalArrangement={{ spacedBy: 6 }}>
@@ -475,12 +594,12 @@ function SoftwareCard({
           ))}
         </Column>
       ) : null}
-      {software.outcome ? (
+      {software?.outcome ? (
         <Row verticalAlignment="top" horizontalArrangement={{ spacedBy: 12 }}>
           <Icon
             source={failed ? require("@/assets/icons/error.xml") : require("@/assets/icons/check_circle.xml")}
             size={22}
-            tint={failed ? palette.error : stateColors().online}
+            tint={failed ? palette.error : stateColors(palette).online}
           />
           <Grow>
             <Text style={typeScale.titleMedium} color={failed ? palette.error : palette.onSurface}>
@@ -499,14 +618,90 @@ function SoftwareCard({
           </Grow>
         </Row>
       ) : null}
-      {software.teaser && !software.outcome ? (
+      {software?.teaser && !software.outcome ? (
         <Text style={typeScale.bodyMedium} color={palette.onSurfaceVariant}>
           {`New: ${software.teaser}`}
         </Text>
       ) : null}
-      {software.available ? (
+      {software?.available ? (
         <M3Button title={failed ? "Try again" : "See what's new"} onPress={onOpen} />
       ) : null}
+    </Card>
+  );
+}
+
+/** Where a card sits in a connected run of `count`; one alone keeps its own corners. */
+function groupOf(index: number, count: number): "top" | "middle" | "bottom" | undefined {
+  if (count < 2) return undefined;
+  return index === 0 ? "top" : index === count - 1 ? "bottom" : "middle";
+}
+
+/** One HDMI output: what it plays (tap to change), with its remote and Identify. */
+function OutputCard({
+  port,
+  label,
+  group,
+  onAssign,
+  onRemote,
+  onIdentify,
+}: {
+  port: string;
+  label?: string;
+  group?: "top" | "middle" | "bottom";
+  onAssign?: () => void;
+  onRemote?: () => void;
+  onIdentify?: () => void;
+}) {
+  const palette = usePalette();
+  return (
+    <Card group={group} onPress={onAssign}>
+      <CardRow>
+        <IconBlob icon={require("@/assets/icons/cast.xml")} shape="circle" size={44} />
+        <Grow>
+          <CardCaption>{port}</CardCaption>
+          <CardTitle>{label ?? "Connected"}</CardTitle>
+        </Grow>
+        {onAssign ? (
+          <Icon source={require("@/assets/icons/chevron_right.xml")} size={22} tint={palette.onSurfaceVariant} />
+        ) : null}
+      </CardRow>
+      {onRemote || onIdentify ? (
+        <CardRow spacing={8}>
+          {onRemote ? <RemoteActionKey label="Remote" onPress={onRemote} /> : null}
+          {onIdentify ? <RemoteActionKey label="Identify" onPress={onIdentify} /> : null}
+        </CardRow>
+      ) : null}
+    </Card>
+  );
+}
+
+/** A card that opens another page, connected in a run like the others. */
+function LinkCard({
+  group,
+  icon,
+  shape,
+  title,
+  caption,
+  onPress,
+}: {
+  group?: "top" | "middle" | "bottom";
+  icon: number;
+  shape: BlobShape;
+  title: string;
+  caption: string;
+  onPress: () => void;
+}) {
+  const palette = usePalette();
+  return (
+    <Card group={group} onPress={onPress}>
+      <CardRow>
+        <IconBlob icon={icon} shape={shape} size={44} />
+        <Grow>
+          <CardTitle>{title}</CardTitle>
+          <CardCaption>{caption}</CardCaption>
+        </Grow>
+        <Icon source={require("@/assets/icons/chevron_right.xml")} size={22} tint={palette.onSurfaceVariant} />
+      </CardRow>
     </Card>
   );
 }
@@ -530,6 +725,7 @@ function AssignCard({
   /** Layout and playlist are connected: what the screen plays. */
   group?: "top" | "bottom";
 }) {
+  const palette = usePalette();
   const empty = options.every((option) => option.id === null);
   return (
     <Card group={group} onPress={onChange}>
@@ -588,28 +784,55 @@ function ActionCard({
   );
 }
 
-const PAD = 72;
+const PAD = 76;
 
 /** The on-screen remote: the same keys as a keyboard plugged into the display. */
 function RemoteSheet({
   open,
+  output,
   note,
   via,
   onPress,
   onDismiss,
 }: {
   open: boolean;
+  output?: string;
   note: string;
   via: LinkVia;
   onPress: (action: RemoteAction) => void;
   onDismiss: () => void;
 }) {
+  const palette = usePalette();
   const sheet = useRef<ModalBottomSheetRef>(null);
+  const closing = useRef(false);
+  const insets = useSafeAreaInsets();
+  const [displayActions, setDisplayActions] = useState(false);
+  useEffect(() => {
+    if (open) closing.current = false;
+  }, [open]);
   if (!open) return null;
+
+  // The swipe is the request. Hide plays the sheet's spring, and only then
+  // does the parent drop it — unmounting here would cut that short.
+  function dismiss() {
+    if (closing.current) return;
+    closing.current = true;
+    const host = sheet.current;
+    if (!host) {
+      onDismiss();
+      return;
+    }
+    void host
+      .hide()
+      .catch(() => {})
+      .finally(onDismiss);
+  }
+
   return (
     <ModalBottomSheet
       ref={sheet}
-      onDismissRequest={onDismiss}
+      onDismissRequest={dismiss}
+      skipPartiallyExpanded
       containerColor={palette.surfaceContainerLow}
       contentColor={palette.onSurface}
       // A plain handle (SheetHandle): Material's ripple came out square.
@@ -617,14 +840,19 @@ function RemoteSheet({
     >
       <SheetHandle />
       <Column
-        modifiers={[fillMaxWidth(), padding(20, 4, 20, 28)]}
+        modifiers={[fillMaxWidth(), padding(20, 0, 20, 16 + insets.bottom), verticalScroll()]}
         horizontalAlignment="center"
-        verticalArrangement={{ spacedBy: 16 }}
+        verticalArrangement={{ spacedBy: 12 }}
       >
-        <Text style={typeScale.titleLarge} color={palette.onSurface}>
-          Remote
-        </Text>
-        <Row verticalAlignment="center" horizontalArrangement={{ spacedBy: 6 }}>
+        <Row modifiers={[fillMaxWidth()]} verticalAlignment="center">
+          <Text modifiers={[weight(1)]} style={typeScale.titleLarge} color={palette.onSurface}>
+            {output ? `Remote · ${output}` : "Remote"}
+          </Text>
+          <TextButton onClick={() => { haptic("press"); dismiss(); }} colors={{ contentColor: palette.primary }}>
+            <Text style={typeScale.labelLarge}>Done</Text>
+          </TextButton>
+        </Row>
+        <Row modifiers={[fillMaxWidth()]} verticalAlignment="center" horizontalArrangement={{ spacedBy: 6 }}>
           <Icon
             source={via === "nearby" ? require("@/assets/icons/bluetooth.xml") : require("@/assets/icons/wifi.xml")}
             size={16}
@@ -634,85 +862,121 @@ function RemoteSheet({
             {viaLabel(via)}
           </Text>
         </Row>
-        <Text style={typeScale.bodyMedium} color={palette.onSurfaceVariant}>
-          Arrows move. OK selects. Home leaves settings.
+        <Text minLines={2} modifiers={[fillMaxWidth()]} style={typeScale.bodyMedium} color={palette.onSurfaceVariant}>
+          {note || "Use arrows to move and OK to select."}
         </Text>
-        {note ? (
-          <Text style={typeScale.bodyMedium} color={palette.primary}>
-            {note}
-          </Text>
-        ) : null}
-        <Column horizontalAlignment="center" verticalArrangement={{ spacedBy: 12 }}>
-          <Row horizontalArrangement={{ spacedBy: 12 }}>
+        <Column
+          horizontalAlignment="center"
+          verticalArrangement={{ spacedBy: 4 }}
+          modifiers={[clip(Shapes.RoundedCorner(32)), background(palette.surfaceContainer), padding(12, 12, 12, 12)]}
+        >
+          <Row horizontalArrangement={{ spacedBy: 4 }}>
             <PadGap />
-            <PadKey icon={require("@/assets/icons/arrow_upward.xml")} onPress={() => onPress("up")} />
+            <PadKey label="↑" description="Up" onPress={() => onPress("up")} />
             <PadGap />
           </Row>
-          <Row horizontalArrangement={{ spacedBy: 12 }}>
-            <PadKey icon={require("@/assets/icons/arrow_back.xml")} onPress={() => onPress("left")} />
+          <Row horizontalArrangement={{ spacedBy: 4 }} verticalAlignment="center">
+            <PadKey label="←" description="Left" onPress={() => onPress("left")} />
             <PadKey label="OK" filled onPress={() => onPress("ok")} />
-            <PadKey icon={require("@/assets/icons/arrow_back.xml")} turn={180} onPress={() => onPress("right")} />
+            <PadKey label="→" description="Right" onPress={() => onPress("right")} />
           </Row>
-          <Row horizontalArrangement={{ spacedBy: 12 }}>
+          <Row horizontalArrangement={{ spacedBy: 4 }}>
             <PadGap />
-            <PadKey icon={require("@/assets/icons/arrow_downward.xml")} onPress={() => onPress("down")} />
+            <PadKey label="↓" description="Down" onPress={() => onPress("down")} />
             <PadGap />
           </Row>
         </Column>
-        <Row modifiers={[fillMaxWidth()]} horizontalArrangement={{ spacedBy: 8 }}>
-          <M3Button layout="inline" title="Home" onPress={() => onPress("home")} />
-          <M3Button layout="inline" title="Settings" variant="outlined" onPress={() => onPress("settings")} />
+        <Row modifiers={[fillMaxWidth()]} horizontalArrangement={{ spacedBy: 8 }} verticalAlignment="center">
+          <RemoteActionKey label="Back" onPress={() => onPress("back")} />
+          {output
+            ? <RemoteActionKey label="Identify" onPress={() => onPress("identify")} />
+            : <>
+              <RemoteActionKey label="Home" onPress={() => onPress("home")} />
+              <RemoteActionKey label="Settings" onPress={() => onPress("settings")} />
+            </>}
         </Row>
-        <Row modifiers={[fillMaxWidth()]} horizontalArrangement={{ spacedBy: 8 }}>
-          <M3Button layout="inline" title="Back" variant="outlined" onPress={() => onPress("back")} />
-          <M3Button layout="inline" title="Identify" variant="outlined" onPress={() => onPress("identify")} />
-        </Row>
-        <Row modifiers={[fillMaxWidth()]} horizontalArrangement={{ spacedBy: 8 }}>
-          <M3Button layout="inline" title="Sleep" variant="outlined" onPress={() => onPress("sleep")} />
-          <M3Button layout="inline" title="Wake" variant="outlined" onPress={() => onPress("wake")} />
-        </Row>
-        <M3Button title="Refresh" variant="outlined" onPress={() => onPress("refresh")} />
+        {!output && <TextButton
+          modifiers={[fillMaxWidth(), defaultMinSize({ minHeight: 48 })]}
+          onClick={withHaptic(() => setDisplayActions((shown) => !shown), "selection")}
+          colors={{ contentColor: palette.primary }}
+        >
+          <Text style={typeScale.labelLarge}>{displayActions ? "Hide display controls ▴" : "Display controls ▾"}</Text>
+        </TextButton>}
+        {!output && displayActions ? <>
+          <Row modifiers={[fillMaxWidth()]} horizontalArrangement={{ spacedBy: 8 }}>
+            <RemoteActionKey label="Identify" onPress={() => onPress("identify")} />
+            <RemoteActionKey label="Refresh" onPress={() => onPress("refresh")} />
+          </Row>
+          <Row modifiers={[fillMaxWidth()]} horizontalArrangement={{ spacedBy: 8 }}>
+            <RemoteActionKey label="Sleep" onPress={() => onPress("sleep")} />
+            <RemoteActionKey label="Wake" onPress={() => onPress("wake")} />
+          </Row>
+        </> : null}
       </Column>
     </ModalBottomSheet>
   );
+}
+
+/** Secondary keys grow vertically when accessibility text wraps. */
+function RemoteActionKey({ label, onPress }: { label: string; onPress: () => void }) {
+  const palette = usePalette();
+  return <FilledTonalButton
+    modifiers={[weight(1), defaultMinSize({ minHeight: 48 })]}
+    contentPadding={{ start: 12, end: 12, top: 12, bottom: 12 }}
+    onClick={withHaptic(onPress)}
+    shape={Shape.Pill({})}
+    colors={{ containerColor: palette.surfaceContainerHigh, contentColor: palette.onSurface }}
+  >
+    <Text style={{ ...typeScale.labelLarge, textAlign: "center" }} color={palette.onSurface}>{label}</Text>
+  </FilledTonalButton>;
 }
 
 function PadGap() {
   return <Box modifiers={[size(PAD, PAD)]} />;
 }
 
+/** Text glyphs draw synchronously; directional names remain readable by TalkBack. */
 function PadKey({
-  icon,
+  description,
   label,
   filled,
-  turn,
   onPress,
 }: {
-  icon?: number;
-  label?: string;
+  description?: string;
+  label: string;
   filled?: boolean;
-  turn?: number;
   onPress: () => void;
 }) {
+  const palette = usePalette();
+  const color = filled ? palette.onPrimary : palette.onSurface;
   return (
-    <Box
-      modifiers={[
-        size(PAD, PAD),
-        clip(Shapes.RoundedCorner(PAD / 2)),
-        background(filled ? palette.primary : palette.surfaceContainerHighest),
-        clickable(onPress),
-      ]}
-      contentAlignment="center"
+    <Button
+      modifiers={[width(PAD), defaultMinSize({ minHeight: PAD })]}
+      contentPadding={{ start: 4, end: 4, top: 8, bottom: 8 }}
+      onClick={withHaptic(onPress)}
+      // A pill fills taller bounds too, preserving the label at large text sizes.
+      // SDK 58's Circle additionally defaults to a zero radius and hides content.
+      shape={Shape.Pill({})}
+      colors={{
+        containerColor: filled
+          ? palette.primary
+          : palette.surfaceContainerHighest,
+        contentColor: color,
+      }}
     >
-      {label ? (
-        <Text style={typeScale.titleMedium} color={filled ? palette.onPrimary : palette.onSurface}>
+      <Column horizontalAlignment="center">
+        <Text
+          style={{ fontSize: filled ? 22 : 30, fontWeight: "600" }}
+          color={color}
+        >
           {label}
         </Text>
-      ) : (
-        <Box modifiers={turn ? [rotate(turn)] : []} contentAlignment="center">
-          <Icon source={icon!} size={28} tint={palette.onSurface} />
-        </Box>
-      )}
-    </Box>
+        {description ? (
+          <Text style={typeScale.labelMedium} color={color}>
+            {description}
+          </Text>
+        ) : null}
+      </Column>
+    </Button>
   );
 }

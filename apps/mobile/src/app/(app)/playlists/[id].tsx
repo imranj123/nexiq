@@ -1,3 +1,4 @@
+import { usePaletteRevision } from "@/theme/palette-revision";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocalSearchParams, usePreventRemove, useRouter } from "expo-router";
 import {
@@ -24,18 +25,8 @@ import {
   stateLabel,
   textSlide,
 } from "@/lib/playlist";
-import {
-  M3Button,
-  M3Dialog,
-  M3Empty,
-  M3FabMenu,
-  M3Picker,
-  M3PromptDialog,
-  M3Row,
-  M3Screen,
-  M3Section,
-  M3Skeleton,
-} from "@/components/m3";
+import { PlaylistEditorView } from "@/components/playlist-editor-view";
+import { M3Dialog, M3Picker, M3PromptDialog } from "@/components/m3";
 import { cached, isCached, useCached } from "@/lib/screen-cache";
 
 /** Stands for "nothing chosen" in the pickers here, which pick an action or what to add. */
@@ -53,12 +44,6 @@ function slideText(item: PlaylistItem): { title: string; subtitle: string } {
   };
 }
 
-function itemIcon(item: PlaylistItem): number {
-  if (item.kind === "video") return require("@/assets/icons/movie.xml");
-  if (item.kind === "image") return require("@/assets/icons/image.xml");
-  return require("@/assets/icons/text_fields.xml");
-}
-
 /**
  * One playlist: its items in play order, each with a sheet of what can be done
  * to it (move, how long it shows, its text, remove); media from the library and
@@ -68,6 +53,7 @@ function itemIcon(item: PlaylistItem): number {
  * overwritten.
  */
 export default function PlaylistEditorScreen() {
+  usePaletteRevision();
   const { id = "" } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { session } = useAuth();
@@ -227,13 +213,17 @@ export default function PlaylistEditorScreen() {
       }
     });
 
-  function onItemAction(action: ItemAction) {
+  function applyItemAction(index: number, action: ItemAction) {
     setSheet(null);
-    const index = selected;
+    setSelected(index);
     if (index < 0 || index >= items.length) return;
     if (action === "up" || action === "down") change(moveItem(items, index, action === "up" ? -1 : 1));
     else if (action === "remove") change(items.filter((_, i) => i !== index));
     else setPrompt(action);
+  }
+
+  function onItemAction(action: ItemAction) {
+    applyItemAction(selected, action);
   }
 
   function onPrompt(value: string) {
@@ -255,31 +245,7 @@ export default function PlaylistEditorScreen() {
     }
   }
 
-  if (loading) {
-    return (
-      <M3Screen title="Playlist" onBack={router.back}>
-        <M3Skeleton variant="detail" />
-      </M3Screen>
-    );
-  }
-
-  if (!playlist) {
-    return (
-      <M3Screen
-        title="Playlist"
-        onBack={router.back}
-        snackbar={{ message: error, actionLabel: "Retry", onAction: () => void load(), onDismiss: () => setError("") }}
-      >
-        <M3Empty
-          icon={error ? require("@/assets/icons/wifi_off.xml") : require("@/assets/icons/playlist_play.xml")}
-          title={error ? "Can’t load this playlist" : "Playlist not found"}
-          body={error ? "NEXIQ didn’t answer. Check your connection and try again." : "It may have been deleted."}
-        />
-      </M3Screen>
-    );
-  }
-
-  const current = items[selected];
+  const current = playlist ? items[selected] : undefined;
   const isSlide = !!current && (current.kind === "layout" || !current.kind);
   const itemActions: { id: ItemAction; label: string; icon: number }[] = current
     ? [
@@ -297,24 +263,45 @@ export default function PlaylistEditorScreen() {
         { id: "remove", label: "Remove", icon: require("@/assets/icons/delete.xml") },
       ]
     : [];
-  const canPublish = items.length > 0 && publishable(playlist, dirty);
+  const canPublish = !!playlist && items.length > 0 && publishable(playlist, dirty);
   const count = items.length;
 
+  const rows = items.map((item, index) => ({
+    key: item.id ?? `${index}`,
+    title: itemTitle(item),
+    meta: itemMeta(item),
+    kind: (item.kind === "video" ? "video" : item.kind === "image" ? "image" : "slide") as "video" | "image" | "slide",
+    isSlide: item.kind === "layout" || !item.kind,
+    canMoveUp: index > 0,
+    canMoveDown: index < items.length - 1,
+  }));
+
   return (
-    <M3Screen
-      title={name || playlist.name}
-      subtitle={`${stateLabel(playlist, dirty)} · ${count} ${count === 1 ? "item" : "items"} · ${formatLoop(loopSeconds(items))} a loop`}
-      onBack={router.back}
+    <PlaylistEditorView
+      loading={loading}
+      missing={!loading && !playlist}
+      title={name || playlist?.name || "Playlist"}
+      subtitle={playlist ? `${stateLabel(playlist, dirty)} · ${count} ${count === 1 ? "item" : "items"} · ${formatLoop(loopSeconds(items))} a loop` : ""}
+      error={error}
+      notice={notice}
       busy={busy}
-      snackbar={{
-        message: error || notice,
-        actionLabel: error ? "Retry" : undefined,
-        onAction: error ? load : undefined,
-        onDismiss: () => {
-          setError("");
-          setNotice("");
-        },
-      }}
+      editor={editor}
+      publisher={publisher}
+      dirty={dirty}
+      canPublish={canPublish}
+      items={rows}
+      onBack={router.back}
+      onRetry={load}
+      onDismissSnack={() => { setError(""); setNotice(""); }}
+      onSelect={(index) => { setSelected(index); setSheet("item"); }}
+      onAction={applyItemAction}
+      onAddMedia={() => setSheet("media")}
+      onAddSlide={() => change([...items, textSlide("New slide")])}
+      onSave={() => void save()}
+      onPublish={() => void publish()}
+      onAsk={() => setPrompt("ask")}
+      onRename={() => setPrompt("rename")}
+      onDelete={() => setConfirm("delete")}
       sheet={
         <>
           <M3Picker
@@ -423,83 +410,6 @@ export default function PlaylistEditorScreen() {
           />
         </>
       }
-      fab={
-        editor ? (
-          <M3FabMenu
-            label="Add"
-            icon={require("@/assets/icons/add.xml")}
-            actions={[
-              { label: "Add media", icon: require("@/assets/icons/photo_library.xml"), onPress: () => setSheet("media") },
-              {
-                label: "Add text slide",
-                icon: require("@/assets/icons/text_fields.xml"),
-                onPress: () => change([...items, textSlide("New slide")]),
-              },
-              ...(dirty ? [{ label: "Save", icon: require("@/assets/icons/save.xml"), onPress: () => void save() }] : []),
-            ]}
-          />
-        ) : undefined
-      }
-    >
-      <M3Section label={editor ? "Items · tap one to change it" : "Items"} />
-      {count === 0 ? (
-        <M3Empty
-          icon={require("@/assets/icons/playlist_play.xml")}
-          title="Empty playlist"
-          body={editor ? "Add media from your library, or a text slide, with the Add button." : "Nothing in it yet."}
-        />
-      ) : (
-        items.map((item, index) => (
-          <M3Row
-            key={item.id ?? `${index}`}
-            index={index}
-            count={count}
-            title={`${index + 1}. ${itemTitle(item)}`}
-            meta={itemMeta(item)}
-            leadingIcon={itemIcon(item)}
-            onPress={
-              editor
-                ? () => {
-                    setSelected(index);
-                    setSheet("item");
-                  }
-                : undefined
-            }
-          />
-        ))
-      )}
-
-      {editor ? (
-        <>
-          <M3Section label="Playlist" />
-          {dirty ? <M3Button title="Save changes" onPress={() => void save()} /> : null}
-          {publisher ? (
-            <M3Button
-              title="Publish"
-              variant={dirty ? "outlined" : undefined}
-              disabled={!canPublish}
-              onPress={() => void publish()}
-            />
-          ) : (
-            <M3Button title="Ask to publish" disabled={!canPublish} onPress={() => setPrompt("ask")} />
-          )}
-          <M3Row
-            index={0}
-            count={2}
-            title="Rename"
-            meta={name}
-            leadingIcon={require("@/assets/icons/edit.xml")}
-            onPress={() => setPrompt("rename")}
-          />
-          <M3Row
-            index={1}
-            count={2}
-            title="Delete playlist"
-            leadingIcon={require("@/assets/icons/delete.xml")}
-            onPress={() => setConfirm("delete")}
-          />
-        </>
-      ) : null}
-    </M3Screen>
+    />
   );
 }

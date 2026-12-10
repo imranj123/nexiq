@@ -18,6 +18,7 @@ import (
 	"github.com/nexiq/signage/daemon/internal/cloudtest"
 	"github.com/nexiq/signage/daemon/internal/hal/fake"
 	"github.com/nexiq/signage/daemon/internal/identity"
+	"github.com/nexiq/signage/daemon/internal/ota"
 	"github.com/nexiq/signage/daemon/internal/playerapi"
 	"github.com/nexiq/signage/daemon/internal/setup"
 	"github.com/nexiq/signage/daemon/internal/sysinfo"
@@ -194,7 +195,10 @@ func TestPairClaimPlayAndReport(t *testing.T) {
 	if applied.Status != devicewire.ManifestApplied || applied.Version != 2 {
 		t.Fatalf("applied = %+v", applied)
 	}
-	eventually(t, "the program", func() bool { return r.program().Target.Ref == "pl_lobby" })
+	eventually(t, "the cached program", func() bool {
+		p := r.program()
+		return p.Target.Ref == "pl_lobby" && p.Assets["med_01"].Cached
+	})
 	p := r.program()
 	if a := p.Assets["med_01"]; !a.Cached || !strings.HasPrefix(a.URL, "http://127.0.0.1:8090/v1/player/assets/") {
 		t.Fatalf("asset = %+v", a)
@@ -222,6 +226,28 @@ func TestPairClaimPlayAndReport(t *testing.T) {
 		t.Fatalf("after 304: %+v, %d fetches", applied, r.cloud.Fetches())
 	}
 
+	// A phone/admin rename travels in the next authenticated manifest.
+	renamed := testManifest(r.id.ID())
+	renamed.Version = 4
+	renamed.Device.Name = "Front Counter"
+	renamed.Config.Home = &devicewire.HomePreferences{ShowHome: true, Tiles: []string{"settings", "output"}}
+	r.cloud.SetManifest(renamed)
+	s.Send(devicewire.TypeManifestAvailable, devicewire.ManifestAvailable{Version: renamed.Version, ETag: renamed.ETag})
+	s.Expect(devicewire.TypeManifestApplied, &applied)
+	eventually(t, "the new cloud name on the TV", func() bool { return r.state().Name == "Front Counter" })
+	if h := r.state().Home; !h.CloudManaged || h.ShowTopShelf || len(h.Tiles) != 2 || h.Tiles[0] != "settings" {
+		t.Fatalf("Home preferences = %+v", h)
+	}
+	if code, _ := call(t, http.MethodPost, r.player.URL+"/v1/player/setup", "", `{"show_home":false}`); code != http.StatusConflict {
+		t.Fatalf("local change to managed Home should fail: %d", code)
+	}
+	if code, _ := call(t, http.MethodPost, r.player.URL+"/v1/player/setup", "", `{"name":"Stale local name","region":"US"}`); code != http.StatusConflict {
+		t.Fatalf("claimed rename should fail: %d", code)
+	}
+	if st := r.state(); st.Name != "Front Counter" || st.Region == "US" {
+		t.Fatalf("a rejected rename modified settings: %+v", st)
+	}
+
 	// Proof of play: the player posts, the device batches, the cloud acks.
 	body := `{"events":[{"started_at":"2026-09-26T12:00:00Z","duration_ms":8000,"playlist_id":"pl_lobby","item_id":"it_1","asset_id":"med_01","outcome":"played"}]}`
 	if code, _ := call(t, "POST", r.player.URL+"/v1/player/pop", "", body); code != 200 {
@@ -240,6 +266,9 @@ func TestPairClaimPlayAndReport(t *testing.T) {
 	// Released: the content goes.
 	s.Send(devicewire.TypeReleased, nil)
 	eventually(t, "the release", func() bool { return !r.state().Claimed && r.program().Target.Kind == devicewire.TargetNone })
+	if r.state().Home.CloudManaged {
+		t.Fatal("Home policy survived a change of ownership")
+	}
 	if code, _ := call(t, "GET", r.player.URL+"/v1/player/assets/med_01", "", ""); code != 404 {
 		t.Fatal("a released screen still serves its assets")
 	}
@@ -311,6 +340,14 @@ func TestCommands(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if len(r.power.Actions()) != 1 {
 		t.Fatal("a repeated command ran twice")
+	}
+
+	if res := send("cmd_recovery", devicewire.CommandBootRecovery, ""); res.Status != devicewire.CommandAccepted {
+		t.Fatalf("recovery acceptance = %+v", res)
+	}
+	eventually(t, "root recovery request", func() bool { return len(r.power.Actions()) == 2 })
+	if r.power.Actions()[1] != "boot_recovery" {
+		t.Fatalf("recovery action %v", r.power.Actions())
 	}
 
 	s.Send(devicewire.TypeOtaOffer, devicewire.OtaOffer{OfferID: "ota_1", Version: "1.3.0", Channel: "stable", Compatible: "nexiq-signage-rpi64", Bundle: devicewire.Bundle{SHA256: strings.Repeat("a", 64), Size: 10}})
@@ -459,6 +496,15 @@ func TestFirstRunSettingsAndPower(t *testing.T) {
 	if st.Region != "US" || st.Language != "en_US" || !st.SetupComplete || st.Name != "Kiosk" {
 		t.Fatalf("state = %+v", st)
 	}
+	if st.Home == nil || !st.Home.ShowHome || !st.Home.ShowTopShelf {
+		t.Fatalf("Home is shown until someone hides it: %+v", st.Home)
+	}
+	if code, _ := call(t, "POST", r.player.URL+"/v1/player/setup", "", `{"show_top_shelf":false}`); code != 200 {
+		t.Fatal("Home preferences")
+	}
+	if st = r.state(); !st.Home.ShowHome || st.Home.ShowTopShelf || st.Region != "US" {
+		t.Fatalf("after hiding the top shelf: %+v, region %q", st.Home, st.Region)
+	}
 	if code, _ := call(t, "POST", r.player.URL+"/v1/player/ota", "", `{"download":true}`); code != 200 {
 		t.Fatal("ota")
 	}
@@ -516,5 +562,16 @@ func TestListensOnItsAddresses(t *testing.T) {
 	})
 	if r.agent.Online() {
 		t.Fatal("online with the cloud refusing")
+	}
+}
+
+func TestPlayerRemembersRollbackAfterActiveUpdateClears(t *testing.T) {
+	r := newRig(t, "Harbour", nil)
+	r.agent.publishOTA(&ota.Status{Phase: ota.RolledBack, Version: "1.0.1", Error: "internal diagnostic"})
+	r.agent.publishOTA(nil)
+	state := r.state()
+	if state.OTA != nil || state.LastUpdate == nil || state.LastUpdate.Phase != ota.RolledBack ||
+		state.LastUpdate.Version != "1.0.1" || state.LastUpdate.FinishedAt.IsZero() {
+		t.Fatalf("unexpected player update state: active %s, result %+v", state.OTA, state.LastUpdate)
 	}
 }

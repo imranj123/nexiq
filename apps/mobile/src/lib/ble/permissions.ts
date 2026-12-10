@@ -1,3 +1,4 @@
+import { radio } from "../../../modules/nexiq-ble";
 // Runtime permissions for Bluetooth. iOS asks by itself the first time the
 // radio is used; Android 12+ needs BLUETOOTH_SCAN and BLUETOOTH_CONNECT
 // granted first (and before 12, location, which scanning needed then).
@@ -24,4 +25,11 @@ export async function hasBluetooth(): Promise<boolean> {
   if (Platform.OS !== "android") return true;
   const got = await Promise.all(wanted(false).map((p) => PermissionsAndroid.check(p)));
   return got.every(Boolean);
+}
+
+/** Check only; foreground discovery must not surprise people with prompts. */
+export async function hasBluetoothPermission(): Promise<boolean> {
+  if (Platform.OS === "ios") return radio.bluetoothAuthorized();
+  if (Platform.OS !== "android") return false;
+  return hasBluetooth();
 }

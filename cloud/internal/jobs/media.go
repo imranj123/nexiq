@@ -224,7 +224,7 @@ func (w *Media) store(ctx context.Context, m *contentdb.MediaAsset, sourceKey st
 			return err
 		}
 	case "video":
-		for _, p := range []string{media.ProfileH264, media.ProfileHEVC} {
+		for _, p := range []string{media.ProfileH264, media.ProfileH264720, media.ProfileHEVC} {
 			out, err := w.Tool.Video(ctx, src, info, p)
 			if err != nil {
 				return err

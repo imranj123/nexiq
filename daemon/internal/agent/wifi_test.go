@@ -180,3 +180,23 @@ func contains(list []string, s string) bool {
 	}
 	return false
 }
+
+// The owner's Bluetooth Wi-Fi op (P14) and OS 1's management gate meet in
+// ownerBackend.ChangeWifi: with no management to satisfy, it must still take
+// the safe switch, so a wrong network is never kept.
+func TestAnOwnerWifiChangeOverBluetoothTakesTheSafeSwitch(t *testing.T) {
+	r, _ := wifiRig(t)
+	if r.agent.management != nil {
+		t.Skip("this rig asks for management approval")
+	}
+	owner := (*ownerBackend)(r.agent)
+	if err := owner.ChangeWifi(context.Background(), setup.Wifi{SSID: "Guest", PSK: "a guest passphrase"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if c := r.waitChange(devicewire.WifiJoined); c.SSID != "Guest" {
+		t.Fatalf("change %+v", c)
+	}
+	if c := owner.WifiStatus(); c == nil || c.State != devicewire.WifiJoined {
+		t.Fatalf("WifiStatus %+v", c)
+	}
+}

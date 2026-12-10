@@ -1,8 +1,27 @@
 import 'package:flutter/services.dart';
 
-/// One press from the phone remote, turned into the same key a keyboard sends.
+/// A screen that can take a remote press itself (the settings list). The last
+/// one to register is the one on top.
+typedef RemoteKeyHandler = void Function(String name);
+
+final List<RemoteKeyHandler> _remoteHandlers = [];
+
+void registerRemoteKeys(RemoteKeyHandler handler) {
+  _remoteHandlers.add(handler);
+}
+
+void unregisterRemoteKeys(RemoteKeyHandler handler) {
+  _remoteHandlers.remove(handler);
+}
+
+/// One press from the phone remote. The list on screen takes it directly.
 /// Home and settings are handled by the screen itself; they are not keys.
+/// A keyboard event is only the fallback, for a screen with no list.
 void pressRemoteKey(String name) {
+  if (_remoteHandlers.isNotEmpty) {
+    _remoteHandlers.last(name);
+    return;
+  }
   final (LogicalKeyboardKey, PhysicalKeyboardKey)? keys = switch (name) {
     'up' => (LogicalKeyboardKey.arrowUp, PhysicalKeyboardKey.arrowUp),
     'down' => (LogicalKeyboardKey.arrowDown, PhysicalKeyboardKey.arrowDown),

@@ -17,3 +17,67 @@ index 8c78a88..cc6010b 100644
    wrapper.layout(0, 0, 0, 0)
  }
  
+diff --git a/node_modules/@expo/ui/android/src/main/java/expo/modules/ui/graphics/ImageLoader.kt b/node_modules/@expo/ui/android/src/main/java/expo/modules/ui/graphics/ImageLoader.kt
+--- a/node_modules/@expo/ui/android/src/main/java/expo/modules/ui/graphics/ImageLoader.kt
++++ b/node_modules/@expo/ui/android/src/main/java/expo/modules/ui/graphics/ImageLoader.kt
+@@ -65,6 +65,9 @@
+    *
+    * This is a suspend function that performs I/O operations on the IO dispatcher.
+    */
++  /** Memory-only lookup for the first composition; never performs I/O. */
++  fun cached(uriString: String?): ImageResult? = uriString?.let { imageCache.get(it) }
++
+   suspend fun loadFromUri(uriString: String?): ImageResult = withContext(Dispatchers.IO) {
+     if (uriString.isNullOrEmpty()) {
+       return@withContext ImageResult(error = "Image URI is empty")
+diff --git a/node_modules/@expo/ui/android/src/main/java/expo/modules/ui/icon/IconView.kt b/node_modules/@expo/ui/android/src/main/java/expo/modules/ui/icon/IconView.kt
+--- a/node_modules/@expo/ui/android/src/main/java/expo/modules/ui/icon/IconView.kt
++++ b/node_modules/@expo/ui/android/src/main/java/expo/modules/ui/icon/IconView.kt
+@@ -59,15 +59,14 @@
+     val (contentDescription) = props.contentDescription
+     val (modifiers) = props.modifiers
+ 
+-    var imageVector by remember { mutableStateOf<ImageVector?>(null) }
+-    var drawable by remember { mutableStateOf<Drawable?>(null) }
++    val uriString = source?.resolveUri(context)
++    val cached = remember(uriString) { iconLoader.cached(uriString) }
++    var imageVector by remember(uriString) { mutableStateOf(cached?.imageVector) }
++    var drawable by remember(uriString) { mutableStateOf(cached?.drawable) }
+ 
+     // Load icon from URI asynchronously
+-    LaunchedEffect(source) {
+-      imageVector = null
+-      drawable = null
+-
+-      val uriString = source?.resolveUri(context)
++    LaunchedEffect(uriString) {
++      if (cached != null) return@LaunchedEffect
+       if (uriString != null) {
+         // loadFromUri is already a suspend function that handles dispatchers
+         val result = iconLoader.loadFromUri(uriString)
+diff --git a/node_modules/@expo/ui/android/src/main/java/expo/modules/ui/convertibles/AnimatableFloat.kt b/node_modules/@expo/ui/android/src/main/java/expo/modules/ui/convertibles/AnimatableFloat.kt
+--- a/node_modules/@expo/ui/android/src/main/java/expo/modules/ui/convertibles/AnimatableFloat.kt
++++ b/node_modules/@expo/ui/android/src/main/java/expo/modules/ui/convertibles/AnimatableFloat.kt
+@@ -6,11 +6,21 @@
+ import androidx.compose.animation.core.spring
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.getValue
++import com.facebook.react.bridge.Dynamic
++import com.facebook.react.bridge.ReadableType
+ import expo.modules.kotlin.types.ConverterContext
+ 
+ @Composable
+ fun resolveAnimatable(map: Map<String, Any?>, key: String, default: Float, converterContext: ConverterContext): Float {
+-  val raw = map[key]
++  // ModifierRegistry receives Dynamic values from the bridge, not Kotlin numbers/maps.
++  val value = map[key]
++  val raw = if (value is Dynamic) {
++    when (value.type) {
++      ReadableType.Number -> value.asDouble()
++      ReadableType.Map -> value.asMap()?.toHashMap()
++      else -> null
++    }
++  } else value
+   val targetValue = when {
+     raw is Number -> raw.toFloat()
+     raw is Map<*, *> && raw["\$animated"] == true ->

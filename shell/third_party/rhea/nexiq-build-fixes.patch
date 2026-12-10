@@ -1,0 +1,94 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 01464d6..d6966d6 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -25,6 +25,7 @@ option(RHEA_BUILD_SHARED "Build Rhea as a shared library (rhea.dll / librhea.so)
+ option(RHEA_BUILD_EXAMPLES "Build the example programs" ${RHEA_IS_TOP_LEVEL})
+ option(RHEA_BUILD_TESTS "Build the tests and the benchmark" ${RHEA_IS_TOP_LEVEL})
+ option(RHEA_BUILD_TOOLS "Build the tools (the designer)" ${RHEA_IS_TOP_LEVEL})
++option(RHEA_BUILD_XMLC "Build and install the host XML compiler" ON)
+ option(RHEA_BUILD_WEB "Compile the web pages (rhea_web.h: they drive an installed Chromium-based browser) into the library" ON)
+ option(RHEA_BACKEND_VULKAN "Compile the Vulkan backend" ON)
+ option(RHEA_WITH_STB_IMAGE "Decode PNG / JPEG / BMP / TGA textures with stb_image" ON)
+@@ -233,6 +234,11 @@ set(RHEA_LIBRARIES "")
+ if(WIN32)
+ 	list(APPEND RHEA_LIBRARIES winhttp)
+ endif()
++if(APPLE)
++	# Locale detection uses CoreFoundation even with the null window platform.
++	find_library(RHEA_COREFOUNDATION_FRAMEWORK CoreFoundation REQUIRED)
++	list(APPEND RHEA_LIBRARIES ${RHEA_COREFOUNDATION_FRAMEWORK})
++endif()
+ 
+ # threads
+ if(WIN32)
+@@ -410,7 +416,9 @@ message(STATUS "Rhea ${PROJECT_VERSION}: platform=${RHEA_PLATFORM_SELECTED} vulk
+ # ---------------------------------------------------------------------------
+ 
+ # rheac, the XMLC compiler, and rhea_target_xmlc() (cmake/RheaXMLC.cmake)
+-add_subdirectory(tools/rheac)
++if(RHEA_BUILD_XMLC OR RHEA_BUILD_TESTS)
++	add_subdirectory(tools/rheac)
++endif()
+ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/RheaXMLC.cmake")
+ 
+ if(RHEA_BUILD_TESTS)
+diff --git a/bindings/go/rhea/rhea.go b/bindings/go/rhea/rhea.go
+index 699efb0..c3c4693 100644
+--- a/bindings/go/rhea/rhea.go
++++ b/bindings/go/rhea/rhea.go
+@@ -581,9 +581,8 @@ const (
+ 	R_VERTICAL   ROrientation = 0x0271
+ )
+ 
+-// RBlurStyle: The looks of a R_WIDGET_BACKGROUND_BLUR. The first three are drawn by Rhea from what the
+-// window shows behind the widget; the last one is the blur of the OS, which sees what is behind the window
+-// itself.
++// RBlurStyle: The looks of a R_WIDGET_BACKGROUND_BLUR. The first three are drawn by Rhea from what the window
++// shows behind the widget; the last one is the blur of the OS, which sees what is behind the window itself.
+ type RBlurStyle int32
+ 
+ const (
+@@ -742,7 +741,7 @@ type RFileDialogFlags int32
+ 
+ const (
+ 	R_FILE_DIALOG_MULTIPLE    RFileDialogFlags = 1
+-	R_FILE_DIALOG_RHEA       RFileDialogFlags = 2
++	R_FILE_DIALOG_RHEA        RFileDialogFlags = 2
+ 	R_FILE_DIALOG_SHOW_HIDDEN RFileDialogFlags = 4
+ )
+ 
+@@ -772,9 +771,8 @@ const (
+ 	R_MESSAGE_RESULT_NO     RMessageResult = 3
+ )
+ 
+-// RMotion: How a spring moves. Animations in Rhea are springs, as on iOS: a value is pulled toward its
+-// target and may run past it before settling, which is what makes a control feel alive rather than
+-// mechanical.
++// RMotion: How a spring moves. Animations in Rhea are springs, as on iOS: a value is pulled toward its target
++// and may run past it before settling, which is what makes a control feel alive rather than mechanical.
+ type RMotion int32
+ 
+ const (
+@@ -905,8 +903,8 @@ func GetVersion() string {
+ 	return C.GoString(C.Rget_version())
+ }
+ 
+-// MemoryCheck: Walks the whole heap of Rhea and verifies its structure. Returns: R_FALSE when it is
+-// corrupted (a buffer overrun wrote over a block header). Slow: for tests and for hunting a bug. Thread-safe.
++// MemoryCheck: Walks the whole heap of Rhea and verifies its structure. Returns: R_FALSE when it is corrupted
++// (a buffer overrun wrote over a block header). Slow: for tests and for hunting a bug. Thread-safe.
+ func MemoryCheck() int {
+ 	return int(C.Rmemory_check())
+ }
+@@ -4379,8 +4377,8 @@ func FileDialogGetResult(index int) string {
+ // that resources embedded in the executable need no file beside it. A relative path names the file as it is
+ // written in the XML once joined to the folder of the document that names it (Rxml_set_base_path for a
+ // document given as text), e.g. "ui/editor.xml". Paths compare with '/' and '\\' alike. Memory files are not
+-// watched for live reload. Call it after Rinit; Rshutdown forgets every file. copy R_TRUE: Rhea keeps a
+-// copy; R_FALSE: `data` must outlive Rhea (static data).
++// watched for live reload. Call it after Rinit; Rshutdown forgets every file. copy R_TRUE: Rhea keeps a copy;
++// R_FALSE: `data` must outlive Rhea (static data).
+ func FileRegisterMemory(path string, data []byte, copy_ int) int {
+ 	path_ := C.CString(path)
+ 	defer C.free(unsafe.Pointer(path_))

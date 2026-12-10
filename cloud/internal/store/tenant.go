@@ -2,9 +2,13 @@ package store
 
 import (
 	"context"
+	"errors"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/nexiq/signage/cloud/internal/store/contentdb"
+	"github.com/nexiq/signage/protocol/devicewire"
 )
 
 // The organization-scoped half of the Store. Each method runs its query in
@@ -58,6 +62,24 @@ func (s *Store) DeviceByID(ctx context.Context, orgID, id string) (*Device, erro
 // must exist in the same organization or ErrInvalidReference is returned.
 func (s *Store) UpdateDevice(ctx context.Context, orgID, id string, p DevicePatch) (*Device, error) {
 	return orgScoped(ctx, s, orgID, func(o *Store) (*Device, error) { return o.updateDevice(ctx, orgID, id, p) })
+}
+
+// SaveTVHome changes only the live device's already-managed policy. The
+// connection epoch fences sockets superseded by a reconnect or transfer.
+func (s *Store) SaveTVHome(ctx context.Context, id string, epoch int64, req devicewire.HomePreferencesSet) (int64, error) {
+	return orgScoped(ctx, s, req.OrganizationID, func(o *Store) (int64, error) {
+		var version int64
+		err := o.db.QueryRow(ctx, `UPDATE devices
+		    SET home_preferences = $5, home_preferences_version = home_preferences_version + 1
+		  WHERE id = $1 AND org_id = $2 AND session_epoch = $3
+		    AND home_preferences_version = $4 AND home_preferences IS NOT NULL
+		  RETURNING home_preferences_version`,
+			id, req.OrganizationID, epoch, req.Version, req.Preferences).Scan(&version)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, ErrHomeVersionConflict
+		}
+		return version, err
+	})
 }
 
 // UnassignDevice releases a device from its organization and returns it to

@@ -1,0 +1,8 @@
+# Required by the explicit cm5-luks2 development profile, not an attestation.
+CONFIG_BLK_DEV_DM=y
+CONFIG_DM_CRYPT=y
+CONFIG_CRYPTO_AES=y
+CONFIG_CRYPTO_XTS=y
+CONFIG_CRYPTO_SHA256=y
+CONFIG_CRYPTO_AES_ARM64_CE=y
+CONFIG_I2C_CHARDEV=y

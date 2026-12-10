@@ -1,10 +1,31 @@
+import { haptic, performWithFeedback } from "@/lib/haptics";
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as Device from "expo-device";
-import { ApiError, claimDevice, createClaimIntent, createSetupGrant, getClaimIntent, type WifiNetwork } from "@/lib/api";
+import {
+  ApiError,
+  claimDevice,
+  createClaimIntent,
+  createSetupGrant,
+  getClaimIntent,
+  type WifiNetwork,
+} from "@/lib/api";
 import { ensureBluetooth } from "@/lib/ble/permissions";
 import { HANDSHAKE_RANDOM } from "@/lib/ble/protocol";
-import { connectRadio, hasRadio, pickScreen, radioState, randomBytes, scanForScreens } from "@/lib/ble/radio";
-import { BleError, readInfo, Session, type ScreenInfo, type StatusEvent } from "@/lib/ble/session";
+import {
+  connectRadio,
+  hasRadio,
+  pickScreen,
+  radioState,
+  randomBytes,
+  scanForScreens,
+} from "@/lib/ble/radio";
+import {
+  BleError,
+  readInfo,
+  Session,
+  type ScreenInfo,
+  type StatusEvent,
+} from "@/lib/ble/session";
 import { rejection } from "@/lib/use-pairing";
 
 /**
@@ -13,7 +34,15 @@ import { rejection } from "@/lib/use-pairing";
  * screen is joining it and the cloud is claiming it. pair: the code the
  * screen shows, when the claim didn't go through. done: it's in the fleet.
  */
-export type BleStep = "find" | "connecting" | "confirm" | "wifi" | "joining" | "pair" | "done";
+export type BleStep =
+  | "find"
+  | "connecting"
+  | "confirm"
+  | "wifi"
+  | "joining"
+  | "pair"
+  | "done"
+  | "recovery-ready";
 
 /** A screen waiting to be set up, as the radio hears it. */
 export interface NearbyScreen {
@@ -30,8 +59,11 @@ const FOLLOW_LIMIT = 60;
 const FORGET_MS = 10_000;
 
 function message(err: unknown, fallback: string): string {
-  if (err instanceof BleError || err instanceof ApiError) return err.message || fallback;
-  return err instanceof Error && err.message && !err.message.startsWith("ble:") ? err.message : fallback;
+  if (err instanceof BleError || err instanceof ApiError)
+    return err.message || fallback;
+  return err instanceof Error && err.message && !err.message.startsWith("ble:")
+    ? err.message
+    : fallback;
 }
 
 /** What the screen says when it couldn't join. */
@@ -60,7 +92,10 @@ function joinFailure(e: StatusEvent): string {
  * `initial` is a screen's radio id, from the "screen nearby" notification.
  * Without one, it starts looking at once unless `scan` is false.
  */
-export function useBleSetup(initial?: string | null, { scan: autoScan = true }: { scan?: boolean } = {}) {
+export function useBleSetup(
+  initial?: string | null,
+  { scan: autoScan = true }: { scan?: boolean } = {},
+) {
   const [step, setStep] = useState<BleStep>("find");
   const [nearby, setNearby] = useState<NearbyScreen[]>([]);
   const [screen, setScreen] = useState<ScreenInfo | null>(null);
@@ -69,7 +104,9 @@ export function useBleSetup(initial?: string | null, { scan: autoScan = true }: 
   const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [paired, setPaired] = useState<{ id: string; name: string } | null>(null);
+  const [paired, setPaired] = useState<{ id: string; name: string } | null>(
+    null,
+  );
   /** Bluetooth is off, or the app may not use it. */
   const [blocked, setBlocked] = useState(false);
   const session = useRef<Session | null>(null);
@@ -114,10 +151,17 @@ export function useBleSetup(initial?: string | null, { scan: autoScan = true }: 
       stopScan.current = scanForScreens((f) => {
         const now = Date.now();
         setNearby((list) => {
-          const rest = list.filter((s) => s.id !== f.id && now - s.seen < FORGET_MS);
+          const rest = list.filter(
+            (s) => s.id !== f.id && now - s.seen < FORGET_MS,
+          );
           const name = f.name || "NEXIQ screen";
-          return [...rest, { id: f.id, name, rssi: f.rssi, seen: now }].sort((a, b) => b.rssi - a.rssi);
+          return [...rest, { id: f.id, name, rssi: f.rssi, seen: now }].sort(
+            (a, b) => b.rssi - a.rssi,
+          );
         });
+      }, () => {
+        setScanning(false);
+        setError("Bluetooth scanning stopped. Tap Find again, or turn Bluetooth off and back on.");
       });
     } catch (err) {
       setBlocked(true);
@@ -156,7 +200,9 @@ export function useBleSetup(initial?: string | null, { scan: autoScan = true }: 
     setError("");
     try {
       const got = await s.call<{ networks: WifiNetwork[] }>("networks");
-      setNetworks([...(got.networks ?? [])].sort((a, b) => b.signal - a.signal));
+      setNetworks(
+        [...(got.networks ?? [])].sort((a, b) => b.signal - a.signal),
+      );
     } catch (err) {
       setError(message(err, "Couldn't read the screen's networks."));
     } finally {
@@ -207,20 +253,38 @@ export function useBleSetup(initial?: string | null, { scan: autoScan = true }: 
         setScreen(info);
         if (info.claimed) {
           t.close();
-          restart("This screen is already in a fleet. Remove it there first to add it here.");
+          restart(
+            "This screen is already in a fleet. Remove it there first to add it here.",
+          );
           return;
         }
         // Asked for alongside the handshake; a screen the organization isn't
         // expecting answers 404, and the person compares codes instead.
-        const grant = createSetupGrant(info.device_id, info.setup_nonce).catch(() => null);
-        const s = await Session.start(t, randomBytes(HANDSHAKE_RANDOM), Device.deviceName ?? undefined, info);
+        const grant = info.recovery
+          ? Promise.resolve(null)
+          : createSetupGrant(info.device_id, info.setup_nonce).catch(
+              () => null,
+            );
+        const s = await Session.start(
+          t,
+          randomBytes(HANDSHAKE_RANDOM),
+          Device.deviceName ?? undefined,
+          info,
+        );
         session.current = s;
         s.onDisconnect(() => {
           if (session.current !== s) return;
           session.current = null;
           // Once it's joining, the screen may leave Bluetooth; the cloud has the rest.
-          if (stepRef.current !== "joining" && stepRef.current !== "done" && stepRef.current !== "pair") {
-            restart("The connection to the screen was lost. Bring your phone closer and try again.");
+          if (
+            stepRef.current !== "joining" &&
+            stepRef.current !== "done" &&
+            stepRef.current !== "pair" &&
+            stepRef.current !== "recovery-ready"
+          ) {
+            restart(
+              "The connection to the screen was lost. Bring your phone closer and try again.",
+            );
           }
         });
         await minted;
@@ -237,7 +301,12 @@ export function useBleSetup(initial?: string | null, { scan: autoScan = true }: 
         setCode(s.code);
         setStep("confirm");
       } catch (err) {
-        restart(message(err, "Couldn't connect to the screen. Bring your phone closer and try again."));
+        restart(
+          message(
+            err,
+            "Couldn't connect to the screen. Bring your phone closer and try again.",
+          ),
+        );
       } finally {
         setBusy(false);
       }
@@ -282,7 +351,9 @@ export function useBleSetup(initial?: string | null, { scan: autoScan = true }: 
   /** The codes differ: someone else's phone, or someone else's screen. */
   const reject = useCallback(async () => {
     await session.current?.call("reject").catch(() => {});
-    restart("The codes didn't match, so nothing was sent. Make sure you're next to the right screen.");
+    restart(
+      "The codes didn't match, so nothing was sent. Make sure you're next to the right screen.",
+    );
   }, [restart]);
 
   /** Follows the claim intent until the cloud has the screen. */
@@ -298,14 +369,20 @@ export function useBleSetup(initial?: string | null, { scan: autoScan = true }: 
         if (got.status === "claimed" && got.device) {
           stopFollowing();
           end();
-          setPaired({ id: got.device.id, name: got.device.name || got.device.id });
+          setPaired({
+            id: got.device.id,
+            name: got.device.name || got.device.id,
+          });
+          haptic("success");
           setStep("done");
           return;
         }
         if (got.status === "rejected" || got.status === "expired") {
           stopFollowing();
           end();
-          setError(rejection(got.status === "expired" ? "expired" : got.reason));
+          setError(
+            rejection(got.status === "expired" ? "expired" : got.reason),
+          );
           setStep("pair");
           return;
         }
@@ -315,7 +392,9 @@ export function useBleSetup(initial?: string | null, { scan: autoScan = true }: 
       if (checks >= FOLLOW_LIMIT) {
         stopFollowing();
         end();
-        setError("The screen didn't come online. Check it shows its setup screen, then try again.");
+        setError(
+          "The screen didn't come online. Check it shows its setup screen, then try again.",
+        );
         setStep("pair");
       }
     }, FOLLOW_MS);
@@ -327,7 +406,15 @@ export function useBleSetup(initial?: string | null, { scan: autoScan = true }: 
       if (!s) return;
       setBusy(true);
       setError("");
+      const recovery = screen?.recovery === true;
       const off = s.onStatus((e) => {
+        if (recovery && e.state === "online") {
+          off();
+          stopFollowing();
+          end();
+          setStep("recovery-ready");
+          return;
+        }
         if (e.state === "failed") {
           off();
           stopFollowing();
@@ -349,26 +436,66 @@ export function useBleSetup(initial?: string | null, { scan: autoScan = true }: 
       try {
         await s.call("provision", {
           wifi: { ssid, psk: password || undefined },
-          claim_intent: intent.current?.token,
-          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          ...(recovery
+            ? {}
+            : {
+                claim_intent: intent.current?.token,
+                timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              }),
         });
         setStep("joining");
-        follow();
+        if (recovery) {
+          let checks = 0;
+          following.current = setInterval(() => {
+            void s
+              .call<StatusEvent>("status")
+              .then((e) => {
+                if (e.state === "online") {
+                  off();
+                  stopFollowing();
+                  end();
+                  setStep("recovery-ready");
+                } else if (e.state === "failed") {
+                  off();
+                  stopFollowing();
+                  setError(joinFailure(e));
+                  setStep("wifi");
+                }
+              })
+              .catch(() => {
+                off();
+                stopFollowing();
+                restart(
+                  "The recovery connection was lost. Reconnect to check Wi-Fi.",
+                );
+              });
+            if (++checks >= FOLLOW_LIMIT) {
+              off();
+              stopFollowing();
+              setError("Wi-Fi is taking too long. Try another network.");
+              setStep("wifi");
+            }
+          }, FOLLOW_MS);
+        } else {
+          follow();
+        }
       } catch (err) {
         off();
-        setError(message(err, "The screen couldn't start joining that network."));
+        setError(
+          message(err, "The screen couldn't start joining that network."),
+        );
       } finally {
         setBusy(false);
       }
     },
-    [end, follow],
+    [end, follow, restart, screen?.recovery],
   );
 
   const pair = useCallback(async (pairing: string, name?: string) => {
     setBusy(true);
     setError("");
     try {
-      const { device } = await claimDevice(pairing.trim(), name?.trim() || undefined);
+      const { device } = await performWithFeedback(() => claimDevice(pairing.trim(), name?.trim() || undefined));
       setPaired({ id: device.id, name: device.name || device.id });
       setStep("done");
     } catch (err) {

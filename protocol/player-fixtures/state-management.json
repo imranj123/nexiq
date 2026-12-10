@@ -1,0 +1,52 @@
+{
+  "device_id": "dev_7Q2",
+  "name": "Lobby",
+  "claimed": true,
+  "org": "Harbour Cafe",
+  "cloud_online": false,
+  "network_ssid": "Harbour",
+  "region": "LK",
+  "language": "en",
+  "setup_complete": true,
+  "power": "",
+  "can_boot_recovery": true,
+  "can_factory_reset": true,
+  "display_on": true,
+  "power_low": false,
+  "home": {
+    "show_home": true,
+    "show_top_shelf": false
+  },
+  "identify_until": "2026-10-22T12:00:30Z",
+  "claim_rejected": "plan_limit",
+  "about": {
+    "model": "Raspberry Pi 3 Model B Plus Rev 1.3",
+    "os_version": "1.0.0",
+    "daemon_version": "1.0.0",
+    "player_version": "1.0.0",
+    "storage_free_mb": 9120,
+    "storage_total_mb": 14800,
+    "memory_used_mb": 412,
+    "memory_total_mb": 906,
+    "wifi": {
+      "ssid": "Harbour",
+      "signal": 72,
+      "ip": "192.168.1.40",
+      "mac": "b8:27:eb:12:34:56"
+    },
+    "bluetooth": "B8:27:EB:65:43:21"
+  },
+  "future_field": {
+    "ignored": true
+  },
+  "management": {
+    "required": true,
+    "unlocked": false,
+    "pin_configured": true,
+    "retry_after_s": 420,
+    "challenge": {
+      "nonce": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expires_at": "2026-10-31T00:02:00Z"
+    }
+  }
+}

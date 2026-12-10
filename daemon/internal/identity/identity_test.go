@@ -52,3 +52,35 @@ func TestAnUnreadableKeyIsSetAsideNotLost(t *testing.T) {
 		t.Fatalf("the old key was not kept: %v", matches)
 	}
 }
+
+func TestRecoveryLoadNeverReplacesMissingOrDamagedIdentity(t *testing.T) {
+	for _, damaged := range []bool{false, true} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, identity.FileName)
+		if damaged {
+			if err := os.WriteFile(path, []byte("damaged"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if id, err := identity.Load(dir); id != nil || err == nil {
+			t.Fatalf("loaded missing/damaged identity: %v %v", id, err)
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := 0
+		if damaged {
+			want = 1
+		}
+		if len(entries) != want {
+			t.Fatalf("recovery mutated identity: %v", entries)
+		}
+		if damaged {
+			b, _ := os.ReadFile(path)
+			if string(b) != "damaged" {
+				t.Fatal("original key replaced")
+			}
+		}
+	}
+}

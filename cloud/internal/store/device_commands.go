@@ -62,6 +62,16 @@ func collectCommands(rows pgx.Rows, err error) ([]*DeviceCommand, error) {
 
 // QueueCommand queues a command for one of orgID's screens.
 func (s *Store) QueueCommand(ctx context.Context, orgID, deviceID, name string, args json.RawMessage, ttl time.Duration, createdBy string) (*DeviceCommand, error) {
+	return s.createCommand(ctx, orgID, deviceID, name, args, ttl, createdBy, CommandQueued)
+}
+
+// CreateLiveCommand records input as sent before dispatch. It never enters
+// the durable queue, including when a process dies between insert and send.
+func (s *Store) CreateLiveCommand(ctx context.Context, orgID, deviceID, name string, args json.RawMessage, ttl time.Duration, createdBy string) (*DeviceCommand, error) {
+	return s.createCommand(ctx, orgID, deviceID, name, args, ttl, createdBy, CommandSent)
+}
+
+func (s *Store) createCommand(ctx context.Context, orgID, deviceID, name string, args json.RawMessage, ttl time.Duration, createdBy, status string) (*DeviceCommand, error) {
 	if len(args) == 0 {
 		args = json.RawMessage(`{}`)
 	}
@@ -71,10 +81,10 @@ func (s *Store) QueueCommand(ctx context.Context, orgID, deviceID, name string, 
 	}
 	return orgScoped(ctx, s, orgID, func(o *Store) (*DeviceCommand, error) {
 		c, err := scanCommand(o.db.QueryRow(ctx,
-			`INSERT INTO device_commands (org_id, id, device_id, name, args, created_by, expires_at)
-			 VALUES ($1, $2, $3, $4, $5, $6, now() + $7::interval)
+			`INSERT INTO device_commands (org_id, id, device_id, name, args, created_by, expires_at, status, sent_at)
+			 VALUES ($1, $2, $3, $4, $5, $6, now() + $7::interval, $8, CASE WHEN $8 = 'sent' THEN now() END)
 			 RETURNING `+commandColumns,
-			orgID, ids.New("cmd"), deviceID, name, args, by, ttl.String()))
+			orgID, ids.New("cmd"), deviceID, name, args, by, ttl.String(), status))
 		if isForeignKeyViolation(err) {
 			return nil, ErrNotFound
 		}
@@ -98,7 +108,7 @@ func (s *Store) TakeCommands(ctx context.Context, deviceID string) ([]*DeviceCom
 	return collectCommands(s.db.Query(ctx,
 		`UPDATE device_commands SET status = 'sent', sent_at = now()
 		  WHERE id IN (SELECT id FROM device_commands
-		                WHERE device_id = $1 AND status = 'queued' AND expires_at > now()
+		                WHERE device_id = $1 AND status = 'queued' AND name NOT IN ('key', 'display_mode') AND expires_at > now()
 		                ORDER BY created_at FOR UPDATE SKIP LOCKED)
 		 RETURNING `+commandColumns, deviceID))
 }

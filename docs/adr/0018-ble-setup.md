@@ -63,6 +63,15 @@ organization, and the owner service offers only Wi-Fi changes, identify and stat
 They're opt-in, shown only to members who can add screens, and throttled per screen. Apple's own
 AirPods card isn't available to apps; this is the closest the platforms allow.
 
+**Foreground discovery:** eligible signed-in owners/admins on Fleet or More may see the setup
+sheet after three close advertisements spanning at least 600 ms. Existing Bluetooth consent is
+required; automatic discovery never requests permission or interrupts an editor. A five-minute
+per-device cooldown survives route changes. Advertisements are untrusted discovery hints: opening
+the sheet grants no claim or provisioning authority, and the authenticated setup flow still applies.
+Foreground scanning uses leases so navigation into setup cannot cancel its scan. Background opt-in
+survives transient registration failure; delivery cooldown advances only after a notification is
+actually posted. Physical proximity and background OS behavior require separate device acceptance.
+
 ## Consequences
 
 - The OS image gains BlueZ, the Broadcom Bluetooth firmware and a D-Bus policy for nexiqd. The P7

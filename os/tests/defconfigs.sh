@@ -116,6 +116,36 @@ for b in rpi3_64 rpizero2w_64 rpi4_64 rpi5; do
   assert_no_grep "$d" '^BR2_TARGET_ROOTFS_EXT2=y$'   "nexiq_${b} builds no ext2 rootfs"
 done
 
+# --- NEXIQ OS 1 boards: the shell instead of Flutter (ADR 0025) -------------
+O=os/buildroot/configs/nexiq_os1.fragment
+assert_file "$O"
+assert_grep "$O" '^BR2_PACKAGE_NEXIQ_SHELL=y$'                 'OS 1 builds the shell'
+assert_grep "$O" '^# BR2_PACKAGE_FLUTTER_PI is not set$'       'OS 1 builds no Flutter embedder'
+assert_grep "$O" '^# BR2_PACKAGE_NEXIQ_PLAYER is not set$'     'OS 1 has no Flutter player'
+assert_grep "$O" '^# BR2_PACKAGE_NEXIQ_SPLASH is not set$'     'OS 1 has no framebuffer splash'
+assert_grep os/buildroot/scripts/gen-defconfig.sh 'nexiq_os1\.fragment' 'generator applies the OS 1 fragment to *_os1 boards'
+for b in rpi3_64_os1 rpizero2w_64_os1 rpi4_64_os1 rpi5_os1; do
+  d="os/buildroot/configs/nexiq_${b}_defconfig"
+  assert_file "$d"
+  assert_grep "$d" '^BR2_PACKAGE_NEXIQ_SHELL=y$'        "nexiq_${b} has the shell"
+  assert_no_grep "$d" '^BR2_PACKAGE_FLUTTER_PI=y$'      "nexiq_${b} has no flutter-pi"
+  assert_no_grep "$d" '^BR2_PACKAGE_NEXIQ_PLAYER=y$'    "nexiq_${b} has no Flutter player"
+  assert_grep "$d" '^BR2_PACKAGE_NEXIQD=y$'             "nexiq_${b} has nexiqd"
+  base="${b%_os1}"
+  parts=(os/buildroot/configs/nexiq_common.fragment)
+  [ -f "os/buildroot/configs/nexiq_${base}.fragment" ] && parts+=("os/buildroot/configs/nexiq_${base}.fragment")
+  parts+=("$O")
+  want=$(cat "${parts[@]}" | sha256sum | cut -d' ' -f1)
+  stamp="os/buildroot/configs/.nexiq_${b}.fragment-sha256"
+  if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$want" ]; then
+    pass "nexiq_${b} defconfig is current with its fragments"
+  else
+    fail "nexiq_${b} defconfig is STALE or unstamped - rerun os/docker/gen-defconfigs.sh ${b}"
+  fi
+done
+
+assert_grep os/buildroot/configs/nexiq_rpi3_64_os1_defconfig 'BR2_LINUX_KERNEL_PATCH=.*rpi3_64/linux-patches' 'Pi 3 OS 1 includes the EDID detection fallback'
+
 # Per-board fragment: the Pi 5 console is the RP1 debug UART ttyAMA10, not
 # ttyAMA0, so it cannot share the common getty port.
 R5=os/buildroot/configs/nexiq_rpi5.fragment

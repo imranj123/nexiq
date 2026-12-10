@@ -38,6 +38,7 @@ type Cloud struct {
 	token    string
 	refuse   int
 	bundles  map[string][]byte
+	rescue   *devicewire.OtaOffer
 }
 
 // Session is one device socket.
@@ -58,11 +59,32 @@ func New(t testing.TB) *Cloud {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/connect", c.connect)
+	mux.HandleFunc("/v1/device/recovery/offer", c.serveRescue)
 	mux.HandleFunc("/v1/device/manifest", c.serveManifest)
 	mux.HandleFunc("/v1/device/ota/{offer}/bundle", c.serveBundle)
 	c.Server = httptest.NewServer(mux)
 	t.Cleanup(c.Server.Close)
 	return c
+}
+
+func (c *Cloud) SetRescueOffer(offer devicewire.OtaOffer) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.rescue = &offer
+}
+
+func (c *Cloud) serveRescue(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Authorization") != "Bearer "+c.token {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.rescue == nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(c.rescue)
 }
 
 // SetBundle serves body as the bundle of offer.
@@ -287,6 +309,8 @@ func (s *Session) send(re, typ string, payload any) {
 
 // Send sends the device a frame.
 func (s *Session) Send(typ string, payload any) { s.send("", typ, payload) }
+
+func (s *Session) Reply(re, typ string, payload any) { s.send(re, typ, payload) }
 
 // Next waits for the device's next frame of one of types (any when none),
 // skipping others.

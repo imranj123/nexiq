@@ -1,3 +1,9 @@
+import {
+  managementPath,
+  parseManagementLink,
+  rememberManagementLink,
+} from "@/lib/management-link";
+
 /**
  * Deep links from outside the app:
  *
@@ -9,11 +15,25 @@
  * - A checkout or the billing portal returns to <scheme>://billing/return;
  *   that is Billing.
  */
-export function redirectSystemPath({ path }: { path: string; initial: boolean }): string {
+export function redirectSystemPath({
+  path,
+}: {
+  path: string;
+  initial: boolean;
+}): string {
   try {
     const url = new URL(path, "nexiq://app");
     const custom = url.protocol.startsWith("nexiq");
-    const route = (custom && url.host ? `/${url.host}${url.pathname}` : url.pathname).replace(/\/+$/, "");
+    const route = (
+      custom && url.host ? `/${url.host}${url.pathname}` : url.pathname
+    ).replace(/\/+$/, "");
+    if (custom && route === "/manage") {
+      const link = parseManagementLink(Object.fromEntries(url.searchParams));
+      if (link) {
+        rememberManagementLink(link);
+        return managementPath(link);
+      }
+    }
     if (route === "/setup" && url.searchParams.has("pin")) {
       return `/add-screen${url.search}`;
     }

@@ -99,31 +99,58 @@ find /usr/share/flutter/nexiq_player -maxdepth 3
 
 ## Check 5 — boot time under 8 s
 
+The budget is **cold power-on to the first frame of content under 8 s**. Measure it in two
+halves, then once end to end.
+
+**The device's own clock** (kernel start onwards). On a NEXIQ OS 1 image:
+
 ```sh
-systemd-analyze
+nexiqd boot-report            # stages, and the verdict against 8 s
+nexiqd boot-report --json     # the same, for the results table
 systemd-analyze blame | head -15
-systemd-analyze critical-chain nexiq-player.service
+systemd-analyze critical-chain nexiq-shell.service
 ```
 
-`systemd-analyze` reports firmware + loader + kernel + userspace. The budget is
-**cold power-on to first player frame under 8 s**, so also time it externally:
-film the display from power-on, or compare serial timestamps from the first
-U-Boot line to the player's first log line.
+The report splits the boot into these stages:
+
+1. The kernel.
+2. systemd to the shell.
+3. The shell to its first frame.
+4. The first frame to content.
+5. nexiqd coming up, as a separate line.
+
+The marks come from the shell (`/run/nexiq-shell/first-frame`, `first-content`). They're written
+once a boot, so a restarted shell doesn't move them. Content needs a claimed screen with something
+published. On an unclaimed screen the report ends at the first frame.
+
+**The stopwatch** (firmware and U-Boot, which no clock on the device sees). Film the power LED and
+the panel together at 120 or 240 fps on a phone, and switch on at the wall:
+
+- **Power on:** the first frame where the LED lights.
+- **U-Boot's picture:** the first frame where the boot screen appears.
+- **Content:** the first frame where content appears.
+
+Pre-kernel time is power-on to the kernel start. Estimate it as the stopwatch's total minus the
+report's "kernel start to content".
+
+Record each board in `os/README.md`'s "Measured boot times" table: stopwatch total, pre-kernel,
+kernel, systemd to the shell, to content. Repeat three times and record the median.
 
 Also record the **first** boot separately: it formats the empty DATA partition
 (`nexiq-data-format.service`) before `/data` mounts. Read
 `journalctl -b -o short-monotonic | grep -E "formatting empty|Mounted /data"`.
 In QEMU this takes ~9 s; a real card should take a few seconds.
 
-While timing, watch the boot screen: from power-on it must never show text, and
-the progress bar must only move forward — through U-Boot (0, 8, 20%), the
-nexiq-splash stage, and the player. Note any black gap between U-Boot's bar at
-20% and nexiq-splash taking over (vc4 loading), and how long it lasts.
+While timing, watch the boot screen: from power-on it must never show text, and the picture must
+not change at the hand-over from U-Boot's splash to the shell's first frame (they are the same
+image).
 
-Record the real number. If it exceeds 8 s, `blame` names the culprit. Common
-ones: a DHCP or `network-online.target` wait (the player must not depend on it —
-`nexiqd.service` deliberately uses `network.target`, not
-`network-online.target`), `systemd-timesyncd` blocking, and udev settle.
+If it's over 8 s, `blame` names the culprit. Common ones:
+
+- a DHCP or `network-online.target` wait (`nexiqd.service` deliberately uses `network.target`);
+- `systemd-timesyncd` blocking;
+- udev settle;
+- for content, a program whose pictures are not cached yet.
 
 ## Check 6 — power-yank safety
 
@@ -349,6 +376,108 @@ Start `rauc install /run/stick/good.raucb` and pull the power while it prints
 `rauc status` shows the other slot not bootable, and a second install
 completes and confirms. Repeat with the cut during `Copying image to
 bootloader` (the boot-region copy): the unit must still boot.
+
+Then let the harness do it 200 times, with the cut at random points from the install's start to
+well after it ends (`docs/runbooks/hardware-acceptance.md`, "Power cuts"):
+
+```sh
+python3 os/tests/hil/power_cut.py --console /dev/ttyUSB0 \
+  --relay 'usbrelay HURTM_1=0' 'usbrelay HURTM_1=1' \
+  --bundle /run/stick/good.raucb --cycles 200 --log power-cut-<board>.csv
+```
+
+Pass means 200 cycles with no "bad" row. Every boot comes back to a good slot, or to recovery,
+which is counted apart. Keep the CSV with the board's results.
+
+## NEXIQ OS 1 display and service checks
+
+Record the image version, board revision, HDMI ports, monitor models, negotiated
+modes and starting device ID. Use a disposable SD card for destructive checks.
+
+1. Boot the Pi with its HDMI display attached. Check that the default mode
+   follows the display's EDID. Open **Settings › Display** and check the active
+   mode against the monitor's input information. Test an alternate mode.
+   Leave the remote untouched and time the return to the original mode. Repeat
+   with **Restore previous mode**, then with **Keep mode**. Reboot to verify
+   automatic selection again.
+2. On a two-port test board, select **Settings › Display › Output playback ›
+   Mirrored** after owner approval. Use monitors with different advertised
+   modes. Open Settings while content plays and confirm the second display
+   keeps showing signage. Unplug and reconnect the secondary during video.
+   Record frame timing on the primary and verify that the second resumes.
+   Open each port in Display Settings and choose **Identify this output**.
+   Repeat through the cloud Identify command with its `output` argument.
+   Verify the other display keeps its program and an unplugged target is
+   rejected.
+3. Enter **Restore signed software** on an enrolled device. Try a corrupt
+   package, then a valid signed USB package. Record the live percentage,
+   failure, and success states. After reboot, verify the same device ID, Wi-Fi
+   and cached program. Repeat through cloud recovery with an approved rescue.
+4. Enter **Factory reset** after owner approval. Enter an incorrect phrase
+   and then `CANCEL`. Verify identity, network and cache remain. Enter the
+   flow again and type `ERASE NEXIQ DATA`. Verify that the Setup Assistant
+   returns and the old local identity, profiles and content are gone.
+5. Starting from the exact supported OS 0 release, record identity, Wi-Fi
+   and cached content, then install the same-board signed migration bundle.
+   Check the new slot confirms and still has that data with the network
+   disconnected. Repeat from OS 0 with an unconfirmed trial to verify
+   rollback and data preservation.
+6. On the RK3588 pilot, record the physical jack for each DRM port by
+   connecting one cable at a time. Assign different published programs to both
+   outputs in the cloud console. Reboot offline and verify each port still
+   plays its cached assignment. Change a single assignment from the phone,
+   reconnect the device and verify the other port keeps its program.
+7. Open the phone remote for the assigned secondary port. Send arrows, OK and
+   Back. Record the command results and confirm the primary selection stays put.
+   Open TV Home on the primary and verify the secondary keeps playing. Remove
+   the secondary assignment, unplug and replug the cable, and verify the
+   old targeted keys fail when the port is inactive or mirrored.
+8. With distinct programs on both displays, restart only the second
+   `nexiq-content` process on the development image. Record which process
+   served which port, restart timing, and whether the primary skipped frames.
+   Repeat a secondary cable disconnect under video load. Record which display
+   shows the controls when the primary is removed. Record any failure before
+   advertising the profile.
+9. Repeat Bluetooth setup and owner approval on physical iOS and Android
+   phones. Include an expired challenge and the setup-network fallback.
+   Record the app build, OS version, shell state and daemon result for each
+   transition.
+
+### Rockchip image qualification
+
+- **RK3588, two HDMI.** Use a frozen revision and its licensed boot inputs.
+  The [engineering CAD](../../hardware/CURRENT-ENGINEERING/README.md) names
+  HDMI0 on the right edge and HDMI1 on the lower edge. Match those jacks to
+  the DRM connector IDs from the actual device tree and pilot logs. Record
+  the DDR loader, eMMC geometry and readback, watchdog, media stack, signed
+  normal and recovery boot, and power-cut outcomes for both slots.
+- **RK3566, one HDMI.** Freeze the independently designed schematic and
+  memory, storage, power and recovery paths before implementing the device
+  tree or boot image. Run the same single-display, update, security and soak
+  checks on this board. The [RK3566 option](../../hardware/consumer-product/RK3566-option.md)
+  records which inputs are pending.
+- Keep each board's boot-chain evidence and update compatibility separate.
+  Reject an image for the other board and retain the exact release candidate
+  digests with the test logs. Signed OTA verification and authenticated
+  normal/recovery boot each need their own evidence.
+- Run a 24-hour media test before the seven-day mixed pilot. Repeat on every
+  advertised board/output profile with video and images, network loss,
+  disconnect/reconnect, program changes, recovery and thermal load. Record
+  restart counts, memory and GPU/decoder behavior and frame timing per port.
+
+On the OS 1 pilot, capture the connector mapping and service evidence from the
+local development console. Run this once with each cable configuration.
+
+```sh
+for port in /sys/class/drm/card*-HDMI-A-*; do
+  [ -r "$port/status" ] || continue
+  printf '%s ' "${port##*/}"
+  cat "$port/status"
+  [ -s "$port/edid" ] && sha256sum "$port/edid"
+done
+systemctl show -p NRestarts nexiq-shell nexiqd
+journalctl -b -u nexiq-shell -u nexiqd --no-pager
+```
 
 ## Check 18 — recovery
 

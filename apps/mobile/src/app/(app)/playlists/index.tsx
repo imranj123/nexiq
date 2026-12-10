@@ -1,32 +1,21 @@
+import { usePaletteRevision } from "@/theme/palette-revision";
 import { useCallback, useMemo, useState } from "react";
 import { useRouter } from "expo-router";
 import { createPlaylist, listPlaylists, type Playlist } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { atLeast, formatLoop, loopSeconds, stateLabel } from "@/lib/playlist";
-import {
-  M3Chip,
-  M3ChipRow,
-  M3Empty,
-  M3Fab,
-  M3PromptDialog,
-  M3Row,
-  M3Screen,
-  M3Skeleton,
-} from "@/components/m3";
+import { atLeast } from "@/lib/playlist";
+import { PlaylistsView } from "@/components/playlists-view";
+import type { PlaylistFilter } from "@/components/playlists-view-types";
+import { M3PromptDialog } from "@/components/m3";
 import { useRefresh } from "@/components/m3/use-refresh";
 import { useLiveRefresh } from "@/lib/live-refresh";
 import { isCached, useCached } from "@/lib/screen-cache";
 
-type Filter = "all" | "draft" | "published";
-
-const FILTERS: { key: Filter; label: string }[] = [
-  { key: "all", label: "All" },
-  { key: "draft", label: "Drafts" },
-  { key: "published", label: "Published" },
-];
+type Filter = PlaylistFilter;
 
 /** The organization's playlists: what they hold, and whether screens show them yet. */
 export default function PlaylistsScreen() {
+  usePaletteRevision();
   const router = useRouter();
   const { session } = useAuth();
   const editor = atLeast(session?.role, "editor");
@@ -75,14 +64,22 @@ export default function PlaylistsScreen() {
   }
 
   return (
-    <M3Screen
-      title="Playlists"
-      subtitle="What your screens play, in order"
-      onBack={router.back}
+    <PlaylistsView
+      loading={loading}
       busy={busy}
+      error={error}
       refreshing={refreshing}
       onRefresh={onRefresh}
-      snackbar={{ message: error, actionLabel: "Retry", onAction: load, onDismiss: () => setError("") }}
+      onRetry={load}
+      onDismissError={() => setError("")}
+      onBack={router.back}
+      filter={filter}
+      onFilter={setFilter}
+      playlists={playlists}
+      shown={shown}
+      editor={editor}
+      onOpen={(id) => router.push(`/(app)/playlists/${id}` as never)}
+      onNew={() => setNaming(true)}
       dialog={
         <M3PromptDialog
           visible={naming}
@@ -94,55 +91,6 @@ export default function PlaylistsScreen() {
           onDismiss={() => setNaming(false)}
         />
       }
-      fab={
-        editor ? (
-          <M3Fab label="New playlist" icon={require("@/assets/icons/add.xml")} onPress={() => setNaming(true)} />
-        ) : undefined
-      }
-    >
-      <M3ChipRow>
-        {FILTERS.map((f) => (
-          <M3Chip key={f.key} label={f.label} selected={filter === f.key} onPress={() => setFilter(f.key)} />
-        ))}
-      </M3ChipRow>
-
-      {loading ? (
-        <M3Skeleton variant="rows" />
-      ) : shown.length === 0 ? (
-        <M3Empty
-          icon={require("@/assets/icons/playlist_play.xml")}
-          title={playlists.length === 0 ? "No playlists yet" : "Nothing here"}
-          body={
-            playlists.length === 0
-              ? editor
-                ? "Create one, then add media from your library or a text slide."
-                : "An editor creates playlists; they show up here."
-              : filter === "draft"
-                ? "Every playlist has been published."
-                : "No playlist has been published yet."
-          }
-        />
-      ) : (
-        shown.map((playlist, index) => {
-          const count = playlist.items.length;
-          const state = stateLabel(playlist);
-          return (
-            <M3Row
-              key={playlist.id}
-              index={index}
-              count={shown.length}
-              title={playlist.name}
-              meta={`${count} ${count === 1 ? "item" : "items"} · ${formatLoop(loopSeconds(playlist.items))} a loop`}
-              leadingIcon={require("@/assets/icons/playlist_play.xml")}
-              badge={{
-                label: state,
-                tone: state === "Published" ? "positive" : state === "Draft" ? "neutral" : "warning",
-              }}
-              onPress={() => router.push(`/(app)/playlists/${playlist.id}` as never)}
-            />
-          );
-        })
-      )}
-    </M3Screen>
+    />
   );
 }

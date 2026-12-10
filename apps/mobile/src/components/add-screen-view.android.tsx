@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Linking } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Column,
   Host,
@@ -19,8 +20,7 @@ import {
 } from "@expo/ui/jetpack-compose/modifiers";
 import { PAIRING_CODE_LENGTH, type WifiNetwork } from "@/lib/api";
 import { typeScale } from "@/constants/m3";
-import { resolvedScheme } from "@/theme/appearance";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 import { M3Button, M3Row } from "@/components/m3";
 import { M3CodeField, M3Field } from "@/components/m3/fields";
 import {
@@ -45,8 +45,11 @@ import { ErrorLine, Heading, Link, Options, WifiStep, type Option } from "./wifi
  * Expressive shape, so the steps read as a sequence.
  */
 export function AddScreenView(props: AddScreenViewProps) {
+  const palette = usePalette();
   const { pairing, ble, mode, onModeChange, onClose, onViewScreen } = props;
   const sheet = useRef<ModalBottomSheetRef>(null);
+  const closing = useRef(false);
+  const insets = useSafeAreaInsets();
   const flow = setupFlow(props);
   const { step } = flow;
   const otherWay = () => onModeChange("wifi");
@@ -56,6 +59,8 @@ export function AddScreenView(props: AddScreenViewProps) {
 
   // Animates the sheet away before the route closes, as a swipe would.
   const close = (then?: () => void) => {
+    if (closing.current) return;
+    closing.current = true;
     const host = sheet.current;
     if (!host) {
       (then ?? onClose)();
@@ -68,10 +73,10 @@ export function AddScreenView(props: AddScreenViewProps) {
   };
 
   return (
-    <Host style={{ flex: 1 }} colorScheme={resolvedScheme()}>
+    <Host style={{ flex: 1 }} colorScheme={palette.scheme}>
       <ModalBottomSheet
         ref={sheet}
-        onDismissRequest={onClose}
+        onDismissRequest={() => close()}
         skipPartiallyExpanded
         containerColor={palette.surfaceContainerLow}
         contentColor={palette.onSurface}
@@ -84,7 +89,7 @@ export function AddScreenView(props: AddScreenViewProps) {
             // Grows and shrinks as the steps change, instead of jumping.
             animateContentSize(),
             fillMaxWidth(),
-            padding(24, 0, 24, 28),
+            padding(24, 0, 24, 28 + insets.bottom),
             imePadding(),
             verticalScroll(),
           ]}
@@ -128,6 +133,17 @@ export function AddScreenView(props: AddScreenViewProps) {
           ) : null}
           {step === "joining" ? <JoiningStep flow={flow} /> : null}
           {step === "pair" ? <PairStep flow={flow} /> : null}
+          {step === "recovery-ready" ? (
+            <>
+              <Heading
+                icon={require("@/assets/icons/check_circle.xml")}
+                shape="burst"
+                title="Recovery Wi-Fi is ready"
+                body="The screen can download its repair. Keep it powered on, then add it again after it restarts."
+              />
+              <M3Button title="Done" onPress={() => close()} />
+            </>
+          ) : null}
           {step === "done" && flow.paired ? (
             <DoneStep
               name={flow.paired.name}
@@ -158,6 +174,7 @@ type Ble = AddScreenViewProps["ble"];
  * system's device dialog as well.
  */
 function FindStep({ ble, onOtherWay }: { ble: Ble; onOtherWay: () => void }) {
+  const palette = usePalette();
   if (ble.blocked) {
     return (
       <>
@@ -219,6 +236,7 @@ function FindStep({ ble, onOtherWay }: { ble: Ble; onOtherWay: () => void }) {
 }
 
 function ConnectingStep({ ble }: { ble: Ble }) {
+  const palette = usePalette();
   return (
     <>
       <Heading
@@ -249,6 +267,7 @@ function ConfirmStep({
   ble: Ble;
   onOtherWay: () => void;
 }) {
+  const palette = usePalette();
   return (
     <>
       <Heading
@@ -297,6 +316,7 @@ function ConnectStep({
   pairing: Pairing;
   onBluetooth?: () => void;
 }) {
+  const palette = usePalette();
   const { link } = pairing;
   const picking = pairing.canJoin && canScan;
   const [typing, setTyping] = useState(!picking);
@@ -485,6 +505,7 @@ const BARS = [
  * on its own).
  */
 function SetupNetworkList({ onPick }: { onPick: (ssid: string) => void }) {
+  const palette = usePalette();
   const [networks, setNetworks] = useState<SetupNetwork[]>([]);
   const [allowed, setAllowed] = useState<boolean | null>(null);
   useEffect(() => {
@@ -548,6 +569,7 @@ function SetupNetworkList({ onPick }: { onPick: (ssid: string) => void }) {
 }
 
 function JoiningStep({ flow }: { flow: SetupFlow }) {
+  const palette = usePalette();
   return (
     <>
       <Heading

@@ -11,7 +11,7 @@ import {
   textInputAutocapitalization,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 
 const BOX_GAP = 8;
 const BOX_HEIGHT = 60;
@@ -42,6 +42,7 @@ export function CodeBoxes({
   onChangeText,
   onComplete,
 }: CodeBoxesProps) {
+  const palette = usePalette();
   const ref = useRef<TextFieldRef>(null);
   const [chars, setChars] = useState(clean(initialValue, length));
   const [focused, setFocused] = useState(false);

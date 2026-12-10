@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -71,9 +72,10 @@ func (a *Agent) bleLoop(ctx context.Context) {
 	}
 	fastUntil := time.Now().Add(fastAdvertising)
 	var (
-		current = bleMode(-1)
-		stop    context.CancelFunc
-		done    chan error
+		current    = bleMode(-1)
+		currentKey []byte
+		stop       context.CancelFunc
+		done       chan error
 	)
 	defer func() {
 		if stop != nil {
@@ -83,7 +85,7 @@ func (a *Agent) bleLoop(ctx context.Context) {
 	}()
 	for {
 		mode, key := a.bleMode()
-		if mode != current {
+		if mode != current || !bytes.Equal(key, currentKey) {
 			if current == bleSetup && stop != nil {
 				select {
 				case <-ctx.Done():
@@ -97,11 +99,13 @@ func (a *Agent) bleLoop(ctx context.Context) {
 				stop, done = nil, nil
 			}
 			current = mode
+			currentKey = append([]byte(nil), key...)
 			a.setBLE(nil)
 			if mode != bleOff {
 				srv := blesetup.New(blesetup.Options{
 					Identity: a.o.Identity, Backend: (*setupBackend)(a), Keys: keys, Owner: a.ownerFor(mode),
 					OTAStatus: func() any { return readOTA(a.o.DataDir) }, Clock: a.bleClock,
+					ManagementChallenge: a.phoneManagementChallenge, ApproveManagement: a.approvePhoneManagement,
 					Events: a.bleEvent, Log: a.log,
 				})
 				sctx, cancel := context.WithCancel(ctx)
@@ -156,7 +160,7 @@ func (a *Agent) bleClock() (time.Time, bool) {
 }
 
 func (a *Agent) bleEvent(e blesetup.Event) {
-	a.setBLE(&playerapi.BLE{Phase: e.Phase, Code: e.Code, Phone: e.Phone})
+	a.setBLE(&playerapi.BLE{Phase: e.Phase, Code: e.Code, Phone: e.Phone, Until: e.Until})
 }
 
 func (a *Agent) setBLE(b *playerapi.BLE) {
@@ -171,7 +175,16 @@ type ownerBackend Agent
 
 func (o *ownerBackend) Org() string { return (*Agent)(o).state.Get().OrgID }
 
-func (o *ownerBackend) ChangeWifi(w setup.Wifi) error { return (*Agent)(o).changeWifi(w) }
+// ChangeWifi moves the screen to another network, once an owner or admin has
+// approved management when the screen asks for it. The old network stays
+// until the new one reaches the cloud (changeWifi).
+func (o *ownerBackend) ChangeWifi(_ context.Context, w setup.Wifi, token string) error {
+	a := (*Agent)(o)
+	if a.management != nil && a.requireManagement(token) != nil {
+		return &setup.OpError{Status: 403, Code: "management_required", Detail: "Approve management with an organization owner or admin before changing Wi-Fi."}
+	}
+	return a.changeWifi(w)
+}
 
 func (o *ownerBackend) WifiStatus() *devicewire.WifiChange { return (*Agent)(o).lastWifiChange() }
 

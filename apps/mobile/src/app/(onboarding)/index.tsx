@@ -1,3 +1,4 @@
+import { usePaletteRevision } from "@/theme/palette-revision";
 import { useCallback, useState } from "react";
 import { Linking } from "react-native";
 import { useRouter } from "expo-router";
@@ -10,6 +11,7 @@ import { useAuth } from "@/lib/auth";
 const SHEET_AFTER_MS = 400;
 
 export default function OnboardingScreen() {
+  usePaletteRevision();
   const router = useRouter();
   const { markOnboarded } = useAuth();
   const [step, setStep] = useState(0);

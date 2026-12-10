@@ -1,0 +1,6 @@
+[Unit]
+Description=Set the one-shot recovery flag and reboot
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/nexiqd system recovery
+ExecStartPost=/bin/rm -f /run/nexiq/boot-recovery

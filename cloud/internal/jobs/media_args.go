@@ -48,3 +48,15 @@ func (ImportMediaArgs) Kind() string { return "import_media" }
 func (ImportMediaArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{Queue: QueueMedia, MaxAttempts: 5, UniqueOpts: oncePending}
 }
+
+// OptimizeVideo720Args adds a rendition to an already published video.
+type OptimizeVideo720Args struct {
+	OrgID   string `json:"org_id"`
+	MediaID string `json:"media_id"`
+}
+
+func (OptimizeVideo720Args) Kind() string { return "optimize_video_720" }
+
+func (OptimizeVideo720Args) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{Queue: QueueMedia, MaxAttempts: 5, UniqueOpts: oncePending}
+}

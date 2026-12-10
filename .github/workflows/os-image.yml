@@ -31,9 +31,18 @@ on:
           - all
           - rpi4_64_prebuilt
           - rpi5_prebuilt
+          - cm5_prebuilt
           - rpizero2w_64_prebuilt
           - rpi3_64_prebuilt
+          - rpi3_64_os1
+          - rpizero2w_64_os1
+          - rpi4_64_os1
+          - rpi5_os1
           - qemu_aarch64
+      rhea_proof:
+        description: Hosted Rhea Settings proof (OS 1 development only)
+        type: boolean
+        default: false
       channel:
         description: Which cloud the image talks to
         type: choice
@@ -77,6 +86,7 @@ jobs:
           CHANNEL: ${{ inputs.channel }}
           FLAVOR: ${{ inputs.flavor }}
           RUNNER: ${{ inputs.runner }}
+          RHEA_PROOF: ${{ inputs.rhea_proof }}
         run: |
           production='["rpi4_64_prebuilt","rpi5_prebuilt","rpizero2w_64_prebuilt","rpi3_64_prebuilt"]'
           case "$EVENT" in
@@ -91,6 +101,10 @@ jobs:
               version="${GITHUB_REF_NAME#device-v}"
               runner=self-hosted ;;
             workflow_dispatch)
+              if [[ "$RUNNER" == self-hosted && "$GITHUB_REF" != refs/heads/main && "$GITHUB_REF" != refs/tags/device-v* ]]; then
+                echo "::error::use the hosted runner for development branches"
+                exit 1
+              fi
               if [[ "$BOARD" == all ]]; then boards="$production"; else boards="[\"$BOARD\"]"; fi
               if [[ "$CHANNEL" == stable && "$FLAVOR" != release ]]; then
                 echo "::error::stable images are release flavour"
@@ -101,7 +115,15 @@ jobs:
                 exit 1
               fi
               builds="[{\"channel\":\"$CHANNEL\",\"flavor\":\"$FLAVOR\"}]"
-              version="0.0.0-dev.${GITHUB_RUN_NUMBER}"
+              if [[ "$BOARD" == *_os1 ]]; then
+                version="1.0.0-dev.${GITHUB_RUN_NUMBER}"
+              else
+                version="0.0.0-dev.${GITHUB_RUN_NUMBER}"
+              fi
+              if [[ "$RHEA_PROOF" == true && ( "$FLAVOR" != development || "$BOARD" != *_os1 ) ]]; then
+                echo "::error::Rhea proof requires one OS 1 development board"
+                exit 1
+              fi
               runner="$RUNNER" ;;
           esac
           # Release bundles are signed only for release tags; the key lives
@@ -139,6 +161,7 @@ jobs:
       NEXIQ_OS_VERSION: ${{ needs.plan.outputs.version }}
       NEXIQ_GIT_SHA: ${{ github.sha }}
       SIGNING: ${{ needs.plan.outputs.signing }}
+      NEXIQ_RHEA_PROOF: ${{ inputs.rhea_proof && '1' || '0' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -190,6 +213,22 @@ jobs:
           bash os/docker/build.sh "$BOARD" legal-info >/dev/null
           docker run --rm -v "nexiq-br-${BOARD}:/work:ro" -v "$PWD/out:/out" debian:bookworm-slim sh -euc "
             cp /work/buildroot/output/legal-info/manifest.csv /out/nexiq-os-${NEXIQ_OS_VERSION}-${BOARD}-packages.csv"
+          # The SBOM (CycloneDX) goes out with every image, and its known
+          # vulnerabilities are listed in the run's summary. A release fails on
+          # a critical one that has no waiver (os/security/cve-waivers.tsv);
+          # other builds only report (docs/security/vulnerability-handling.md).
+          bash os/docker/build.sh "$BOARD" sbom >/dev/null
+          sbom="nexiq-os-${NEXIQ_OS_VERSION}-${BOARD}.cdx.json"
+          docker run --rm -v "nexiq-br-${BOARD}:/work:ro" -v "$PWD/out:/out" debian:bookworm-slim sh -euc "
+            cp /work/buildroot/output/sbom.cdx.json /out/${sbom}"
+          echo "### Known vulnerabilities: ${BOARD}" >>"$GITHUB_STEP_SUMMARY"
+          if ! python3 os/security/cve-scan.py "out/${sbom}" --summary "$GITHUB_STEP_SUMMARY"; then
+            if [[ "$SIGNING" == pkcs11 ]]; then
+              echo "::error::${BOARD}: a critical vulnerability without a waiver; see the summary"
+              exit 1
+            fi
+            echo "::warning::${BOARD}: a critical vulnerability without a waiver; a release would stop here"
+          fi
           # Container-written files are root's; the runner must be able to
           # clean its workspace next time.
           docker run --rm -v "$PWD/out:/out" debian:bookworm-slim chown -R "$(id -u):$(id -g)" /out

@@ -293,3 +293,20 @@ func TestTheDeviceListSaysWhichScreensCanUpdate(t *testing.T) {
 		t.Fatalf("update_available %v, want 2026.10.0", v)
 	}
 }
+
+func TestRescueApprovalIsIndependentAndRestrictedToReleaseStaff(t *testing.T) {
+	f := newOTAFixture(t)
+	rel := f.upload(t, "2026.10.0", "stable", []byte("signed bundle"))
+	path := "/v1/platform/os-releases/" + rel["id"].(string) + "/rescue-approval"
+	if res := f.acme(t, http.MethodPost, path, `{"approved":true}`); res.code != http.StatusForbidden {
+		t.Fatalf("org approval: %d", res.code)
+	}
+	res := do(t, f.h, http.MethodPost, path, f.masterToken, "", `{"approved":true}`)
+	if res.code != http.StatusOK || res.body["rescue_approved_at"] == nil {
+		t.Fatalf("staff approval: %d %s", res.code, res.raw)
+	}
+	res = do(t, f.h, http.MethodPost, path, f.masterToken, "", `{"approved":false}`)
+	if res.code != http.StatusOK || res.body["rescue_approved_at"] != nil {
+		t.Fatalf("revoke: %d %s", res.code, res.raw)
+	}
+}

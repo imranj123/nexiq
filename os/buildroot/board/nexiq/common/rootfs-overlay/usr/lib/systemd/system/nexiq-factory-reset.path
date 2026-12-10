@@ -1,0 +1,6 @@
+[Unit]
+Description=Ask for local factory reset confirmation in recovery
+[Path]
+PathExists=/run/nexiq/factory-reset
+[Install]
+WantedBy=multi-user.target

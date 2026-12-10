@@ -20,10 +20,10 @@ import UIKit
 ///   placement, while iOS 26 draws the large title inside the scroll view. The
 ///   control is left in a part of the bar that never shows, and it never
 ///   receives the pull, so neither the spinner nor the refresh happens. This
-///   view watches the pull itself instead: a system activity indicator fades in
-///   in the bar as the list is pulled, and past the threshold it fires
-///   `onRefresh` with a light haptic, as the system control does. While the
-///   screen reports `refreshing`, the indicator keeps spinning, then fades.
+///   view watches the pull itself instead: a large activity indicator rides in
+///   the gap under the bar as the list is pulled, and past the threshold it
+///   fires `onRefresh` with a light haptic. While the screen reports
+///   `refreshing`, the indicator stays in that gap, then fades.
 public class NexiqScrollEdgeModule: Module {
   public func definition() -> ModuleDefinition {
     Name("NexiqScrollEdge")
@@ -34,6 +34,9 @@ public class NexiqScrollEdgeModule: Module {
       }
       Prop("subtitleColor") { (view: NexiqScrollEdgeView, color: UIColor?) in
         view.subtitleColor = color
+      }
+      Prop("indicatorColor") { (view: NexiqScrollEdgeView, color: UIColor?) in
+        view.indicatorColor = color
       }
       Prop("refreshEnabled") { (view: NexiqScrollEdgeView, enabled: Bool?) in
         view.refreshEnabled = enabled ?? false
@@ -50,7 +53,7 @@ final class NexiqScrollEdgeView: ExpoView {
 
   private weak var linked: UIScrollView?
   private var offsetObservation: NSKeyValueObservation?
-  private let spinner = UIActivityIndicatorView(style: .medium)
+  private let spinner = UIActivityIndicatorView(style: .large)
   /// Set once a pull has fired, until the list settles back; one pull, one refresh.
   private var firedThisPull = false
 
@@ -69,6 +72,10 @@ final class NexiqScrollEdgeView: ExpoView {
     didSet { lastSubtitle = nil; applySubtitle() }
   }
   private var lastSubtitle: String?
+
+  var indicatorColor: UIColor? {
+    didSet { spinner.color = indicatorColor }
+  }
 
   var refreshEnabled = false {
     didSet { if !refreshEnabled { spinner.alpha = 0 } }
@@ -113,11 +120,15 @@ final class NexiqScrollEdgeView: ExpoView {
     let current = controller.navigationItem.attributedSubtitle.map { String($0.characters) }
     guard current != subtitle || lastSubtitle != subtitle else { return }
     lastSubtitle = subtitle
-    controller.navigationItem.attributedSubtitle = subtitle.map { text in
+    let styledSubtitle = subtitle.map { text in
       var styled = AttributedString(text)
       styled.uiKit.foregroundColor = subtitleColor ?? .secondaryLabel
       return styled
     }
+    controller.navigationItem.attributedSubtitle = styledSubtitle
+    // UIKit's large title falls back to the plain subtitle, dropping its
+    // attributes. Set both so expanded and collapsed bars keep the same ink.
+    controller.navigationItem.largeAttributedSubtitle = styledSubtitle
   }
 
   /// SwiftUI builds the list's scroll view lazily, after this view is in the
@@ -161,12 +172,15 @@ final class NexiqScrollEdgeView: ExpoView {
     }
     let pulled = -(scrollView.contentOffset.y + scrollView.adjustedContentInset.top)
 
-    // The middle of the bar: empty while the large title shows (a pull only
-    // starts from the top), and still in view once the list springs back.
-    // Holding the list open instead would mean changing its content inset,
-    // which SwiftUI owns and resets.
-    let top = controller.view.window?.safeAreaInsets.top ?? 0
-    spinner.center = CGPoint(x: controller.view.bounds.midX, y: top + 22)
+    let barBottom = controller.navigationController?.navigationBar.frame.maxY
+      ?? (controller.view.window?.safeAreaInsets.top ?? 0) + 54
+    // The gap that opens under the bar. While a load runs the list springs
+    // back, so the indicator stays parked there instead of sliding into the glass.
+    let travel = min(max(pulled, 0), 140)
+    let y = refreshing ? barBottom + 36 : barBottom + travel * 0.55
+    spinner.center = CGPoint(x: controller.view.bounds.midX, y: y)
+    let scale = refreshing ? 1 : min(1, max(0.2, (pulled - 8) / 72))
+    spinner.transform = CGAffineTransform(scaleX: scale, y: scale)
     controller.view.bringSubviewToFront(spinner)
 
     // Refreshing: the spinner stays until the screen is done.

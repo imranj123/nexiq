@@ -2,6 +2,15 @@ import { describe, expect, it } from "@jest/globals";
 import { describeUpdate, deviceHealth } from "../device-format";
 
 describe("deviceHealth", () => {
+  it("offers Identify only for active physical HDMI outputs", () => {
+    const h = deviceHealth({ status: { display: { outputs: [
+      { port: "HDMI-A-1", connected: true, active_mode: "1920 × 1080 · 60 Hz" },
+      { port: "HDMI-A-2", connected: true },
+      { port: "HDMI-A-3", connected: false, active_mode: "1920 × 1080 · 60 Hz" },
+      { port: "virtual", connected: true, active_mode: "1920 × 1080 · 60 Hz" },
+    ] } } });
+    expect(h.activeHDMI).toEqual(["HDMI-A-1"]);
+  });
   it("reads what a screen reports: its status and metrics messages", () => {
     // The shape a Pi 3 sent the cloud (nexiqd's status and metrics).
     const h = deviceHealth({
@@ -81,4 +90,9 @@ describe("describeUpdate", () => {
     const done = describeUpdate({ can_update: true, version: "0.0.5" }, true, { ...failed, phase: "succeeded" }, now);
     expect(done).toMatchObject({ title: "Up to date", outcome: { tone: "positive", title: "Updated to 0.0.5" } });
   });
+});
+
+it("describes a phone-carried release without enabling cloud installation", () => {
+  const summary = describeUpdate({ can_update: false, version: "1.0", available: { id: "r", version: "2.0", channel: "stable", compatible: "pi", created_at: "2026-09-30", notes: "Fixes", size: 100, status: "ready" }, download_url: "https://example.test/bundle" }, true);
+  expect(summary).toMatchObject({ title: "2.0 available", available: true, canUpdateNow: false, canSideload: true });
 });

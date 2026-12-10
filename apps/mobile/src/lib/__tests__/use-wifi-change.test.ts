@@ -9,11 +9,13 @@ import type { Device } from "../api";
 const mockApi = {
   getDevice: jest.fn<(id: string) => Promise<Device>>(),
   changeDeviceWifi: jest.fn<(id: string, ssid: string, sealed: string) => Promise<void>>(),
+  createManagementGrant: jest.fn<(id: string, nonce: string) => Promise<{ grant: string }>>(),
 };
 jest.mock("@/lib/api", () => ({
   ...(jest.requireActual("@/lib/api") as object),
   getDevice: (id: string) => mockApi.getDevice(id),
   changeDeviceWifi: (id: string, ssid: string, sealed: string) => mockApi.changeDeviceWifi(id, ssid, sealed),
+  createManagementGrant: (id: string, nonce: string) => mockApi.createManagementGrant(id, nonce),
 }));
 jest.mock("@/lib/ble/permissions", () => ({ ensureBluetooth: async () => true }));
 jest.mock("@/lib/ble/radio", () => ({ randomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)) }));
@@ -69,6 +71,33 @@ describe("useWifiChange", () => {
     expect(result.current.outcome).toEqual({ ssid: "Venue" });
     expect(mockScreen!.requests.find((r) => r.op === "wifi")?.body).toEqual({ ssid: "Venue", psk: "hunter22" });
     expect(mockApi.changeDeviceWifi).not.toHaveBeenCalled();
+  });
+
+  it("approves management before changing Wi-Fi on a screen that asks for it", async () => {
+    const nonce = "A".repeat(43);
+    mockApi.createManagementGrant.mockResolvedValue({ grant: "management-grant" });
+    mockScreen = new FakeScreen({
+      grant: "owner-grant",
+      owner: {},
+      scopes: ["wifi"],
+      management: { required: true },
+      ops: {
+        management_challenge: () => ({ required: true, nonce }),
+        management_approve: () => ({ ok: true }),
+      },
+    });
+    const { result } = await renderHook(() => useWifiChange(device()));
+    await act(() => result.current.start());
+    await act(() => result.current.join("Venue", "hunter22"));
+    await act(async () => {
+      jest.advanceTimersByTime(10);
+    });
+    await waitFor(() => expect(result.current.step).toBe("done"));
+    expect(mockApi.createManagementGrant).toHaveBeenCalledWith(mockScreen!.id, nonce);
+    const ops = mockScreen!.requests.map((r) => r.op);
+    expect(ops.indexOf("management_approve")).toBeGreaterThan(-1);
+    expect(ops.indexOf("management_approve")).toBeLessThan(ops.indexOf("wifi"));
+    expect(mockScreen!.requests.find((r) => r.op === "management_approve")?.body).toEqual({ grant: "management-grant" });
   });
 
   it("says when the screen went back to its old network", async () => {

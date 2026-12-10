@@ -1,5 +1,7 @@
 # Updates (RAUC)
 
+Author: Arshad Aiyoob · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
 Units update A/B with [RAUC](https://rauc.io), against the frozen layout, env
 and PKI in [ADR 0007](../../docs/adr/0007-appliance-partition-layout.md),
 [ADR 0008](../../docs/adr/0008-uboot-environment.md) and
@@ -50,6 +52,12 @@ version read from the build. Before the script succeeds, the bundle is
 verified exactly as a unit checks it: the same compatible, the CRL, and the
 codeSigning purpose. Outside the container, `mkbundle.sh --images … --target …`
 does the same with any `rauc`.
+
+For a supported Raspberry Pi OS 0 → OS 1 migration, pass `--from-os0` to
+`build-bundle.sh` with the matching unattended OS 1 build. The signed bundle
+targets the same board's OS 0 installer and contains the OS 1 root and boot
+region. Keep the normal OS 1 bundle for later updates. Qualify both the
+successful upgrade and rollback from the exact source release before rollout.
 
 ### Signing
 

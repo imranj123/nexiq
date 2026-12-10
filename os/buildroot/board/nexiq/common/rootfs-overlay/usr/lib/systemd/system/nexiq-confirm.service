@@ -5,4 +5,7 @@ Description=Mark the booted slot good (nexiqd found it healthy)
 Type=oneshot
 # Removes /run/nexiq/confirm when done; on failure the flag stays and the
 # path unit tries again.
+# The identity backend: with a secure element, a confirmed slot raises the
+# rollback floor to its security epoch (nexiq-se raise-counter, ADR 0027).
+EnvironmentFile=-/usr/lib/nexiq/identity.env
 ExecStart=/usr/bin/nexiqd system confirm

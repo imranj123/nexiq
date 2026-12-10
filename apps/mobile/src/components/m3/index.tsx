@@ -1,3 +1,4 @@
+import { haptic, withHaptic } from "@/lib/haptics";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -444,7 +445,7 @@ export function M3Button({
   const filled = variant !== "outlined";
   return (
     <Pressable
-      onPress={onPress}
+      onPress={onPress ? withHaptic(onPress) : undefined}
       disabled={!enabled}
       style={[
         styles.button,
@@ -636,7 +637,7 @@ export function M3ZonePreview({
 export function M3Chip({ label, selected, onPress, disabled }: M3ChipProps) {
   return (
     <Pressable
-      onPress={onPress}
+      onPress={onPress ? () => { if (!selected) haptic("selection"); onPress(); } : undefined}
       disabled={disabled}
       style={[
         styles.chip,
@@ -827,6 +828,7 @@ export function M3SubmitButton({ title, onPress, disabled }: M3SubmitButtonProps
 
   async function run() {
     if (busy || disabled) return;
+    haptic();
     setBusy(true);
     const startedAt = Date.now();
     try {
@@ -881,7 +883,7 @@ export function M3Fab({ label, onPress, tone = "primary" }: M3FabProps) {
     tone === "error" ? palette.onErrorContainer : palette.onPrimaryContainer;
   return (
     <Pressable
-      onPress={onPress}
+      onPress={onPress ? withHaptic(onPress) : undefined}
       style={[styles.fabButton, { backgroundColor: container }]}
     >
       <Text style={[typeScale.labelLarge, { color: content }]}>{label}</Text>
@@ -1103,7 +1105,7 @@ export function M3PickerRow({
       count={count}
       title={label}
       meta={value ?? placeholder}
-      onPress={disabled ? undefined : onPress}
+      onPress={disabled ? undefined : withHaptic(onPress)}
       trailing={
         disabled ? undefined : (
           <Text style={[typeScale.titleMedium, { color: palette.onSurfaceVariant }]}>
@@ -1273,4 +1275,8 @@ export function M3Launch() {
       <ActivityIndicator color={palette.primary} />
     </View>
   );
+}
+
+export function M3Segmented({ options, value, onChange }: import("./types").M3SegmentedProps) {
+  return <M3ChipRow>{options.map(option => <M3Chip key={option.id} label={option.label} selected={value === option.id} onPress={() => onChange(option.id)} />)}</M3ChipRow>;
 }

@@ -1,8 +1,10 @@
+import { usePaletteRevision } from "@/theme/palette-revision";
 import { useRouter } from "expo-router";
 import { OrgPicker } from "@/components/org-picker";
 
 /** From More: switch to another organization. */
 export default function SwitchOrganizationScreen() {
+  usePaletteRevision();
   const router = useRouter();
   return (
     <OrgPicker

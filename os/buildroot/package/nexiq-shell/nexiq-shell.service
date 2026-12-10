@@ -1,0 +1,33 @@
+[Unit]
+Description=NEXIQ OS shell
+Documentation=file:///usr/share/nexiq-shell
+# Owns the display from the moment it exists: started from udev when the DRM
+# device appears (70-nexiq-shell.rules), and from sysinit.target when it was
+# already there. Not ordered after the device unit, which goes active only once
+# coldplug has processed it, seconds after the device exists.
+DefaultDependencies=no
+ConditionPathExists=/dev/dri/card0
+# A TV may take longer than the default start-limit window to report HDMI.
+StartLimitIntervalSec=0
+# nexiqd may start later: the shell follows its player API and reconnects.
+
+[Service]
+Type=simple
+# Its first frame is the picture U-Boot already painted (the same screen,
+# rendered by nexiq-preview), and it waits for the mark before showing it.
+# On the way down it leaves its last frame on the console framebuffer.
+ExecStart=/usr/bin/nexiq-shell --hold-on-exit
+# The Pi's hardware H.264 decoder before FFmpeg's (os/AGENTS.md, video).
+Environment=NEXIQ_CONTENT_USER=nexiq-content
+Environment=NEXIQ_MANAGEMENT_SOCKET=/run/nexiq/management.sock
+EnvironmentFile=-/usr/lib/nexiq/shell-policy.env
+Environment=GST_PLUGIN_FEATURE_RANK=v4l2h264dec:MAX,avdec_h264:NONE
+# Boot marks (first frame, first content) for `nexiqd boot-report`: kept
+# across restarts, so a restarted shell doesn't move this boot's marks.
+RuntimeDirectory=nexiq-shell
+RuntimeDirectoryPreserve=yes
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=sysinit.target

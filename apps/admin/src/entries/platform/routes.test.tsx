@@ -49,6 +49,44 @@ describe("platform console", () => {
     ).toBeInTheDocument();
   });
 
+  it("freezes every OS update with a reason, and shows it until lifted", async () => {
+    let frozen = false;
+    let reason = "";
+    server.use(
+      api("get", "/v1/platform/ota-freeze", () =>
+        frozen
+          ? {
+              frozen: true,
+              reason,
+              frozen_by: "usr_boss",
+              frozen_at: "2026-10-23T08:00:00Z",
+            }
+          : { frozen: false },
+      ),
+      api("put", "/v1/platform/ota-freeze", async (req) => {
+        reason = ((await req.json()) as { reason: string }).reason;
+        frozen = true;
+        return { frozen: true, reason, frozen_by: "usr_boss", frozen_at: "2026-10-23T08:00:00Z" };
+      }),
+      api("delete", "/v1/platform/ota-freeze", () => {
+        frozen = false;
+        return new Response(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage(routes, "/rollouts");
+    await user.click(await screen.findByRole("button", { name: /freeze all updates/i }));
+    const freeze = screen.getByRole("button", { name: /^freeze$/i });
+    expect(freeze).toBeDisabled();
+    await user.type(screen.getByLabelText("Why"), "2026.10.0 fails on Pi 4");
+    await user.click(freeze);
+    expect(await screen.findByText("OS updates are frozen fleet-wide")).toBeInTheDocument();
+    expect(screen.getByText(/2026\.10\.0 fails on Pi 4/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /lift the freeze/i }));
+    await user.click(screen.getByRole("button", { name: /^lift$/i }));
+    expect(await screen.findByRole("button", { name: /freeze all updates/i })).toBeInTheDocument();
+  });
+
   it("shows the fleet numbers on the overview", async () => {
     renderPage(routes, "/");
     // 7 accounts; 1 of 2 screens online.

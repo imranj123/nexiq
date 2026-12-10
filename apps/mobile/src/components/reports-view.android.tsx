@@ -1,3 +1,4 @@
+import { reportOverview } from "@/lib/reports";
 import { useState } from "react";
 import { Box, Column, Row, Text } from "@expo/ui/jetpack-compose";
 import {
@@ -12,8 +13,8 @@ import {
 } from "@expo/ui/jetpack-compose/modifiers";
 import type { UptimeDevice } from "@/lib/api";
 import { typeScale } from "@/constants/m3";
-import { palette } from "@/theme/material";
-import { M3Empty, M3Screen, M3Skeleton } from "@/components/m3";
+import { usePalette } from "@/theme/use-palette";
+import { M3Button, M3Empty, M3Screen, M3Skeleton } from "@/components/m3";
 import {
   BigValue,
   Card,
@@ -30,7 +31,7 @@ import {
 } from "@/components/m3/cards.android";
 import type { ReportsViewProps } from "./reports-view-types";
 
-/** Bars in the chart; more screens are listed below it but not charted. */
+/** Keep the overview small; the full fleet lives in the uptime detail screen. */
 const MAX_BARS = 7;
 /** The chart's plot height, in dp. */
 const CHART_HEIGHT = 150;
@@ -52,17 +53,15 @@ export function ReportsView({
   onDismissError,
   refreshing,
   onRefresh,
+  onOpenUptime,
   onSelectScreen,
   onBack,
 }: ReportsViewProps) {
+  const palette = usePalette();
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const charted = [...uptime].sort((a, b) => a.name.localeCompare(b.name)).slice(0, MAX_BARS);
-  const best = charted.reduce<UptimeDevice | undefined>(
-    (top, device) => (!top || device.uptime_pct > top.uptime_pct ? device : top),
-    undefined,
-  );
-  const selected = charted.find((device) => device.device_id === selectedId) ?? best;
+  const { charted, attention, attentionCount } = reportOverview(uptime);
+  const selected = charted.find(device => device.device_id === selectedId) ?? charted[0];
   const average = uptime.length
     ? Math.round(uptime.reduce((sum, device) => sum + device.uptime_pct, 0) / uptime.length)
     : 0;
@@ -96,7 +95,7 @@ export function ReportsView({
               </Grow>
               <IconBlob icon={require("@/assets/icons/bolt.xml")} shape="burst" emphasis size={60} />
             </CardRow>
-            {hasOnline ? <StatusPill tone="hero" color={stateColors().online} label={`${online} online`} /> : null}
+            {hasOnline ? <StatusPill tone="hero" color={stateColors(palette).online} label={`${online} online`} /> : null}
             <UptimeChart devices={charted} selectedId={selected?.device_id} onSelect={setSelectedId} />
             {selected ? (
               <CardRow>
@@ -107,14 +106,12 @@ export function ReportsView({
               </CardRow>
             ) : null}
             {uptime.length > MAX_BARS ? (
-              <CardCaption tone="hero">{`Charting ${MAX_BARS} of ${uptime.length} screens — all are listed below.`}</CardCaption>
+              <CardCaption tone="hero">{`Charting ${MAX_BARS} of ${uptime.length} screens with lowest uptime; open All screen uptime for the full fleet.`}</CardCaption>
             ) : null}
           </Card>
 
-          <CardHeading title="Per-screen uptime" count={uptime.length} />
-          {[...uptime]
-            .sort((a, b) => b.uptime_pct - a.uptime_pct)
-            .map((device, index) => (
+          <CardHeading title="Needs attention" count={attentionCount} />
+          {attention.map((device, index) => (
               <Column key={device.device_id}>
                 {index > 0 ? <Gap size={8} /> : null}
                 <Card onPress={() => onSelectScreen(device.device_id)}>
@@ -134,6 +131,8 @@ export function ReportsView({
                 </Card>
               </Column>
             ))}
+          {attentionCount === 0 ? <CardCaption>All screens are online with at least 99% uptime.</CardCaption> : attentionCount > 5 ? <CardCaption>{`Showing 5 of ${attentionCount} screens needing attention.`}</CardCaption> : null}
+          <M3Button title={`All screen uptime (${uptime.length})`} variant="outlined" onPress={onOpenUptime} />
         </>
       )}
 
@@ -178,6 +177,7 @@ function UptimeChart({
   selectedId?: string;
   onSelect: (id: string) => void;
 }) {
+  const palette = usePalette();
   return (
     <Row modifiers={[fillMaxWidth(), padding(0, 4, 0, 0)]} horizontalArrangement={{ spacedBy: 8 }}>
       {devices.map((device) => {

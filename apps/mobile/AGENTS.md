@@ -1,5 +1,7 @@
 # NEXIQ mobile — agent guide
 
+Author: Arshad Aiyoob · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
 ## Expo HAS CHANGED
 
 Read the exact versioned docs at https://docs.expo.dev/versions/v58.0.0/ before
@@ -181,11 +183,25 @@ change a Material You colour change arrives as — so Android hands it over
 *without recreating the activity*. The JS context survives, and nothing would
 re-read the palette on its own.
 
-`useSystemPalette()` in the root layout closes that: it re-reads on foreground
-(changing the colour means leaving for Settings) and keys the navigator, because
-React Navigation holds screen content in a `StaticContainer` that will not
-re-render just because an ancestor did. Remounting is also what Android does by
-default on a theme change; this app only opts out of it in the manifest.
+`useSystemPalette()` re-reads on foreground (changing the colour means leaving
+for Settings). `PaletteRevisionContext` and `usePaletteRevision()` subscribe
+mounted route layouts and native kit views to those changes. Navigation keeps
+its identity so routes, scroll position and entered drafts survive. Never key
+or remount a navigator to propagate colours.
+
+**SwiftUI colours must subscribe through `usePalette()`.** In every iOS React
+component that reads colours or a Host scheme, use a local `const palette =
+usePalette()` and `colorScheme={palette.scheme}`. React Compiler can cache reads
+from the mutable global palette even when a parent follows its revision; that
+leaves content on the old scheme while the native header changes. Pass the local
+palette into colour helpers. The mounted-card regression test also checks that
+appearance updates preserve drafts without remounting.
+
+**Navigation motion belongs to the native stack.** Push/pop uses platform
+defaults in the app, auth and onboarding stacks. Do not add whole-page scale,
+fade or delayed `beforeRemove` handlers to `M3Screen`. Android transparent modal
+routes that host a Compose `ModalBottomSheet` disable only the outer route's
+animation, leaving the native sheet responsible for its own motion.
 
 ### 3. Errors: snackbar vs banner
 
@@ -316,23 +332,30 @@ beside its shared view, so iOS and web are untouched.
 - A new `.android.tsx` isn't picked up by a running Metro. Edit the
   importing route once, or restart with `--clear`.
 
-### Compose modifiers apply once in this @expo/ui build
+### SDK 58 native animation and haptic patches
 
-Found the hard way on SDK 58, and worth knowing before building any motion:
+`@expo/ui` 58.0.7 passes Android bridge `Dynamic` values into its animation resolver,
+which expects Kotlin numbers/maps. Consequently `graphicsLayer` resolves to defaults:
+translation/rotation stay at zero and alpha stays at one. The earlier device finding
+looked like modifiers applying only once.
 
-- **A modifier value set when a view mounts is applied. Changing it on a view
-  that's already mounted often isn't.** A rotation that flipped between 0°
-  and 45° stayed put, while the same value on a fresh mount showed.
-- **`animated()` values snap to their target.** A 360° turn snaps to where it
-  started, so the hero carousel showed only its crossfade.
-- **`graphicsLayer` alpha and translation didn't take effect at all.** Use
-  the plain `alpha()` and `offset()` modifiers (the glow does).
+`patches/@expo+ui+58.0.7.patch` unwraps those values before resolving native animation.
+It also seeds icons from the memory cache on their first composition, preventing
+cached icons from flashing blank when revisiting screens. Android autolinking must
+keep `buildFromSource: ["expo-ui"]` (the native project name); the precompiled AAR
+ignores source patches. Verify the build actually executes Expo UI compilation.
 
-So the hero carousel's spin is driven from JS (`useSpin`, Material's
-`fastOutSlowIn`) and drawn by **remounting** the shape at each angle with
-`rotate()`. Two layers take turns remounting, so a photo that's still loading
-on the new frame shows the previous one beneath instead of flashing blank.
-The icon sits above the turning shape and mounts once per slide.
+Fleet uses native interpolation with a target change every 6.4 seconds. Wait for
+nonzero card measurements before mounting stars: animating existing zero positions
+to measured ones creates an unwanted stream from the top-left corner. Respect reduced
+motion and stop target updates while unfocused or in the background. Existing carousel
+spin still uses its tested JS/remount implementation; changing it needs device testing.
+
+`expo-haptics` needs no patch: since 58.0.3 the published package runs
+`performHapticsAsync` on the main queue, which Android's `View.performHapticFeedback`
+needs (check this again before pinning an older version). The shared helper uses semantic platform effects,
+suppresses duplicates/background feedback and respects native haptic settings.
+
 
 ## Icons
 
@@ -683,13 +706,22 @@ Card details that cost time:
 - Local player requests time out (6s reads, 20s writes). Off the player's
   network, the address otherwise hangs for over a minute.
 
-### Glass pages in light mode
+### Native themed surfaces
 
-`CardPage glow` and `headlineTint()` read the appearance. The blooms and the
-headline card's tint are kept faint on the light ground, where the dark-mode
-values wash the page peach. The bar's subtitle takes `onSurfaceVariant` from
-the palette (`ScrollEdgeLink` passes it). The system's grey resolves against
-the glass bar's adaptive look and went dark over the glow.
+Keep NEXIQ's custom dashboard hierarchy in SwiftUI. Fleet, Device and Reports
+use continuous rounded cards, SF typography and NEXIQ orange. Use real Liquid
+Glass for their summary surfaces and controls, with opaque adaptive content
+cards on a neutral background. Do not add page-wide peach glows or turn Fleet
+into a generic Settings list. More and forms use native inset-grouped sections.
+
+Read accessibility preferences through `useAccessibilityPreferences`: normal
+motion keeps native springs and stack transitions; Reduce Motion follows the
+system preference. Reduced Transparency uses an opaque summary/toast fallback.
+Decorative timers stop while backgrounded or unfocused. Native scroll owns iOS
+refresh feedback; the shared hook must not duplicate its haptic.
+
+`M3Screen` passes its subtitle to `ScrollEdgeLink`, like `CardPage`. Do not add
+an extra Form section for it: that creates a large gap under the native title.
 
 ### Splash
 
@@ -748,7 +780,9 @@ really on screen.
 - **A screen's telemetry** is read through `deviceHealth()` (`device-format.ts`), never its raw keys:
   nexiqd sends status and metrics messages, the simulator flat keys.
 - **Updates** read through `describeUpdate()` and `src/lib/update-steps.ts` (the steps, the outcome,
-  a sentence per error code). The sheet is `device-update/[id]`, the history `device-updates/[id]`.
+  a sentence per error code). The Software Update page is `device-update/[id]`, the history `device-updates/[id]`.
+  Device details keeps a compact entry; downloads, live progress, results and last successful
+  check time belong on that page. Phone delivery can be available without cloud OTA capability.
 - **A route that closes a sheet closes it once.** Android's `ModalBottomSheet` also reports its own
   dismissal, and a second pop fails ("POP … not handled by any navigator").
 - **Driving the person's phone over adb:** read the screen first

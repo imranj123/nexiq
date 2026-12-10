@@ -139,7 +139,7 @@ func (q *Queries) GetMenu(ctx context.Context, arg GetMenuParams) (*Menu, error)
 }
 
 const getProduct = `-- name: GetProduct :one
-SELECT org_id, id, name, description, price_cents, currency, compare_at_cents, media_id, motion_id, sold_out, calories, allergens, external_source, external_id, version, created_at, updated_at FROM products WHERE org_id = $1 AND id = $2
+SELECT org_id, id, name, description, price_cents, currency, compare_at_cents, media_id, motion_id, sold_out, calories, allergens, external_source, external_id, version, created_at, updated_at, category FROM products WHERE org_id = $1 AND id = $2
 `
 
 type GetProductParams struct {
@@ -168,6 +168,7 @@ func (q *Queries) GetProduct(ctx context.Context, arg GetProductParams) (*Produc
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Category,
 	)
 	return &i, err
 }
@@ -275,11 +276,11 @@ func (q *Queries) InsertMenuSection(ctx context.Context, arg InsertMenuSectionPa
 const insertProduct = `-- name: InsertProduct :one
 INSERT INTO products (
     org_id, id, name, description, price_cents, currency, compare_at_cents,
-    media_id, motion_id, sold_out, calories, allergens, external_source, external_id
+    media_id, motion_id, sold_out, calories, allergens, external_source, external_id, category
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7,
-    $8, $9, $10, $11, $12, $13, $14
-) RETURNING org_id, id, name, description, price_cents, currency, compare_at_cents, media_id, motion_id, sold_out, calories, allergens, external_source, external_id, version, created_at, updated_at
+    $8, $9, $10, $11, $12, $13, $14, $15
+) RETURNING org_id, id, name, description, price_cents, currency, compare_at_cents, media_id, motion_id, sold_out, calories, allergens, external_source, external_id, version, created_at, updated_at, category
 `
 
 type InsertProductParams struct {
@@ -297,6 +298,7 @@ type InsertProductParams struct {
 	Allergens      []string
 	ExternalSource string
 	ExternalID     string
+	Category       string
 }
 
 func (q *Queries) InsertProduct(ctx context.Context, arg InsertProductParams) (*Product, error) {
@@ -315,6 +317,7 @@ func (q *Queries) InsertProduct(ctx context.Context, arg InsertProductParams) (*
 		arg.Allergens,
 		arg.ExternalSource,
 		arg.ExternalID,
+		arg.Category,
 	)
 	var i Product
 	err := row.Scan(
@@ -335,6 +338,7 @@ func (q *Queries) InsertProduct(ctx context.Context, arg InsertProductParams) (*
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Category,
 	)
 	return &i, err
 }
@@ -555,7 +559,7 @@ func (q *Queries) ListOffers(ctx context.Context, arg ListOffersParams) ([]*Offe
 }
 
 const listProducts = `-- name: ListProducts :many
-SELECT org_id, id, name, description, price_cents, currency, compare_at_cents, media_id, motion_id, sold_out, calories, allergens, external_source, external_id, version, created_at, updated_at FROM products
+SELECT org_id, id, name, description, price_cents, currency, compare_at_cents, media_id, motion_id, sold_out, calories, allergens, external_source, external_id, version, created_at, updated_at, category FROM products
 WHERE org_id = $1
   AND ($2::timestamptz IS NULL OR (updated_at, id) < ($2::timestamptz, $3::text))
 ORDER BY updated_at DESC, id DESC
@@ -601,6 +605,7 @@ func (q *Queries) ListProducts(ctx context.Context, arg ListProductsParams) ([]*
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Category,
 		); err != nil {
 			return nil, err
 		}
@@ -710,7 +715,7 @@ func (q *Queries) LockMenu(ctx context.Context, arg LockMenuParams) (*Menu, erro
 }
 
 const lockProduct = `-- name: LockProduct :one
-SELECT org_id, id, name, description, price_cents, currency, compare_at_cents, media_id, motion_id, sold_out, calories, allergens, external_source, external_id, version, created_at, updated_at FROM products WHERE org_id = $1 AND id = $2 FOR UPDATE
+SELECT org_id, id, name, description, price_cents, currency, compare_at_cents, media_id, motion_id, sold_out, calories, allergens, external_source, external_id, version, created_at, updated_at, category FROM products WHERE org_id = $1 AND id = $2 FOR UPDATE
 `
 
 type LockProductParams struct {
@@ -739,6 +744,7 @@ func (q *Queries) LockProduct(ctx context.Context, arg LockProductParams) (*Prod
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Category,
 	)
 	return &i, err
 }
@@ -785,7 +791,7 @@ func (q *Queries) MenusByIDs(ctx context.Context, arg MenusByIDsParams) ([]*Menu
 }
 
 const productByExternal = `-- name: ProductByExternal :one
-SELECT org_id, id, name, description, price_cents, currency, compare_at_cents, media_id, motion_id, sold_out, calories, allergens, external_source, external_id, version, created_at, updated_at FROM products
+SELECT org_id, id, name, description, price_cents, currency, compare_at_cents, media_id, motion_id, sold_out, calories, allergens, external_source, external_id, version, created_at, updated_at, category FROM products
 WHERE org_id = $1 AND external_source = $2 AND external_id = $3
 `
 
@@ -816,12 +822,13 @@ func (q *Queries) ProductByExternal(ctx context.Context, arg ProductByExternalPa
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Category,
 	)
 	return &i, err
 }
 
 const productsByIDs = `-- name: ProductsByIDs :many
-SELECT org_id, id, name, description, price_cents, currency, compare_at_cents, media_id, motion_id, sold_out, calories, allergens, external_source, external_id, version, created_at, updated_at FROM products WHERE org_id = $1 AND id = ANY($2::text[])
+SELECT org_id, id, name, description, price_cents, currency, compare_at_cents, media_id, motion_id, sold_out, calories, allergens, external_source, external_id, version, created_at, updated_at, category FROM products WHERE org_id = $1 AND id = ANY($2::text[])
 `
 
 type ProductsByIDsParams struct {
@@ -856,6 +863,7 @@ func (q *Queries) ProductsByIDs(ctx context.Context, arg ProductsByIDsParams) ([
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Category,
 		); err != nil {
 			return nil, err
 		}
@@ -1036,10 +1044,10 @@ const updateProduct = `-- name: UpdateProduct :one
 UPDATE products SET
     name = $1, description = $2, price_cents = $3, currency = $4,
     compare_at_cents = $5, media_id = $6, motion_id = $7,
-    sold_out = $8, calories = $9, allergens = $10,
+    sold_out = $8, calories = $9, allergens = $10, category = $11,
     version = version + 1, updated_at = now()
-WHERE org_id = $11 AND id = $12
-RETURNING org_id, id, name, description, price_cents, currency, compare_at_cents, media_id, motion_id, sold_out, calories, allergens, external_source, external_id, version, created_at, updated_at
+WHERE org_id = $12 AND id = $13
+RETURNING org_id, id, name, description, price_cents, currency, compare_at_cents, media_id, motion_id, sold_out, calories, allergens, external_source, external_id, version, created_at, updated_at, category
 `
 
 type UpdateProductParams struct {
@@ -1053,6 +1061,7 @@ type UpdateProductParams struct {
 	SoldOut        bool
 	Calories       *int32
 	Allergens      []string
+	Category       string
 	OrgID          string
 	ID             string
 }
@@ -1069,6 +1078,7 @@ func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) (*
 		arg.SoldOut,
 		arg.Calories,
 		arg.Allergens,
+		arg.Category,
 		arg.OrgID,
 		arg.ID,
 	)
@@ -1091,6 +1101,7 @@ func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) (*
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Category,
 	)
 	return &i, err
 }

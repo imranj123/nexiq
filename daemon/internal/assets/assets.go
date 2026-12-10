@@ -96,6 +96,14 @@ func New(dir string, client *http.Client, budget int64) (*Cache, error) {
 		if !e.Type().IsRegular() || err != nil || info.Size() == 0 ||
 			(!shaName.MatchString(name) && !legacyName.MatchString(name)) {
 			_ = os.RemoveAll(filepath.Join(dir, e.Name()))
+			continue
+		}
+		// Only completed cache entries are shared with the read-only content
+		// group. Partial downloads and all other daemon state remain private.
+		if !strings.HasSuffix(e.Name(), ".part") {
+			if err := os.Chmod(filepath.Join(dir, e.Name()), 0o640); err != nil { //nolint:gosec // G302: completed public media is intentionally read-only to the content group.
+				return nil, err
+			}
 		}
 	}
 	return c, nil
@@ -281,6 +289,12 @@ func (c *Cache) fetch(ctx context.Context, a devicewire.ManifestAsset, key strin
 	if a.SHA256 != nil && hex.EncodeToString(h.Sum(nil)) != key {
 		_ = os.Remove(part)
 		return ErrChecksum
+	}
+	if err := f.Chmod(0o640); err != nil {
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		return err
 	}
 	if err := f.Close(); err != nil {
 		return err

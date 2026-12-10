@@ -31,13 +31,21 @@ import (
 
 // Info describes the screen before any session.
 type Info struct {
-	DeviceID  string `json:"device_id"`
-	Name      string `json:"name"`
-	Board     string `json:"board,omitempty"`
-	Version   string `json:"version"`
-	Claimed   bool   `json:"claimed"`
-	Online    bool   `json:"online"`
-	Provision Status `json:"provision"`
+	DeviceID   string          `json:"device_id"`
+	Recovery   bool            `json:"recovery,omitempty"`
+	Name       string          `json:"name"`
+	Board      string          `json:"board,omitempty"`
+	Version    string          `json:"version"`
+	Claimed    bool            `json:"claimed"`
+	Online     bool            `json:"online"`
+	Provision  Status          `json:"provision"`
+	Management *ManagementInfo `json:"management,omitempty"`
+}
+
+// ManagementInfo is a public challenge, never a management credential.
+type ManagementInfo struct {
+	Required bool   `json:"required"`
+	Nonce    string `json:"nonce,omitempty"`
 }
 
 // Wifi is the network to join.
@@ -50,10 +58,11 @@ type Wifi struct {
 // Request is what the phone provisions. Wifi may be left out when the
 // screen is already online (Ethernet).
 type Request struct {
-	Wifi        *Wifi  `json:"wifi,omitempty"`
-	ClaimIntent string `json:"claim_intent,omitempty"`
-	Timezone    string `json:"timezone,omitempty"`
-	Name        string `json:"name,omitempty"`
+	ManagementToken string `json:"-"`
+	Wifi            *Wifi  `json:"wifi,omitempty"`
+	ClaimIntent     string `json:"claim_intent,omitempty"`
+	Timezone        string `json:"timezone,omitempty"`
+	Name            string `json:"name,omitempty"`
 }
 
 // Provisioning states.
@@ -104,6 +113,10 @@ func Provision(b Backend, req Request) (Status, error) {
 		return Status{}, &OpError{http.StatusUnprocessableEntity, code, detail}
 	}
 	if err := b.Provision(req); err != nil {
+		var refusal *OpError
+		if errors.As(err, &refusal) {
+			return Status{}, refusal
+		}
 		if errors.Is(err, ErrBusy) {
 			return Status{}, &OpError{http.StatusConflict, "busy", "The screen is already connecting."}
 		}
@@ -139,10 +152,11 @@ type Server struct {
 	// (the OTA sideload).
 	extra []route
 
-	mu       sync.Mutex
-	misses   int
-	lockedTo time.Time
-	sessions map[string]time.Time
+	mu         sync.Mutex
+	misses     int
+	lockedTo   time.Time
+	sessions   map[string]time.Time
+	management map[string]string
 }
 
 type route struct {
@@ -157,7 +171,7 @@ func (s *Server) Mount(pattern string, h http.HandlerFunc) {
 
 // New returns a setup API over b.
 func New(b Backend) *Server {
-	return &Server{b: b, now: time.Now, sessions: map[string]time.Time{}}
+	return &Server{b: b, now: time.Now, sessions: map[string]time.Time{}, management: map[string]string{}}
 }
 
 // Reset ends every session and forgets misses (a new PIN is on the TV).
@@ -165,6 +179,7 @@ func (s *Server) Reset() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.misses, s.lockedTo, s.sessions = 0, time.Time{}, map[string]time.Time{}
+	s.management = map[string]string{}
 }
 
 // Active reports whether a phone holds a session that has not expired.
@@ -235,6 +250,7 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 	for t, e := range s.sessions {
 		if !now.Before(e) {
 			delete(s.sessions, t)
+			delete(s.management, t)
 		}
 	}
 	s.sessions[token] = exp
@@ -254,6 +270,29 @@ func (s *Server) authed(next http.HandlerFunc) http.Handler {
 		}
 		next(w, r)
 	})
+}
+
+// GrantManagement upgrades this one setup session only after a separate signed
+// management proof has been verified. The bearer remains inside the daemon.
+func (s *Server) GrantManagement(r *http.Request, bearer string) bool {
+	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if exp, ok := s.sessions[token]; token != "" && ok && s.now().Before(exp) {
+		s.management[token] = bearer
+		return true
+	}
+	return false
+}
+
+func (s *Server) ManagementToken(r *http.Request) string {
+	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if exp, ok := s.sessions[token]; token != "" && ok && s.now().Before(exp) {
+		return s.management[token]
+	}
+	return ""
 }
 
 var intentPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
@@ -312,6 +351,7 @@ func (s *Server) provision(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusBadRequest, "bad_request", "The request is not valid JSON of the expected shape.")
 		return
 	}
+	req.ManagementToken = s.ManagementToken(r)
 	st, err := Provision(s.b, req)
 	if err != nil {
 		opProblem(w, err)

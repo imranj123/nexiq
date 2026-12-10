@@ -1,0 +1,18 @@
+{
+  "name": "Ember",
+  "bg": "#0D0C0B",
+  "panel": "#171514",
+  "panel2": "#1F1C1A",
+  "raise": "#282422",
+  "line": "#2C2826",
+  "line2": "#3E3935",
+  "text": "#F4F0EB",
+  "muted": "#A8A099",
+  "faint": "#6F6862",
+  "accent": "#FF8F57",
+  "accentInk": "#2A1206",
+  "accentSub": "#6E3415",
+  "ok": "#74D196",
+  "warn": "#F3CF5A",
+  "bad": "#F06B7A"
+}

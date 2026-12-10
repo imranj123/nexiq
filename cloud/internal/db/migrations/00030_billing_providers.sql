@@ -1,5 +1,5 @@
 -- +goose Up
--- Billing through payments.lk as well as Stripe (P15, ADR 0019).
+-- Billing through payments.lk as well as Stripe (P15, ADR 0035).
 --
 -- Expand only: the previous release keeps reading and writing the stripe_*
 -- columns and stripe_events, and ignores everything added here. This

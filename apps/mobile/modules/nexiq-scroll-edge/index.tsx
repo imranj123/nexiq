@@ -1,10 +1,11 @@
 import { requireNativeView } from "expo";
 import { StyleSheet } from "react-native";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 
 const NativeView = requireNativeView<{
   subtitle?: string;
   subtitleColor?: string;
+  indicatorColor?: string;
   refreshEnabled?: boolean;
   refreshing?: boolean;
   onRefresh?: () => void;
@@ -28,11 +29,13 @@ export function ScrollEdgeLink({
   refreshing?: boolean;
   onRefresh?: () => void;
 }) {
+  const palette = usePalette();
   return (
     <NativeView
       subtitle={subtitle}
       // Read at render time, so it follows the app's appearance.
       subtitleColor={palette.onSurfaceVariant}
+      indicatorColor={palette.primary}
       refreshEnabled={!!onRefresh}
       refreshing={!!onRefresh && !!refreshing}
       onRefresh={onRefresh}

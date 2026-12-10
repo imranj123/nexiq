@@ -53,7 +53,7 @@ class NexiqBleModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("NexiqBle")
-    Events("found", "notify", "disconnected")
+    Events("found", "notify", "disconnected", "scanError")
 
     Function("state") {
       val adapter = manager?.adapter
@@ -68,6 +68,10 @@ class NexiqBleModule : Module() {
       val scanner = manager?.adapter?.bluetoothLeScanner ?: throw CodedException("ERR_BLE_OFF", "Bluetooth is off", null)
       stopScan()
       val cb = object : ScanCallback() {
+        override fun onScanFailed(errorCode: Int) {
+          if (scanning === this) scanning = null
+          sendEvent("scanError", mapOf("code" to errorCode))
+        }
         override fun onScanResult(callbackType: Int, result: ScanResult) = found(result)
         override fun onBatchScanResults(results: MutableList<ScanResult>) = results.forEach(::found)
       }
@@ -190,15 +194,21 @@ class NexiqBleModule : Module() {
     Function("setNearbyNotifications") { enabled: Boolean ->
       val prefs = Prefs(context)
       prefs.nearbyEnabled = enabled
-      val scanner = manager?.adapter?.bluetoothLeScanner ?: return@Function
+      val scanner = manager?.adapter?.bluetoothLeScanner ?: return@Function false
       val pending = PendingIntent.getBroadcast(
         context, 0, Intent(context, NearbyReceiver::class.java),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
       )
-      scanner.stopScan(pending)
       if (enabled) {
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_POWER).build()
-        scanner.startScan(listOf(ScanFilter.Builder().setServiceUuid(Uuids.SETUP_PARCEL).build()), settings, pending)
+        // Registering the same PendingIntent is idempotent. Never stop an
+        // existing background scan merely because a landing page regained focus.
+        val result = scanner.startScan(listOf(ScanFilter.Builder().setServiceUuid(Uuids.SETUP_PARCEL).build()), settings, pending)
+        // A transient failure does not revoke the user's saved opt-in; resume retries it.
+        result == 0 || result == ScanCallback.SCAN_FAILED_ALREADY_STARTED
+      } else {
+        scanner.stopScan(pending)
+        false
       }
     }
 

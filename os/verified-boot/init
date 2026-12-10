@@ -1,0 +1,131 @@
+#!/bin/sh
+# This file and root.meta must be inside the authenticated FIT initramfs.
+# Never load root hashes or commands from the raw slot/boot partition.
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+export PATH
+set -f
+
+read_metadata() {
+  format= version= hash= salt= blocks= sectors= epoch= floor= seen=
+  while read -r key value extra || [ -n "$key$value$extra" ]; do
+    [ -n "$key" ] && [ -n "$value" ] && [ -z "$extra" ] || return 1
+    case " $seen " in *" $key "*) return 1;; esac
+    seen="$seen $key"
+    case "$key" in
+      FORMAT) format=$value;;
+      OS_VERSION) version=$value;;
+      ROOT_HASH) hash=$value;;
+      ROOT_SALT) salt=$value;;
+      DATA_BLOCKS) blocks=$value;;
+      PAYLOAD_SECTORS) sectors=$value;;
+      SECURITY_EPOCH) epoch=$value;;
+      FLOOR) floor=$value;;
+      *) return 1;;
+    esac
+  done < "$1"
+  [ "$format" = cm5-verified-v1 ] || return 1
+  [ -n "$version" ] && [ "${#version}" -le 64 ] || return 1
+  case "$version" in *[!0-9A-Za-z.+-]*) return 1;; esac
+  [ "${#hash}" = 64 ] && [ "${#salt}" = 64 ] || return 1
+  case "$hash$salt" in *[!0-9a-f]*) return 1;; esac
+  # Bound decimal strings before shell arithmetic; no expressions/octal/overflow.
+  case "$blocks" in ''|0*|*[!0-9]*) return 1;; esac
+  case "$sectors" in ''|0*|*[!0-9]*) return 1;; esac
+  [ "${#blocks}" -le 6 ] && [ "${#sectors}" -le 7 ] || return 1
+  [ "$blocks" -le 262144 ] && [ "$sectors" -le 2162688 ] || return 1
+  [ "$sectors" -ge "$((blocks * 8))" ] && [ "$((sectors % 8))" = 0 ] || return 1
+  # The rollback floor (ADR 0027): an epoch, and where its floor is kept.
+  case "$epoch" in 0) ;; ''|0*|*[!0-9]*) return 1;; esac
+  [ "${#epoch}" -le 7 ] || return 1
+  case "$floor" in none|secure-element) ;; *) return 1;; esac
+}
+
+# Refuses a root older than the floor. With a secure element the floor is its
+# monotonic counter, and a chip that can't be read fails closed: the trusted
+# boot policy then falls back, as for any other failure here.
+check_floor() {
+  [ "$floor" = none ] && return 0
+  mkdir -p /run/nexiq && : >/run/nexiq/secure-element.lock || return 1
+  current=$(nexiq-se counter) || return 1
+  case "$current" in 0) ;; ''|0*|*[!0-9]*) return 1;; esac
+  [ "${#current}" -le 7 ] || return 1
+  [ "$epoch" -ge "$current" ]
+}
+
+select_slot() {
+  slot=
+  for arg in $1; do
+    case "$arg" in
+      rauc.slot=A|rauc.slot=B)
+        [ -z "$slot" ] || return 1
+        slot=${arg#rauc.slot=};;
+      rauc.slot=*) return 1;;
+    esac
+  done
+  case "$slot" in A) part=2;; B) part=3;; *) return 1;; esac
+}
+
+is_block_device() { [ -b "$1" ]; }
+
+find_slot_device() {
+  device=
+  for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    device=$(blkid -t "PARTUUID=0e5f1c2a-0$part" -o device)
+    # Refuse duplicate PARTUUIDs and unexpected/removable controller paths.
+    case "$device" in
+      /dev/mmcblk[0-9]p"$part") is_block_device "$device" && return 0;;
+      '') ;;
+      *) return 1;;
+    esac
+    device=
+    sleep 1
+  done
+  return 1
+}
+
+handoff_root() {
+  for fs in dev proc sys run; do
+    mount --move "/$fs" "/newroot/$fs" || return 1
+  done
+  # switch_root must run as PID1. Failure exits PID1; the required kernel
+  # PANIC_TIMEOUT resets, rather than executing any original-root fallback.
+  exec switch_root /newroot /sbin/init
+}
+
+prepare_root() {
+  # 128 MiB authenticated FIT region, then block-aligned data/hash tree.
+  dmsetup create nexiq-root-payload --readonly \
+    --table "0 $sectors linear $1 262144" || return 1
+  if ! veritysetup open /dev/mapper/nexiq-root-payload nexiq-root \
+    /dev/mapper/nexiq-root-payload "$hash" --no-superblock --format=1 --hash=sha256 \
+    --data-block-size=4096 --hash-block-size=4096 --data-blocks="$blocks" \
+    --hash-offset="$((blocks * 4096))" --salt="$salt" --restart-on-corruption; then
+    dmsetup remove nexiq-root-payload
+    return 1
+  fi
+  if ! mount -t squashfs -o ro /dev/mapper/nexiq-root /newroot; then
+    veritysetup close nexiq-root
+    dmsetup remove nexiq-root-payload
+    return 1
+  fi
+}
+
+fatal() {
+  echo 'NEXIQ: verified root unavailable; restarting for slot recovery' >/dev/console
+  # No shell and no direct squashfs fallback. Boot trials are consumed by
+  # the trusted boot policy before entering this initramfs.
+  while :; do reboot -f; sleep 30; done
+}
+
+# ---- boot ----
+mount -t proc proc /proc || fatal
+mount -t sysfs sysfs /sys || fatal
+mount -t devtmpfs devtmpfs /dev || fatal
+mount -t tmpfs -o mode=0755 tmpfs /run || fatal
+read_metadata /etc/nexiq/root.meta || fatal
+check_floor || fatal
+tr '\000' '\n' </proc/device-tree/compatible | grep -qx 'raspberrypi,5-compute-module' || fatal
+select_slot "$(cat /proc/cmdline)" || fatal
+find_slot_device || fatal
+prepare_root "$device" || fatal
+handoff_root || fatal

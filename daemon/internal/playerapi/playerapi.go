@@ -6,6 +6,7 @@
 package playerapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,7 +16,15 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nexiq/signage/daemon/internal/management"
 	"github.com/nexiq/signage/protocol/devicewire"
+)
+
+// ErrCloudManagedName is returned when a claimed display tries to rename itself.
+var (
+	ErrCloudManagedName = errors.New("rename this display in the NEXIQ app")
+	ErrCloudManagedHome = errors.New("Home preferences are managed by the organization")
+	ErrHomeConflict     = errors.New("home preferences changed")
 )
 
 // SSE event names.
@@ -45,28 +54,65 @@ type Pairing struct {
 
 // State is everything the player shows around the content.
 type State struct {
-	DeviceID      string   `json:"device_id"`
-	Name          string   `json:"name"`
-	Claimed       bool     `json:"claimed"`
-	Org           string   `json:"org,omitempty"`
-	CloudOnline   bool     `json:"cloud_online"`
-	NetworkSSID   string   `json:"network_ssid"`
-	Setup         *Setup   `json:"setup,omitempty"`
-	Pairing       *Pairing `json:"pairing,omitempty"`
-	ClaimRejected string   `json:"claim_rejected,omitempty"`
-	Region        string   `json:"region"`
-	Language      string   `json:"language"`
-	SetupComplete bool     `json:"setup_complete"`
-	Power         string   `json:"power"` // reboot | shutdown | ""
+	DeviceID        string   `json:"device_id"`
+	Name            string   `json:"name"`
+	Claimed         bool     `json:"claimed"`
+	Org             string   `json:"org,omitempty"`
+	CloudOnline     bool     `json:"cloud_online"`
+	NetworkSSID     string   `json:"network_ssid"`
+	Setup           *Setup   `json:"setup,omitempty"`
+	Pairing         *Pairing `json:"pairing,omitempty"`
+	ClaimRejected   string   `json:"claim_rejected,omitempty"`
+	Region          string   `json:"region"`
+	Language        string   `json:"language"`
+	Timezone        string   `json:"timezone,omitempty"`
+	SetupComplete   bool     `json:"setup_complete"`
+	Power           string   `json:"power"` // reboot | shutdown | recovery | factory-reset | ""
+	CanBootRecovery bool     `json:"can_boot_recovery,omitempty"`
+	CanFactoryReset bool     `json:"can_factory_reset,omitempty"`
 	// PowerLow is the supply sagging now (the Pi firmware's under-voltage bit).
 	PowerLow      bool       `json:"power_low,omitempty"`
 	DisplayOn     bool       `json:"display_on"`
 	IdentifyUntil *time.Time `json:"identify_until,omitempty"`
+	IdentifyPort  string     `json:"identify_output,omitempty"`
 	OTA           any        `json:"ota,omitempty"`
 	// BLE is Bluetooth setup as the TV shows it; nil on hardware without it.
 	BLE *BLE `json:"ble,omitempty"`
 	// About is the box, for the TV's Settings > General > About.
 	About *About `json:"about,omitempty"`
+	// Home is how the TV's Home is set up (NEXIQ OS 1's Settings > Home).
+	Home       *Home         `json:"home,omitempty"`
+	Management *Management   `json:"management,omitempty"`
+	LastUpdate *UpdateResult `json:"last_update,omitempty"`
+}
+
+// UpdateResult is the last completed update, separate from the active offer.
+type UpdateResult struct {
+	Phase      string    `json:"phase"`
+	Version    string    `json:"version,omitempty"`
+	FinishedAt time.Time `json:"finished_at"`
+}
+
+// Management exposes UI state, never an authorization bearer or PIN material.
+type Management struct {
+	Required bool `json:"required"`
+	management.Status
+	Challenge *management.Challenge `json:"challenge,omitempty"`
+}
+
+// Home is whether the remote's Home opens Home, and whether Home shows the
+// Now playing card (the top shelf).
+type Home struct {
+	ShowHome     bool     `json:"show_home"`
+	ShowTopShelf bool     `json:"show_top_shelf"`
+	CloudManaged bool     `json:"cloud_managed,omitempty"`
+	Tiles        []string `json:"tiles,omitempty"`
+	Version      int64    `json:"version,omitempty"`
+}
+
+type HomeEdit struct {
+	Version     int64                      `json:"version"`
+	Preferences devicewire.HomePreferences `json:"preferences"`
 }
 
 // About is what the TV's About page lists. Empty fields are unknown.
@@ -75,6 +121,7 @@ type About struct {
 	OSVersion      string     `json:"os_version,omitempty"`
 	DaemonVersion  string     `json:"daemon_version,omitempty"`
 	PlayerVersion  string     `json:"player_version,omitempty"`
+	UptimeSeconds  int64      `json:"uptime_seconds,omitempty"`
 	StorageFreeMB  int64      `json:"storage_free_mb,omitempty"`
 	StorageTotalMB int64      `json:"storage_total_mb,omitempty"`
 	MemoryUsedMB   int64      `json:"memory_used_mb,omitempty"`
@@ -101,7 +148,8 @@ type BLE struct {
 	// Code is the 4 digits to match on the phone, in confirm.
 	Code string `json:"code,omitempty"`
 	// Phone is what the connected phone calls itself.
-	Phone string `json:"phone,omitempty"`
+	Phone string     `json:"phone,omitempty"`
+	Until *time.Time `json:"until,omitempty"`
 }
 
 // Asset is an asset as the player fetches it: from the daemon's cache.
@@ -119,6 +167,7 @@ type Asset struct {
 type Program struct {
 	ManifestVersion int64                                  `json:"manifest_version"`
 	Target          devicewire.Target                      `json:"target"`
+	Outputs         devicewire.OutputAssignments           `json:"outputs,omitempty"`
 	ScheduleID      string                                 `json:"schedule_id,omitempty"`
 	Until           *time.Time                             `json:"until,omitempty"`
 	Playlists       map[string]devicewire.ManifestPlaylist `json:"playlists"`
@@ -139,6 +188,9 @@ type SetupRequest struct {
 	Language string `json:"language"`
 	Name     string `json:"name"`
 	Done     bool   `json:"done"`
+	// ShowHome and ShowTopShelf change Home's preferences when present.
+	ShowHome     *bool `json:"show_home,omitempty"`
+	ShowTopShelf *bool `json:"show_top_shelf,omitempty"`
 }
 
 // Backend is the agent.
@@ -150,7 +202,9 @@ type Backend interface {
 	AssetFile(id string) (string, bool)
 	RecordPlays(events []devicewire.PlayEvent) error
 	FirstFrame()
+	ReportOutputs([]devicewire.OutputStatus)
 	Setup(SetupRequest) error
+	SaveHome(context.Context, HomeEdit) error
 	Power(action string) error
 	OTAChoice(download bool) error
 	// EnterSetup raises the setup network again (someone at the screen asked).
@@ -169,6 +223,8 @@ type event struct {
 type Server struct {
 	b         Backend
 	keepalive time.Duration
+	protected bool
+	redact    bool
 
 	mu   sync.Mutex
 	subs map[chan event]struct{}
@@ -179,9 +235,51 @@ func New(b Backend) *Server {
 	return &Server{b: b, keepalive: 15 * time.Second, subs: map[chan event]struct{}{}}
 }
 
+// NewProtected separates OS 1 management from the loopback content API. Only
+// the private socket's kernel-checked handler can attach Authorized context.
+func NewProtected(b Backend) *Server {
+	s := New(b)
+	s.protected = true
+	s.redact = true
+	return s
+}
+
+// NewSystem keeps the trusted shell's setup codes on its kernel-checked socket.
+func NewSystem(b Backend) *Server { s := NewProtected(b); s.redact = false; return s }
+
+func publicState(state State) State {
+	state.Setup = nil
+	state.Pairing = nil
+	state.BLE = nil
+	return state
+}
+
+func (s *Server) currentState() State {
+	state := s.b.State()
+	if s.redact {
+		return publicState(state)
+	}
+	return state
+}
+
+func (s *Server) allowManagement(w http.ResponseWriter, r *http.Request) bool {
+	if s.protected && !management.Authorized(r.Context()) {
+		http.Error(w, "owner authorization required", http.StatusForbidden)
+		return false
+	}
+	return true
+}
+
 // Publish sends an event to every stream. A stream too slow to keep up is
 // ended; the player reconnects and gets the current state.
 func (s *Server) Publish(name string, v any) {
+	if s.redact && name == EventState {
+		state, ok := v.(State)
+		if !ok {
+			return
+		}
+		v = publicState(state)
+	}
 	data, err := json.Marshal(v)
 	if err != nil {
 		return
@@ -203,6 +301,49 @@ func (s *Server) Streams() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return len(s.subs)
+}
+
+var outputPort = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9-]{0,30}$`)
+
+func validOutputs(outputs []devicewire.OutputStatus) bool {
+	if len(outputs) > 16 {
+		return false
+	}
+	seen := make(map[string]bool, len(outputs))
+	primary := false
+	for _, output := range outputs {
+		if !outputPort.MatchString(output.Port) || seen[output.Port] || (primary && output.Primary) ||
+			len(output.TrialID) > 128 || output.TrialSeconds < 0 || output.TrialSeconds > 15 || len(output.Modes) > 128 || len(output.ActiveMode) > 64 || (!output.Connected && output.ActiveMode != "") {
+			return false
+		}
+		switch output.Playback {
+		case "", "single", "mirrored", "independent":
+		default:
+			return false
+		}
+		switch output.TrialState {
+		case "", "idle", "testing", "kept", "restored", "failed":
+		default:
+			return false
+		}
+		switch output.Worker {
+		case "":
+		case "starting", "presenting", "restarting":
+			if output.ActiveMode == "" {
+				return false
+			}
+		default:
+			return false
+		}
+		for _, mode := range output.Modes {
+			if mode == "" || len(mode) > 64 {
+				return false
+			}
+		}
+		seen[output.Port] = true
+		primary = primary || output.Primary
+	}
+	return true
 }
 
 // Handler routes the API.
@@ -229,8 +370,28 @@ func (s *Server) Handler() http.Handler {
 		http.ServeFile(w, r, path) //nolint:gosec // G703: the path is the cache's own, named by a hash, never by the request
 	})
 	mux.HandleFunc("POST /v1/player/pop", s.pop)
-	mux.HandleFunc("POST /v1/player/frame", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("POST /v1/player/frame", func(w http.ResponseWriter, r *http.Request) {
+		if s.protected && !management.Trusted(r.Context()) {
+			http.Error(w, "Trusted system UI required.", http.StatusForbidden)
+			return
+		}
 		s.b.FirstFrame()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("POST /v1/player/outputs", func(w http.ResponseWriter, r *http.Request) {
+		if !management.Trusted(r.Context()) {
+			http.Error(w, "Trusted system UI required.", http.StatusForbidden)
+			return
+		}
+		var outputs []devicewire.OutputStatus
+		if !readJSON(w, r, &outputs, 32<<10) {
+			return
+		}
+		if !validOutputs(outputs) {
+			http.Error(w, "Invalid display inventory.", http.StatusBadRequest)
+			return
+		}
+		s.b.ReportOutputs(outputs)
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("POST /v1/player/setup", func(w http.ResponseWriter, r *http.Request) {
@@ -242,13 +403,48 @@ func (s *Server) Handler() http.Handler {
 			http.Error(w, "value too long", http.StatusBadRequest)
 			return
 		}
+		firstRun := management.Trusted(r.Context()) && (!s.b.State().SetupComplete || !s.b.State().Claimed) && body.ShowHome == nil && body.ShowTopShelf == nil
+		if !firstRun && !s.allowManagement(w, r) {
+			return
+		}
 		if err := s.b.Setup(body); err != nil {
+			if errors.Is(err, ErrCloudManagedName) || errors.Is(err, ErrCloudManagedHome) {
+				http.Error(w, err.Error(), http.StatusConflict)
+				return
+			}
 			http.Error(w, "could not save settings", http.StatusInternalServerError)
 			return
 		}
 		writeJSON(w, map[string]bool{"ok": true})
 	})
-	mux.HandleFunc("POST /v1/player/network-setup", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("POST /v1/player/home", func(w http.ResponseWriter, r *http.Request) {
+		if !management.Authorized(r.Context()) {
+			http.Error(w, "owner authorization required", http.StatusForbidden)
+			return
+		}
+		var edit HomeEdit
+		if !readJSON(w, r, &edit, 4<<10) {
+			return
+		}
+		if edit.Version <= 0 || !edit.Preferences.Valid() {
+			http.Error(w, "invalid Home preferences", http.StatusBadRequest)
+			return
+		}
+		if err := s.b.SaveHome(r.Context(), edit); err != nil {
+			if errors.Is(err, ErrHomeConflict) {
+				http.Error(w, "Home preferences changed", http.StatusConflict)
+			} else {
+				http.Error(w, "cloud confirmation unavailable", http.StatusServiceUnavailable)
+			}
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("POST /v1/player/network-setup", func(w http.ResponseWriter, r *http.Request) {
+		firstRun := management.Trusted(r.Context()) && (!s.b.State().SetupComplete || !s.b.State().Claimed)
+		if !firstRun && !s.allowManagement(w, r) {
+			return
+		}
 		if err := s.b.EnterSetup(); err != nil {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
@@ -266,6 +462,9 @@ func (s *Server) Handler() http.Handler {
 			http.Error(w, "on must be true or false", http.StatusBadRequest)
 			return
 		}
+		if !*body.On && !s.allowManagement(w, r) {
+			return
+		}
 		if err := s.b.Display(*body.On); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -273,14 +472,40 @@ func (s *Server) Handler() http.Handler {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("POST /v1/player/power", func(w http.ResponseWriter, r *http.Request) {
+		if !s.allowManagement(w, r) {
+			return
+		}
 		var body struct {
-			Action string `json:"action"`
+			Action  string `json:"action"`
+			Confirm string `json:"confirm"`
 		}
 		if !readJSON(w, r, &body, 1<<10) {
 			return
 		}
-		if body.Action != "reboot" && body.Action != "shutdown" {
-			http.Error(w, "action must be reboot or shutdown", http.StatusBadRequest)
+		switch body.Action {
+		case "factory-reset":
+			if !management.Authorized(r.Context()) {
+				http.Error(w, "owner authorization required", http.StatusForbidden)
+				return
+			}
+			if body.Confirm != "erase-display" || !s.b.State().CanFactoryReset {
+				http.Error(w, "reset is unavailable or not confirmed", http.StatusConflict)
+				return
+			}
+		case "recovery":
+			// Recovery always needs owner authority, including on legacy
+			// listeners that allow ordinary power actions.
+			if !management.Authorized(r.Context()) {
+				http.Error(w, "owner authorization required", http.StatusForbidden)
+				return
+			}
+			if !s.b.State().CanBootRecovery {
+				http.Error(w, "recovery is unavailable", http.StatusConflict)
+				return
+			}
+		case "reboot", "shutdown":
+		default:
+			http.Error(w, "unknown power action", http.StatusBadRequest)
 			return
 		}
 		if err := s.b.Power(body.Action); err != nil {
@@ -290,6 +515,9 @@ func (s *Server) Handler() http.Handler {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("POST /v1/player/ota", func(w http.ResponseWriter, r *http.Request) {
+		if !s.allowManagement(w, r) {
+			return
+		}
 		var body struct {
 			Download bool `json:"download"`
 		}
@@ -382,7 +610,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		}
 		return rc.Flush() == nil
 	}
-	for name, v := range map[string]any{EventState: s.b.State(), EventProgram: s.b.Program()} {
+	for name, v := range map[string]any{EventState: s.currentState(), EventProgram: s.b.Program()} {
 		data, _ := json.Marshal(v)
 		if !send(name, data) {
 			return

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/remote_keys.dart';
 import '../theme/tv.dart';
 import 'nexiq_badge.dart';
 
@@ -44,6 +45,7 @@ class TvStage extends StatefulWidget {
     this.onSettings,
     this.forward = true,
     this.initialFocus = 0,
+    this.onFocusChanged,
     this.mark,
     this.titleSize = 40,
     this.titleHeight = 1.15,
@@ -62,6 +64,7 @@ class TvStage extends StatefulWidget {
   final VoidCallback? onSettings;
   final bool forward;
   final int initialFocus;
+  final ValueChanged<int>? onFocusChanged;
 
   /// Right-hand picture. Defaults to the Nexiq mark.
   final Widget? mark;
@@ -80,10 +83,13 @@ class _TvStageState extends State<TvStage> {
   final ScrollController _scroll = ScrollController();
   List<GlobalKey> _keys = [];
   int _focus = 0;
+  late final RemoteKeyHandler _remote;
 
   @override
   void initState() {
     super.initState();
+    _remote = _onRemote;
+    registerRemoteKeys(_remote);
     _focus = _clamped(widget.initialFocus);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _syncFieldFocus();
@@ -110,9 +116,35 @@ class _TvStageState extends State<TvStage> {
 
   @override
   void dispose() {
+    unregisterRemoteKeys(_remote);
     _scope.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  /// The phone remote. The same moves as the keyboard, without a key event:
+  /// an injected key never reaches this list on the Pi.
+  void _onRemote(String name) {
+    if (!mounted) return;
+    final horizontal = widget.axis == Axis.horizontal;
+    final next =
+        horizontal ? name == 'right' || name == 'down' : name == 'down';
+    final prev = horizontal ? name == 'left' || name == 'up' : name == 'up';
+    if (next) {
+      _move(1);
+      return;
+    }
+    if (prev) {
+      _move(-1);
+      return;
+    }
+    if (name == 'ok') {
+      _activate();
+      return;
+    }
+    if (name == 'back' || (!horizontal && name == 'left')) {
+      widget.onBack?.call();
+    }
   }
 
   int get _count => widget.choices.length + (widget.onBack == null ? 0 : 1);
@@ -130,12 +162,14 @@ class _TvStageState extends State<TvStage> {
       _focus = (_focus + delta) % _count;
       if (_focus < 0) _focus += _count;
     });
+    widget.onFocusChanged?.call(_focus);
     _syncFieldFocus();
     _reveal();
   }
 
   void _focusAt(int index) {
     setState(() => _focus = _clamped(index));
+    widget.onFocusChanged?.call(_focus);
     _syncFieldFocus();
     _reveal();
   }
@@ -185,6 +219,10 @@ class _TvStageState extends State<TvStage> {
       return KeyEventResult.ignored;
     }
     final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.settings && widget.onSettings != null) {
+      widget.onSettings!();
+      return KeyEventResult.handled;
+    }
     final horizontal = widget.axis == Axis.horizontal;
     final next = horizontal
         ? key == LogicalKeyboardKey.arrowRight ||
@@ -478,7 +516,7 @@ class _ChoiceView extends StatelessWidget {
   }
 
   Widget _label(BuildContext context) {
-    if (choice.isField && focused) {
+    if (choice.isField) {
       return SizedBox(
         width: 280,
         child: TextField(

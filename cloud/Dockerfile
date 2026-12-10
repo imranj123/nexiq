@@ -1,14 +1,16 @@
 # syntax=docker/dockerfile:1.7
 # The NEXIQ cloud image: one binary (api, gateway, worker, migrate) with the
 # admin web app embedded, plus nexiqctl; and the media worker's image (the
-# media-worker target, with ffmpeg). Build from the repository root:
+# media-worker target, with ffmpeg). Author: Arshad Aiyoob
+# https://github.com/arshadaiyoob
+# Build from the repository root:
 #
 #   docker build -f cloud/Dockerfile --build-arg VERSION=v1.2.3 -t nexiq-cloud .
 #
 # Multi-arch builds need no emulation: the Node and Go stages run on the build
 # platform and cross-compile, and the final stage only copies files.
 #   docker buildx build --platform linux/amd64,linux/arm64 -f cloud/Dockerfile .
-ARG GO_VERSION=1.26.8
+ARG GO_VERSION=1.26.11
 ARG NODE_VERSION=22.22
 
 FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-bookworm-slim AS admin

@@ -1,5 +1,7 @@
 # NEXIQ — agent guide
 
+Author: Arshad Aiyoob · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
 The whole repository works to [agent-skills](https://github.com/addyosmani/agent-skills): a set of
 engineering workflows, from spec to ship. In Claude Code the plugin is enabled in
 `.claude/settings.json` (`agent-skills@addy-agent-skills`), so opening the repo offers to install it.
@@ -25,8 +27,11 @@ warranted, keep changes small, and verify before saying something works.
 Area guides are more specific, and win where they differ:
 - `apps/mobile/AGENTS.md`: platform-native UI, the kit, Expo SDK 58, lessons from device testing;
 - `player/AGENTS.md`: drawing on a Pi 3, video, the TV's words;
+- `shell/AGENTS.md`: NEXIQ OS 1's system interface in C++ (building, writing code, shader precision),
+  and `shell/PREVIEW.md` for seeing a screen without a TV;
 - `os/AGENTS.md`: builds and updates, reading a Pi's log, what the hardware taught us;
-- `apps/admin/AGENTS.md`: CSP, generated clients, telemetry.
+- `apps/admin/AGENTS.md`: CSP, generated clients, telemetry;
+- `apps/flasher/AGENTS.md`: the desktop flasher (Tauri, Lime), disk safety rules.
 
 Claude Code reads each folder's `CLAUDE.md`, which points at its `AGENTS.md`; Cursor and other agents
 read the `AGENTS.md` files directly. Keep them the one place these rules live.
@@ -38,7 +43,9 @@ read the `AGENTS.md` files directly. Keep them the one place these rules live.
 | `cloud/` | `go test ./...` and golangci-lint. After schema or API changes, regenerate sqlc, the OpenAPI spec and the clients |
 | `daemon/` | `go test ./...` and `GOOS=linux golangci-lint run ./...`, with `go mod vendor` after dependency changes (`internal/sdnotify` fails on macOS only) |
 | `apps/admin/` | `npx tsc -b`, `npx eslint`, `npx vitest run`, `npx prettier --check` |
+| `apps/flasher/` | `npx tsc -b`, `npx vitest run`, the Lime lint, and in `src-tauri/`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` |
 | `apps/mobile/` | `npx tsc --noEmit`, `npm test -- --ci`, `node scripts/check-palette-scope.mjs`, and a device run for Compose or SwiftUI changes |
 | `player/` | `flutter analyze` and `flutter test` (goldens are rendered on amd64) |
+| `shell/` | `cmake --workflow dev` (Mac) and `cmake --workflow test` in `shell/docker` (Linux, headless, ASan/UBSan); `clang-format` |
 | `os/` | `os/tests/run-all.sh`. Regenerate defconfigs with `NEXIQ_PLATFORM=linux/amd64 os/docker/gen-defconfigs.sh` |
-| `protocol/` | Additive changes only, each with a fixture and schema (`protocol/README.md`) |
+| `protocol/` | Additive changes only, each with a fixture and schema (`protocol/README.md`); `shell-preview/` is checked by the shell's tests |

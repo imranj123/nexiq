@@ -1,0 +1,57 @@
+name: Flasher
+on:
+  pull_request:
+    paths: ['apps/flasher/**', '.github/workflows/flasher.yml']
+  push:
+    branches: [main]
+    paths: ['apps/flasher/**', '.github/workflows/flasher.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: flasher-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # The two platforms the flasher ships on (ADR 0033). Windows is only built and tested here.
+        os: [macos-15, windows-2022]
+    defaults:
+      run:
+        working-directory: apps/flasher
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/flasher/package-lock.json
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal -c clippy -c rustfmt && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            apps/flasher/src-tauri/target
+          key: flasher-${{ matrix.os }}-${{ hashFiles('apps/flasher/src-tauri/Cargo.lock') }}
+      - run: npm ci
+      - name: UI types, tests and Lime lint
+        run: |
+          npx tsc -b
+          npx vitest run
+          npx eslint -c lime.eslint.config.mjs src/App.tsx src/main.tsx src/screens src/components/app
+      - name: Rust format, lint and tests
+        working-directory: apps/flasher/src-tauri
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+      - name: Build the app
+        run: npx tauri build --debug --no-bundle

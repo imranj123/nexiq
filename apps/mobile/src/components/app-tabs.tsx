@@ -1,7 +1,7 @@
 import { Tabs, useRouter } from "expo-router";
 import { MaterialTabBar } from "@/components/material-tab-bar";
-import { haptics } from "@/lib/haptics";
-import { palette } from "@/theme/material";
+import { haptic } from "@/lib/haptics";
+import { usePalette } from "@/theme/use-palette";
 
 /**
  * Android and web. Android draws the tab bar with Jetpack Compose's Material 3
@@ -9,6 +9,7 @@ import { palette } from "@/theme/material";
  * Every tab is a stack that owns its header, so the tabs navigator shows none.
  */
 export function AppTabs() {
+  const palette = usePalette();
   const router = useRouter();
   return (
     <Tabs
@@ -19,8 +20,6 @@ export function AppTabs() {
         // Material's tab change: the new tab fades in with a short shift.
         animation: "shift",
       }}
-      // A tick as the tab changes, as Android's own navigation bar gives.
-      screenListeners={{ tabPress: () => haptics.select() }}
     >
       <Tabs.Screen name="(fleet)" options={{ title: "Fleet" }} />
       {/* Setup is an action, not a place: it opens the Add Screen sheet over
@@ -31,6 +30,7 @@ export function AppTabs() {
         listeners={{
           tabPress: (event) => {
             event.preventDefault();
+            haptic();
             router.push("/(app)/add-screen");
           },
         }}

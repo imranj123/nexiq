@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react";
 import * as SecureStore from "expo-secure-store";
 import { Appearance, Platform } from "react-native";
 
@@ -20,6 +21,11 @@ const CHOICES: readonly AppearanceChoice[] = ["system", "light", "dark"];
 let choice: AppearanceChoice = "system";
 
 const listeners = new Set<() => void>();
+
+/** A subscribed snapshot, so React Compiler never caches a stale preference. */
+export function useAppearanceChoice(): AppearanceChoice {
+  return useSyncExternalStore(onAppearanceChoiceChange, appearanceChoice, appearanceChoice);
+}
 
 export function appearanceChoice(): AppearanceChoice {
   return choice;
@@ -64,7 +70,7 @@ export async function setAppearanceChoice(next: AppearanceChoice): Promise<void>
 /**
  * Notified whenever the choice changes. `useSystemPalette` uses this so a
  * manual switch and a system switch travel the same path — re-read the
- * palette, bump the revision, remount the navigator.
+ * palette and notify mounted routes through the revision context.
  */
 export function onAppearanceChoiceChange(listener: () => void): () => void {
   listeners.add(listener);

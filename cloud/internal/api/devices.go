@@ -13,6 +13,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/nexiq/signage/cloud/internal/authz"
 	"github.com/nexiq/signage/cloud/internal/billing"
 	"github.com/nexiq/signage/cloud/internal/devicebus"
 	"github.com/nexiq/signage/cloud/internal/ota"
@@ -35,6 +36,7 @@ type deviceOutput struct{ Body Device }
 type claimInput struct{ Body ClaimRequest }
 
 type devicePatchInput struct {
+	IfMatch
 	ID   string `path:"id" maxLength:"128" doc:"The screen's id."`
 	Body DevicePatch
 }
@@ -61,7 +63,7 @@ func (s *server) registerDevices(api huma.API) {
 	huma.Register(api, operation("get-device", http.MethodGet, "/v1/devices/{id}",
 		"Get a screen", "devices", withErrors(http.StatusNotFound)), s.getDevice)
 	huma.Register(api, operation("update-device", http.MethodPatch, "/v1/devices/{id}",
-		"Change a screen", "devices", withErrors(http.StatusNotFound)), s.updateDevice)
+		"Change a screen", "devices", withErrors(http.StatusNotFound, http.StatusPreconditionFailed)), s.updateDevice)
 	huma.Register(api, operation("delete-device", http.MethodDelete, "/v1/devices/{id}",
 		"Return a screen to inventory", "devices",
 		withStatus(http.StatusNoContent), withErrors(http.StatusNotFound)), s.deleteDevice)
@@ -70,7 +72,7 @@ func (s *server) registerDevices(api huma.API) {
 		withErrors(http.StatusNotFound)), s.rebootDevice)
 	huma.Register(api, operation("command-device", http.MethodPost, "/v1/devices/{id}/commands",
 		"Send a screen a command", "devices", withStatus(http.StatusAccepted),
-		withErrors(http.StatusNotFound)), s.commandDevice)
+		withErrors(http.StatusNotFound, http.StatusConflict)), s.commandDevice)
 	huma.Register(api, operation("change-device-wifi", http.MethodPost, "/v1/devices/{id}/wifi",
 		"Move a screen to another Wi-Fi network", "devices", withStatus(http.StatusAccepted),
 		withErrors(http.StatusNotFound, http.StatusConflict),
@@ -255,6 +257,26 @@ func (s *server) getDevice(ctx context.Context, in *deviceIDPath) (*deviceOutput
 
 func (s *server) updateDevice(ctx context.Context, in *devicePatchInput) (*deviceOutput, error) {
 	b := in.Body
+	if b.HomePreferences.Set && !authz.AtLeast(caller(ctx).Role(), store.RoleAdmin) {
+		return nil, huma.Error403Forbidden("Only an owner or administrator can manage Home preferences")
+	}
+	if b.OutputAssignments.Set && !authz.AtLeast(caller(ctx).Role(), store.RoleAdmin) {
+		return nil, huma.Error403Forbidden("Only an owner or administrator can assign HDMI outputs")
+	}
+	var outputs devicewire.OutputAssignments
+	if b.OutputAssignments.Set && !b.OutputAssignments.Null {
+		outputs = b.OutputAssignments.Value
+		if !outputs.Valid() {
+			return nil, huma.Error422UnprocessableEntity("Assign up to two physical HDMI ports to a published playlist, layout or no content.")
+		}
+	}
+	var home *devicewire.HomePreferences
+	if b.HomePreferences.Set && !b.HomePreferences.Null {
+		home = &b.HomePreferences.Value
+		if !home.Valid() {
+			return nil, huma.Error422UnprocessableEntity("Home tiles must be unique supported tiles and include settings")
+		}
+	}
 	if b.Name != nil {
 		name := strings.TrimSpace(*b.Name)
 		if name == "" {
@@ -271,23 +293,53 @@ func (s *server) updateDevice(ctx context.Context, in *devicePatchInput) (*devic
 			}
 		}
 	}
-	if _, err := s.visibleDevice(ctx, in.ID); err != nil {
+	current, err := s.visibleDevice(ctx, in.ID)
+	if err != nil {
 		return nil, err
+	}
+	if len(outputs) > 0 && !slices.Contains(current.Capabilities, "outputs.independent") {
+		return nil, huma.Error422UnprocessableEntity("This screen does not support independent HDMI assignments.")
 	}
 	if b.WorkspaceID.Set && !inScope(ctx, b.WorkspaceID.Value) {
 		return nil, outOfScope()
 	}
+	var expected, outputsExpected *int64
+	if b.OutputAssignments.Set && in.IfMatch.IfMatch != "" {
+		if b.HomePreferences.Set {
+			return nil, huma.Error422UnprocessableEntity("Save Home preferences and HDMI assignments separately when using If-Match.")
+		}
+		if err := in.check(current.OutputAssignmentsVersion); err != nil {
+			return nil, err
+		}
+		outputsExpected = &current.OutputAssignmentsVersion
+	}
+	if b.HomePreferences.Set && in.IfMatch.IfMatch != "" {
+		if err := in.check(current.HomePreferencesVersion); err != nil {
+			return nil, err
+		}
+		expected = &current.HomePreferencesVersion
+	}
 	dev, err := s.store.UpdateDevice(ctx, orgID(ctx), in.ID, store.DevicePatch{
-		Name:        b.Name,
-		WorkspaceID: optionalID(b.WorkspaceID),
-		PlaylistID:  optionalID(b.PlaylistID),
-		LayoutID:    optionalID(b.LayoutID),
-		GroupID:     optionalID(b.GroupID),
-		Tags:        b.Tags,
+		Name:            b.Name,
+		WorkspaceID:     optionalID(b.WorkspaceID),
+		PlaylistID:      optionalID(b.PlaylistID),
+		LayoutID:        optionalID(b.LayoutID),
+		GroupID:         optionalID(b.GroupID),
+		Tags:            b.Tags,
+		HomeSet:         b.HomePreferences.Set,
+		HomePreferences: home,
+		HomeExpected:    expected,
+		OutputsSet:      b.OutputAssignments.Set,
+		Outputs:         outputs,
+		OutputsExpected: outputsExpected,
 	})
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		return nil, notFound("The screen")
+	case errors.Is(err, store.ErrHomeVersionConflict):
+		return nil, problem(http.StatusPreconditionFailed, CodeVersionConflict, "Home preferences changed. Reload and try again.")
+	case errors.Is(err, store.ErrOutputsVersionConflict):
+		return nil, problem(http.StatusPreconditionFailed, CodeVersionConflict, "HDMI assignments changed. Reload and try again.")
 	case errors.Is(err, store.ErrInvalidReference):
 		return nil, problem(http.StatusBadRequest, CodeInvalidReference,
 			"A workspace, playlist, layout or group it names does not exist in this organization.")
@@ -296,7 +348,7 @@ func (s *server) updateDevice(ctx context.Context, in *devicePatchInput) (*devic
 	}
 	// Its name, what it shows and its group (whose schedules reach it) are
 	// all in its manifest.
-	if b.Name != nil || b.PlaylistID.Set || b.LayoutID.Set || b.GroupID.Set {
+	if b.Name != nil || b.PlaylistID.Set || b.LayoutID.Set || b.GroupID.Set || b.HomePreferences.Set || b.OutputAssignments.Set {
 		s.push.PushAssignment(ctx, dev)
 	}
 	return &deviceOutput{Body: toDevice(dev)}, nil
@@ -340,16 +392,52 @@ const defaultCommandTTL = 5 * time.Minute
 // ever come from the server. 202 means queued: the screen takes it now if
 // it is connected, else when it connects before the command expires.
 func (s *server) command(ctx context.Context, id string, c CommandCreate) (*commandOutput, error) {
-	if _, err := s.visibleDevice(ctx, id); err != nil {
+	device, err := s.visibleDevice(ctx, id)
+	if err != nil {
 		return nil, err
+	}
+	if c.Args != nil && c.Args.Output != "" {
+		supported := c.Name == devicewire.CommandDisplayMode || (c.Name == devicewire.CommandIdentify && slices.Contains(device.Capabilities, "identify.output")) ||
+			(c.Name == devicewire.CommandKey && slices.Contains(device.Capabilities, "outputs.independent"))
+		if !supported {
+			return nil, huma.Error422UnprocessableEntity("This screen or action does not support targeting an HDMI output.")
+		}
+	}
+	// Recovery interrupts service; only an organization admin/owner may ask.
+	if (c.Name == devicewire.CommandBootRecovery || c.Name == devicewire.CommandFactoryReset || c.Name == devicewire.CommandDisplayMode) && !authz.AtLeast(caller(ctx).Role(), store.RoleAdmin) {
+		return nil, huma.Error403Forbidden("Recovery requires an organization admin.")
 	}
 	// Frozen for non-payment: a screen can still be rebooted or found.
 	if d := caller(ctx).Dunning(); d >= billing.Frozen &&
-		c.Name != devicewire.CommandReboot && c.Name != devicewire.CommandIdentify {
+		c.Name != devicewire.CommandReboot && c.Name != devicewire.CommandBootRecovery && c.Name != devicewire.CommandIdentify {
 		return nil, problem(http.StatusPaymentRequired, CodePaymentRequired, unpaidDetail(d))
 	}
 	var args []byte
 	switch c.Name {
+	case devicewire.CommandFactoryReset:
+		if c.Args == nil || c.Args.Confirm != "erase-display" {
+			return nil, huma.Error422UnprocessableEntity("Factory reset requires explicit confirmation.")
+		}
+		args, _ = json.Marshal(map[string]string{"confirm": "erase-display"})
+	case devicewire.CommandDisplayMode:
+		if c.Args == nil {
+			return nil, huma.Error422UnprocessableEntity("A display operation is required.")
+		}
+		q := devicewire.DisplayModeRequest{Action: c.Args.Action, Output: c.Args.Output, Mode: c.Args.Mode, TrialID: c.Args.TrialID}
+		switch q.Action {
+		case "test":
+			if q.Output == "" || q.Mode == "" {
+				return nil, huma.Error422UnprocessableEntity("Choose a physical output and supported mode.")
+			}
+		case "keep", "revert":
+			if q.TrialID == "" {
+				return nil, huma.Error422UnprocessableEntity("The original mode trial is required.")
+			}
+		case "mirror", "single":
+		default:
+			return nil, huma.Error422UnprocessableEntity("Unknown display operation.")
+		}
+		args, _ = json.Marshal(q)
 	case devicewire.CommandDisplayPower:
 		if c.Args == nil || c.Args.On == nil {
 			return nil, huma.Error422UnprocessableEntity("validation failed",
@@ -357,11 +445,17 @@ func (s *server) command(ctx context.Context, id string, c CommandCreate) (*comm
 		}
 		args, _ = json.Marshal(map[string]bool{"on": *c.Args.On})
 	case devicewire.CommandIdentify:
-		secs := 4
+		request := struct {
+			Seconds int    `json:"seconds"`
+			Output  string `json:"output,omitempty"`
+		}{Seconds: 4}
 		if c.Args != nil && c.Args.Seconds > 0 {
-			secs = c.Args.Seconds
+			request.Seconds = c.Args.Seconds
 		}
-		args, _ = json.Marshal(map[string]int{"seconds": secs})
+		if c.Args != nil {
+			request.Output = c.Args.Output
+		}
+		args, _ = json.Marshal(request)
 	case devicewire.CommandKey:
 		key := ""
 		if c.Args != nil {
@@ -373,7 +467,11 @@ func (s *server) command(ctx context.Context, id string, c CommandCreate) (*comm
 			return nil, huma.Error422UnprocessableEntity("validation failed",
 				&huma.ErrorDetail{Message: "key needs args.key", Location: "body.args.key"})
 		}
-		args, _ = json.Marshal(map[string]string{"key": key})
+		payload := map[string]string{"key": key}
+		if c.Args.Output != "" {
+			payload["output"] = c.Args.Output
+		}
+		args, _ = json.Marshal(payload)
 	}
 	ttl := defaultCommandTTL
 	if c.TTLSeconds > 0 {
@@ -383,6 +481,31 @@ func (s *server) command(ctx context.Context, id string, c CommandCreate) (*comm
 	if u := caller(ctx).User(); u != nil {
 		by = u.ID
 	}
+	if c.Name == devicewire.CommandKey || c.Name == devicewire.CommandDisplayMode {
+		if s.link == nil {
+			return nil, huma.Error409Conflict("The screen is offline. Remote keys are live-only.")
+		}
+		online, err := s.link.Online(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if !online {
+			return nil, huma.Error409Conflict("The screen is offline. Remote keys are live-only.")
+		}
+		cmd, err := s.store.CreateLiveCommand(ctx, orgID(ctx), id, c.Name, args, 2*time.Second, by)
+		if err != nil {
+			return nil, err
+		}
+		err = s.link.Deliver(ctx, id, devicewire.TypeCommand, devicewire.Command{
+			CommandID: cmd.ID, Name: cmd.Name, Args: cmd.Args, ExpiresAt: cmd.ExpiresAt.UTC(),
+		})
+		if err != nil {
+			_ = s.store.CompleteCommand(context.WithoutCancel(ctx), id, cmd.ID, store.CommandFailed, "Live delivery failed; input will not be replayed", nil)
+			return nil, huma.Error409Conflict("The screen didn't receive this key. Try again while connected.")
+		}
+		return &commandOutput{Body: toDeviceCommand(cmd)}, nil
+	}
+
 	cmd, err := s.store.QueueCommand(ctx, orgID(ctx), id, c.Name, args, ttl, by)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, notFound("The screen")
@@ -416,8 +539,8 @@ func (s *server) listDeviceCommands(ctx context.Context, in *deviceIDPath) (*com
 
 func toDeviceCommand(c *store.DeviceCommand) DeviceCommand {
 	args := c.Args
-	if string(args) == "{}" || c.Name == devicewire.CommandWifi {
-		args = nil // sealed credentials stay between the phone and the screen
+	if string(args) == "{}" || c.Name == devicewire.CommandWifi || c.Name == devicewire.CommandManagementApprove {
+		args = nil // sealed credentials and signed approvals stay between the phone and the screen
 	}
 	return DeviceCommand{
 		ID: c.ID, DeviceID: c.DeviceID, Name: c.Name, Args: args, Status: c.Status, Error: c.Error,
@@ -434,20 +557,24 @@ func optionalID(n Nullable[string]) store.OptionalID {
 
 func toDevice(d *store.Device) Device {
 	out := Device{
-		ID:           d.ID,
-		Name:         d.Name,
-		Model:        d.Model,
-		Serial:       d.Serial,
-		Status:       d.Status,
-		Online:       d.Online,
-		WorkspaceID:  nonEmpty(d.WorkspaceID),
-		PlaylistID:   nonEmpty(d.PlaylistID),
-		LayoutID:     nonEmpty(d.LayoutID),
-		GroupID:      nonEmpty(d.GroupID),
-		Tags:         d.Tags,
-		Capabilities: d.Capabilities,
-		Telemetry:    d.Telemetry,
-		CreatedAt:    d.CreatedAt.UTC().Format(time.RFC3339),
+		ID:                       d.ID,
+		Name:                     d.Name,
+		Model:                    d.Model,
+		Serial:                   d.Serial,
+		Status:                   d.Status,
+		Online:                   d.Online,
+		WorkspaceID:              nonEmpty(d.WorkspaceID),
+		PlaylistID:               nonEmpty(d.PlaylistID),
+		LayoutID:                 nonEmpty(d.LayoutID),
+		GroupID:                  nonEmpty(d.GroupID),
+		Tags:                     d.Tags,
+		Capabilities:             d.Capabilities,
+		Telemetry:                d.Telemetry,
+		CreatedAt:                d.CreatedAt.UTC().Format(time.RFC3339),
+		HomePreferences:          d.HomePreferences,
+		HomePreferencesVersion:   &d.HomePreferencesVersion,
+		OutputAssignments:        d.OutputAssignments,
+		OutputAssignmentsVersion: &d.OutputAssignmentsVersion,
 
 		Board: d.Board, ManifestVersion: d.ManifestVersion, SealingKey: d.SealingKey,
 		AppliedManifestVersion: d.AppliedManifestVersion, ManifestStatus: d.ManifestStatus,

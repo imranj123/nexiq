@@ -6,6 +6,15 @@
 usr/bin/busybox
 # nexiqd, static: keeps the unit on the cloud under its own identity.
 usr/bin/nexiqd
+# OS 1 can run its recovery view independently of either installed slot.
+optional: usr/bin/nexiq-shell usr/share/nexiq-shell/theme.json usr/share/nexiq-shell/brand/mark.png usr/share/nexiq-shell/fonts/Inter-*.otf usr/share/nexiq-shell/fonts/LICENSE-Inter.txt usr/share/nexiq-shell/icons usr/lib/dri/*_dri.so
+# Mesa loads this backend at runtime, so the ELF dependency walk cannot find it.
+optional: usr/lib/gbm/dri_gbm.so
+modules: vc4 v3d i2c-bcm2835 i2c-brcmstb
+# The VC4 HDMI bind also needs the platform HDMI codec driver.
+modules: snd-soc-hdmi-codec
+optional: usr/bin/nexiq-se usr/lib/nexiq/identity.env
+optional: usr/bin/nexiq-board-secret usr/sbin/cryptsetup usr/lib/nexiq/data-security.env usr/lib/nexiq/data-key.sh usr/lib/nexiq/unlock-data.sh usr/lib/nexiq/recreate-encrypted-data.sh
 # rauc and what its U-Boot backend runs, with the unit's update config and
 # keyring: a bundle installs here exactly as it would from a slot.
 usr/bin/rauc
@@ -15,6 +24,8 @@ etc/fw_env.config
 etc/rauc/system.conf
 etc/rauc/keyring.pem
 usr/lib/nexiq/rauc-post-install
+usr/lib/nexiq/recovery-recreate-data.sh
+usr/sbin/mkfs.ext4
 # Networking: Wi-Fi from the unit's saved NetworkManager profile, and DHCP.
 usr/bin/wpa_supplicant
 usr/share/udhcpc/default.script
@@ -23,6 +34,7 @@ usr/bin/kmod
 # Which cloud, which board, which flavour, and a floor for the clock.
 usr/lib/nexiq/channel.env
 usr/lib/os-release
+optional: usr/lib/nexiq/developer.enabled
 usr/lib/clock-epoch
 etc/ssl/certs/ca-certificates.crt
 
@@ -31,6 +43,14 @@ optional: lib/firmware/brcm lib/firmware/cypress
 
 # Wi-Fi and USB Ethernet on the Pis, and USB sticks: whichever of these the
 # kernel builds as modules (the rest are built in or absent).
-modules: brcmfmac lan78xx smsc95xx usb-storage uas vfat exfat nls_cp437 nls_iso8859_1
+modules: brcmfmac lan78xx smsc95xx usb-storage uas usbhid vfat exfat nls_cp437 nls_iso8859_1
 
-applets: sh ash mount umount mkdir cat sed grep sleep ls echo date stat udhcpc ip setsid reboot sync cp rm ln head tr cut awk basename dirname readlink test [ printf true false ps kill dmesg uname hostname mknod blkid
+applets: sh ash mount umount mkdir cat sed grep sleep ls echo date stat udhcpc ip setsid reboot sync cp rm ln head tr cut awk basename dirname readlink test [ printf true false ps kill dmesg uname hostname mknod blkid flock mountpoint watchdog wc mktemp chmod id
+
+# Recovery Wi-Fi setup uses the existing encrypted BLE protocol and nmcli.
+# Bring-up/boot-only images without these can still repair over Ethernet/USB.
+optional: usr/bin/dbus-daemon usr/bin/dbus-uuidgen etc/dbus-1 usr/share/dbus-1
+optional: usr/bin/nmcli usr/sbin/NetworkManager usr/lib/NetworkManager usr/lib/bluetooth/bluetoothd usr/libexec/bluetooth/bluetoothd
+optional: etc/passwd etc/group usr/lib/bluetooth etc/bluetooth
+modules: bluetooth hci_uart btbcm rfkill
+modules: i2c-dev

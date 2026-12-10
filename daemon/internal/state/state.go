@@ -53,6 +53,13 @@ type State struct {
 	// by its organization's phones (protocol/ble-setup.md).
 	BLEBeaconKey string `json:"ble_beacon_key,omitempty"` // base64: keeps State comparable
 	BLEOwner     bool   `json:"ble_owner,omitempty"`
+	// HideHome and HideTopShelf are Home's preferences on the TV (shown
+	// unless set), kept as "hide" so a state from before them means shown.
+	HideHome     bool `json:"hide_home,omitempty"`
+	HideTopShelf bool `json:"hide_top_shelf,omitempty"`
+	// ManagedHome caches the last authoritative Home preferences for offline use.
+	ManagedHome string `json:"managed_home,omitempty"`
+	HomeVersion int64  `json:"home_version,omitempty"`
 }
 
 // Defaults is the state of a device fresh from the factory.

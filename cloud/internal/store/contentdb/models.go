@@ -89,42 +89,46 @@ type ClaimIntent struct {
 }
 
 type Device struct {
-	ID                     string
-	OrgID                  *string
-	WorkspaceID            *string
-	Serial                 string
-	Model                  string
-	Name                   string
-	Status                 string
-	GroupID                *string
-	PlaylistID             *string
-	LayoutID               *string
-	Tags                   []string
-	Capabilities           []string
-	Telemetry              json.RawMessage
-	LastSeen               *time.Time
-	RegisteredBy           *string
-	CreatedAt              time.Time
-	ActivatedAt            *time.Time
-	PublicKey              []byte
-	Board                  string
-	EnrolledAt             *time.Time
-	Timezone               string
-	Versions               json.RawMessage
-	Slot                   string
-	ManifestEtag           string
-	ManifestVersion        int64
-	AppliedManifestVersion int64
-	ManifestStatus         string
-	PopAckedSeq            int64
-	SessionEpoch           int64
-	LastBootID             string
-	CloneStrikes           int32
-	CloneStrikeAt          *time.Time
-	CloneSuspectedAt       *time.Time
-	Compatible             string
-	ManifestChangedAt      *time.Time
-	SealingKey             string
+	ID                       string
+	OrgID                    *string
+	WorkspaceID              *string
+	Serial                   string
+	Model                    string
+	Name                     string
+	Status                   string
+	GroupID                  *string
+	PlaylistID               *string
+	LayoutID                 *string
+	Tags                     []string
+	Capabilities             []string
+	Telemetry                json.RawMessage
+	LastSeen                 *time.Time
+	RegisteredBy             *string
+	CreatedAt                time.Time
+	ActivatedAt              *time.Time
+	PublicKey                []byte
+	Board                    string
+	EnrolledAt               *time.Time
+	Timezone                 string
+	Versions                 json.RawMessage
+	Slot                     string
+	ManifestEtag             string
+	ManifestVersion          int64
+	AppliedManifestVersion   int64
+	ManifestStatus           string
+	PopAckedSeq              int64
+	SessionEpoch             int64
+	LastBootID               string
+	CloneStrikes             int32
+	CloneStrikeAt            *time.Time
+	CloneSuspectedAt         *time.Time
+	Compatible               string
+	ManifestChangedAt        *time.Time
+	SealingKey               string
+	HomePreferences          json.RawMessage
+	HomePreferencesVersion   int64
+	OutputAssignments        json.RawMessage
+	OutputAssignmentsVersion int64
 }
 
 type DeviceCommand struct {
@@ -162,6 +166,7 @@ type DeviceOutbox struct {
 	ClaimedBy   *string
 	DeliveredAt *time.Time
 	FailedAt    *time.Time
+	SessionID   *string
 }
 
 type DevicePairing struct {
@@ -454,22 +459,24 @@ type Organization struct {
 }
 
 type OsRelease struct {
-	ID           string
-	Version      string
-	Compatible   string
-	Channel      string
-	Status       string
-	BundleKey    string
-	UploadID     *string
-	Sha256       *string
-	Size         *int64
-	DeclaredSize int64
-	Notes        string
-	Error        *string
-	CreatedBy    *string
-	CreatedAt    time.Time
-	ReadyAt      *time.Time
-	YankedAt     *time.Time
+	ID               string
+	Version          string
+	Compatible       string
+	Channel          string
+	Status           string
+	BundleKey        string
+	UploadID         *string
+	Sha256           *string
+	Size             *int64
+	DeclaredSize     int64
+	Notes            string
+	Error            *string
+	CreatedBy        *string
+	CreatedAt        time.Time
+	ReadyAt          *time.Time
+	YankedAt         *time.Time
+	RescueApprovedAt *time.Time
+	RescueApprovedBy *string
 }
 
 type OtaAttempt struct {
@@ -488,6 +495,14 @@ type OtaAttempt struct {
 	UpdatedAt   time.Time
 	FinishedAt  *time.Time
 	Error       *string
+	Rescue      bool
+}
+
+type OtaFreeze struct {
+	Singleton bool
+	Reason    string
+	FrozenBy  string
+	FrozenAt  time.Time
 }
 
 type OtaRollout struct {
@@ -602,6 +617,7 @@ type Product struct {
 	Version        int64
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	Category       string
 }
 
 type RateLimit struct {

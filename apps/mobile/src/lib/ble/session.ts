@@ -22,7 +22,9 @@ export interface Transport {
   read(char: "info"): Promise<Uint8Array>;
   write(char: "handshake" | "request", value: Uint8Array): Promise<void>;
   /** Notifications on Handshake and Reply; returns an unsubscribe. */
-  onNotify(listener: (char: "handshake" | "reply", value: Uint8Array) => void): () => void;
+  onNotify(
+    listener: (char: "handshake" | "reply", value: Uint8Array) => void,
+  ): () => void;
   onDisconnect(listener: () => void): () => void;
   close(): void;
 }
@@ -36,7 +38,10 @@ export interface ScreenInfo {
   model?: string;
   version: string;
   claimed: boolean;
+  /** Firmware repair; Wi-Fi only, followed by normal pairing after reboot. */
+  recovery?: boolean;
   setup_nonce: string;
+  management?: { required: boolean; nonce?: string };
   services: string[];
   /**
    * The operations the service answers once authorized (P14). Absent on an
@@ -80,7 +85,10 @@ const utf8 = new TextEncoder();
 const text = new TextDecoder();
 
 function lost(): BleError {
-  return new BleError("disconnected", "The connection to the screen was lost. Bring your phone closer and try again.");
+  return new BleError(
+    "disconnected",
+    "The connection to the screen was lost. Bring your phone closer and try again.",
+  );
 }
 
 /** Reads Info and checks that the screen's id is its key's. */
@@ -91,8 +99,15 @@ export async function readInfo(t: Transport): Promise<ScreenInfo> {
   } catch {
     throw new BleError("bad_info", "That doesn't look like a NEXIQ screen.");
   }
-  if (info.v !== 1) throw new BleError("version", "This screen needs a newer version of the app.");
-  if (!info.public_key || deviceId(fromBase64(info.public_key)) !== info.device_id) {
+  if (info.v !== 1)
+    throw new BleError(
+      "version",
+      "This screen needs a newer version of the app.",
+    );
+  if (
+    !info.public_key ||
+    deviceId(fromBase64(info.public_key)) !== info.device_id
+  ) {
     throw new BleError("bad_info", "The screen's identity doesn't check out.");
   }
   return info;
@@ -115,7 +130,11 @@ export class Session {
   private constructor(
     private readonly t: Transport,
     readonly info: ScreenInfo,
-    keys: { phoneToDevice: Uint8Array; deviceToPhone: Uint8Array; code: string },
+    keys: {
+      phoneToDevice: Uint8Array;
+      deviceToPhone: Uint8Array;
+      code: string;
+    },
   ) {
     this.code = keys.code;
     this.seal = new Sealer(keys.phoneToDevice, PHONE_TO_DEVICE);
@@ -132,9 +151,15 @@ export class Session {
    * Reads Info (unless given), then the handshake. `random` gives
    * HANDSHAKE_RANDOM bytes from a CSPRNG; `phone` is the name the TV shows.
    */
-  static async start(t: Transport, random: Uint8Array, phone?: string, known?: ScreenInfo): Promise<Session> {
+  static async start(
+    t: Transport,
+    random: Uint8Array,
+    phone?: string,
+    known?: ScreenInfo,
+  ): Promise<Session> {
     const info = known ?? (await readInfo(t));
-    if (random.length < HANDSHAKE_RANDOM) throw new Error("ble: not enough randomness");
+    if (random.length < HANDSHAKE_RANDOM)
+      throw new Error("ble: not enough randomness");
     const hs = new Handshake(fromBase64(info.public_key), random);
     const incoming = new Assembler();
     const queue: object[] = [];
@@ -163,15 +188,30 @@ export class Session {
     });
     const next = <T>(t_: string) =>
       new Promise<T>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new BleError("timeout", "The screen stopped answering.")), HANDSHAKE_TIMEOUT_MS);
+        const timer = setTimeout(
+          () =>
+            reject(new BleError("timeout", "The screen stopped answering.")),
+          HANDSHAKE_TIMEOUT_MS,
+        );
         const done = (m: object) => {
           clearTimeout(timer);
-          const msg = m as { t?: string; error?: { code?: string; detail?: string } };
+          const msg = m as {
+            t?: string;
+            error?: { code?: string; detail?: string };
+          };
           if (msg.t !== t_) {
             reject(
               msg.error?.code === "locked"
-                ? new BleError("locked", msg.error.detail || "Too many attempts. Try again in a few minutes.")
-                : new BleError("handshake", msg.error?.detail || "The screen didn't follow the handshake."),
+                ? new BleError(
+                    "locked",
+                    msg.error.detail ||
+                      "Too many attempts. Try again in a few minutes.",
+                  )
+                : new BleError(
+                    "handshake",
+                    msg.error?.detail ||
+                      "The screen didn't follow the handshake.",
+                  ),
             );
             return;
           }
@@ -186,16 +226,28 @@ export class Session {
         else waiting = done;
       });
     const send = async (m: object) => {
-      for (const f of fragment(utf8.encode(JSON.stringify(m)), t.mtu)) await t.write("handshake", f);
+      for (const f of fragment(utf8.encode(JSON.stringify(m)), t.mtu))
+        await t.write("handshake", f);
     };
     try {
       await send(hs.hello(phone));
-      await send(hs.onCommit(await next<{ t: "commit"; pk: string; c: string; sig: string }>("commit")));
-      const keys = hs.onReveal(await next<{ t: "reveal"; n: string }>("reveal"));
+      await send(
+        hs.onCommit(
+          await next<{ t: "commit"; pk: string; c: string; sig: string }>(
+            "commit",
+          ),
+        ),
+      );
+      const keys = hs.onReveal(
+        await next<{ t: "reveal"; n: string }>("reveal"),
+      );
       return new Session(t, info, keys);
     } catch (err) {
       if (err instanceof BleError) throw err;
-      throw new BleError("handshake", "The screen's identity doesn't check out.");
+      throw new BleError(
+        "handshake",
+        "The screen's identity doesn't check out.",
+      );
     } finally {
       offNotify();
       offDrop();
@@ -209,7 +261,9 @@ export class Session {
   async call<T = unknown>(op: string, body?: unknown, { timeoutMs = CALL_TIMEOUT_MS }: { timeoutMs?: number } = {}): Promise<T> {
     if (this.closed) throw lost();
     const id = this.nextId++;
-    const plain = utf8.encode(JSON.stringify(body === undefined ? { id, op } : { id, op, body }));
+    const plain = utf8.encode(
+      JSON.stringify(body === undefined ? { id, op } : { id, op, body }),
+    );
     const reply = new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
@@ -218,7 +272,8 @@ export class Session {
       this.pending.set(id, { resolve: resolve as (b: unknown) => void, reject, timer });
     });
     try {
-      for (const f of fragment(this.seal.seal(plain), this.t.mtu)) await this.t.write("request", f);
+      for (const f of fragment(this.seal.seal(plain), this.t.mtu))
+        await this.t.write("request", f);
     } catch {
       this.fail(lost());
     }
@@ -266,14 +321,25 @@ export class Session {
   }
 
   private onReply(value: Uint8Array) {
-    let m: { id?: number; ok?: boolean; event?: string; body?: unknown; error?: { code: string; detail: string } };
+    let m: {
+      id?: number;
+      ok?: boolean;
+      event?: string;
+      body?: unknown;
+      error?: { code: string; detail: string };
+    };
     try {
       const rec = this.replies.add(value);
       if (!rec) return;
       m = JSON.parse(text.decode(this.open.open(rec)));
     } catch {
       // A record that doesn't open is an attack or a bug: never trust the rest.
-      this.fail(new BleError("tampered", "The connection to the screen wasn't secure, so it was closed."));
+      this.fail(
+        new BleError(
+          "tampered",
+          "The connection to the screen wasn't secure, so it was closed.",
+        ),
+      );
       return;
     }
     if (m.event) {
@@ -285,7 +351,13 @@ export class Session {
     this.pending.delete(m.id!);
     clearTimeout(p.timer);
     if (m.ok) p.resolve(m.body);
-    else p.reject(new BleError(m.error?.code ?? "failed", m.error?.detail || "The screen refused that."));
+    else
+      p.reject(
+        new BleError(
+          m.error?.code ?? "failed",
+          m.error?.detail || "The screen refused that.",
+        ),
+      );
   }
 
   private fail(err: Error) {

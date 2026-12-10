@@ -1,10 +1,20 @@
 # Production & Commercial Readiness — Program Spec
 
+Author: Arshad Aiyoob · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
 Date: 2026-09-25
 Status: Approved (supersedes the phasing in the 2026-09-22 specs where they conflict; see docs/adr/)
 
 This is the program-level plan. Each phase gets its own task-level plan in
 `docs/superpowers/plans/` before implementation.
+
+2026-09-30 follow-up: [mobile/player/appliance hardening tasks](../plans/2026-09-30-mobile-player-appliance-hardening.md)
+extend this program. Native mobile navigation, live remote delivery, player interaction and cloud
+recovery have host-tested changes. CM5 development, secure-element signing, opt-in LUKS2 and
+offline signed FIT/verity payload tooling are software foundations. Trusted U-Boot/Pi boot-image
+integration, independent EEPROM rescue, actual target builds, native-device/Pi measurements and
+factory/CM5 failure-path acceptance remain open. No existing phase's status below is evidence that
+these newer physical-security gates passed; production CM5 builds remain blocked.
 
 
 ## Context
@@ -427,6 +437,12 @@ user uploads: separate content domain via CDN (never *.nexiq.app)
   - Nightly QEMU install → mark-good passes, a broken bundle rolls back within 3 boots, and a power cut
     mid-install recovers.
   - The hardware checklist passes on at least 2 boards. A HIL rig (SDWire + smart plug on the runner) is recommended.
+
+The OS 1 development pilot has a built Pi 3 B+ image and automated image checks.
+The pilot keeps its own compatibility ID while the production OS 0 to 1 migration
+and rollback are qualified. Pi frame timing, power-loss and recovery evidence
+and the two Rockchip production board gates are tracked in the
+[appliance experience plan](../plans/2026-10-31-nexiq-os-experience.md).
 
 ### P8 — Media & playback
 - **Uploads:** presigned multipart uploads (no more base64 from mobile).

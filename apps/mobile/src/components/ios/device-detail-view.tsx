@@ -1,10 +1,11 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { relativeTime } from "@/lib/relative-time";
-import { ActivityIndicator, Alert } from "react-native";
+import { ActivityIndicator, Alert, useWindowDimensions } from "react-native";
 import { Stack } from "expo-router";
 import {
   Button,
   ContentUnavailableView,
+  Divider,
   HStack,
   Image,
   Menu,
@@ -19,12 +20,15 @@ import {
   controlSize,
   font,
   foregroundStyle,
+  glassEffect,
+  lineLimit,
+  minimumScaleFactor,
   frame,
   padding,
   shapes,
 } from "@expo/ui/swift-ui/modifiers";
 import type { SFSymbol } from "sf-symbols-typescript";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 import type { RemoteAction } from "@/lib/api";
 import { RemoteSheet } from "./remote-sheet";
 import type {
@@ -48,16 +52,19 @@ import {
   CardRow,
   CardTitle,
   IconBubble,
+  headlineTint,
   StatusPill,
 } from "./surfaces";
 import { M3Skeleton } from "@/components/m3";
+import { useAccessibilityPreferences } from "@/lib/use-accessibility-preferences";
+import { haptic } from "@/lib/haptics";
 import { FILL } from "./shared";
 
 /** Online keeps a fixed green, never the accent; see AGENTS.md. */
 const ONLINE = "#34c759";
 
 /**
- * A screen's detail for iOS: a dark hero card with its uptime and state, stat
+ * A screen's detail for iOS: a glass summary with its uptime and state, stat
  * tiles for storage and Wi-Fi, and cards for what it plays, each with a native
  * pull-down to change it. Rename and Reboot live in the navigation bar's `⋯`
  * menu, confirmed by system alerts — the way iOS keeps rare and destructive
@@ -74,6 +81,9 @@ export function DeviceDetailView({
   busy,
   layoutOptions,
   playlistOptions,
+  outputOptions,
+  outputControls,
+  onAssignOutput,
   onRename,
   onAssign,
   onReboot,
@@ -84,21 +94,40 @@ export function DeviceDetailView({
   update,
   lastUpdate,
   onOpenUpdate,
+  onHomePreferences,
+  onSystemSettings,
   onOpenLayout,
 }: DeviceDetailViewProps) {
+  const palette = usePalette();
+  const { fontScale } = useWindowDimensions();
+  const SummaryRow = fontScale > 1.3 ? VStack : CardRow;
   const [remoteOpen, setRemoteOpen] = useState(false);
+  const [remoteOutput, setRemoteOutput] = useState<string>();
   const [remoteNote, setRemoteNote] = useState("");
-  const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
 
-  const openRemote = (open: boolean) => {
+  useEffect(() => () => { if (noteTimer.current) clearTimeout(noteTimer.current); }, []);
+
+  const openRemote = (open: boolean, output?: string) => {
+    if (open) setRemoteOutput(output);
     setRemoteOpen(open);
-    onRemoteOpen(open);
+    // Bluetooth carries the screen's own keys; an HDMI output's go through the cloud.
+    onRemoteOpen(open && !output);
   };
 
-  async function remote(action: RemoteAction) {
-    const result = await onRemote(action);
-    if (result !== "queued") return;
-    setRemoteNote("The screen is offline. This waits until it is back.");
+  async function remote(action: RemoteAction, output?: string) {
+    const result = await onRemote(action, output);
+    setRemoteNote(
+      result === "completed"
+        ? "Completed by the screen."
+        : result === "sent"
+          ? "Delivered to the screen."
+          : result === "queued"
+            ? "The screen is offline. This waits until it is back."
+            : "Not delivered. Try again while connected.",
+    );
     if (noteTimer.current) clearTimeout(noteTimer.current);
     noteTimer.current = setTimeout(() => setRemoteNote(""), 2500);
   }
@@ -148,6 +177,13 @@ export function DeviceDetailView({
     (option) => option.id === (device.playlist_id ?? null),
   );
   const software = describeUpdate(update, device.online, lastUpdate);
+  // Every HDMI output the screen reports or has an assignment for, with what
+  // can be done to it from here.
+  const identifiable = device.online && device.capabilities.includes("identify.output") ? health.activeHDMI : [];
+  const outputs = [...new Set([...outputControls.map(({ port }) => port), ...identifiable])].map((port) => {
+    const control = outputControls.find((item) => item.port === port);
+    return { port, control, remote: !!control?.remote, identify: identifiable.includes(port) };
+  });
 
   const rename = () =>
     Alert.prompt(
@@ -196,9 +232,10 @@ export function DeviceDetailView({
       sheet={
         <RemoteSheet
           visible={remoteOpen}
+          output={remoteOutput}
           note={remoteNote}
-          via={remoteVia}
-          onPress={(action) => void remote(action)}
+          via={remoteOutput ? "internet" : remoteVia}
+          onPress={(action) => void remote(action, remoteOutput)}
           onDismiss={() => openRemote(false)}
         />
       }
@@ -234,32 +271,51 @@ export function DeviceDetailView({
         </Stack.Toolbar>
       }
     >
-      <Card tone="hero" spacing={14}>
+      <Card tone="glass" glassTint={headlineTint(palette.primary)} spacing={12}>
         <CardRow>
           <VStack alignment="leading" spacing={2}>
             <CardCaption>
               {device.online ? "Up for" : "Last uptime"}
             </CardCaption>
-            <BigValue value={formatUptime(health.uptimeSec)} size={46} />
+            <BigValue value={formatUptime(health.uptimeSec)} size={44} />
           </VStack>
           <Spacer />
           <IconBubble
             systemName={device.online ? "bolt.fill" : "bolt.slash"}
             emphasis={device.online}
-            size={48}
-            tone="hero"
+            size={44}
           />
         </CardRow>
-        <CardRow>
+        <SummaryRow>
           <StatusPill
-            tone="hero"
             color={device.online ? ONLINE : palette.primary}
             label={device.online ? "Online" : "Offline"}
           />
-          <Spacer />
+          {fontScale <= 1.3 ? <Spacer /> : null}
           <CardCaption>{device.model || "NEXIQ Player"}</CardCaption>
-        </CardRow>
+        </SummaryRow>
         <CardCaption>{`Last seen ${lastSeen}`}</CardCaption>
+      </Card>
+
+      {/* Cards that belong together are one card in parts, a hairline apart. */}
+      <Card spacing={0} inset={12}>
+        <LinkRow
+          icon="keyboard"
+          title="Remote"
+          caption="Arrows, home, and settings"
+          onPress={() => openRemote(true)}
+        />
+        {onChangeWifi ? (
+          <>
+            <Divider modifiers={[padding({ vertical: 8 })]} />
+            <LinkRow
+              icon="wifi"
+              title="Wi-Fi"
+              caption={health.ssid ? `On ${health.ssid} · Change` : "Change the network"}
+              onPress={onChangeWifi}
+            />
+          </>
+        ) : null}
       </Card>
 
       {hasTelemetry ? (
@@ -283,7 +339,13 @@ export function DeviceDetailView({
               }
             />
           </CardPair>
-          <Card>
+        </>
+      ) : null}
+
+      {/* The LAN address and the software, connected; Software Update is always reachable. */}
+      <Card spacing={0} inset={12}>
+        {hasTelemetry ? (
+          <>
             <CardRow>
               <IconBubble systemName="network" size={40} />
               <VStack alignment="leading" spacing={2}>
@@ -291,6 +353,7 @@ export function DeviceDetailView({
                 <Text
                   modifiers={[
                     font({ textStyle: "headline", design: "monospaced" }),
+                    lineLimit(1), minimumScaleFactor(0.6),
                   ]}
                 >
                   {health.address ?? "—"}
@@ -298,47 +361,117 @@ export function DeviceDetailView({
               </VStack>
               <Spacer />
             </CardRow>
+            <Divider modifiers={[padding({ vertical: 8 })]} />
+          </>
+        ) : null}
+        <SoftwareCard software={software} onOpen={onOpenUpdate} />
+      </Card>
+
+      {outputs.length > 0 ? (
+        <>
+          <CardHeading title="HDMI Outputs" count={outputs.length} />
+          <Card spacing={0} inset={12}>
+            {outputs.map((output, index) => (
+              <VStack key={output.port} alignment="leading" spacing={8}>
+                {index > 0 ? <Divider modifiers={[padding({ vertical: 8 })]} /> : null}
+                {onAssignOutput && output.control ? (
+                  <AssignCard
+                    icon="display"
+                    label={output.port}
+                    value={output.control.label}
+                    options={outputOptions}
+                    selected={output.control.selected}
+                    onSelect={(id) => { if (!busy) void onAssignOutput(output.port, id); }}
+                    emptyNote="Publish a playlist or layout before assigning it."
+                  />
+                ) : (
+                  <CardRow>
+                    <IconBubble systemName="display" size={40} />
+                    <VStack alignment="leading" spacing={2}>
+                      <CardCaption>{output.port}</CardCaption>
+                      <CardTitle>{output.control?.label ?? "Connected"}</CardTitle>
+                    </VStack>
+                    <Spacer />
+                  </CardRow>
+                )}
+                {output.remote || output.identify ? (
+                  <HStack spacing={8}>
+                    {output.remote ? (
+                      <Button
+                        label="Remote"
+                        systemImage="keyboard"
+                        onPress={() => openRemote(true, output.port)}
+                        modifiers={[buttonStyle("glass"), controlSize("large"), frame({ maxWidth: FILL })]}
+                      />
+                    ) : null}
+                    {output.identify ? (
+                      <Button
+                        label="Identify"
+                        systemImage="eye"
+                        onPress={() => void remote("identify", output.port)}
+                        modifiers={[buttonStyle("glass"), controlSize("large"), frame({ maxWidth: FILL })]}
+                      />
+                    ) : null}
+                  </HStack>
+                ) : null}
+              </VStack>
+            ))}
+            {!remoteOpen && remoteNote ? (
+              <VStack alignment="leading" modifiers={[padding({ top: 8 })]}>
+                <CardCaption>{remoteNote}</CardCaption>
+              </VStack>
+            ) : null}
           </Card>
         </>
       ) : null}
 
-      {software ? (
-        <SoftwareCard
-          software={software}
-          onOpen={onOpenUpdate}
-        />
+      {onSystemSettings || onHomePreferences ? (
+        <>
+          <CardHeading title="System" />
+          <Card spacing={0} inset={12}>
+            {onSystemSettings ? (
+              <LinkRow
+                icon="tv"
+                title="Display & Recovery"
+                caption="Display mode, outputs, management and recovery"
+                onPress={onSystemSettings}
+              />
+            ) : null}
+            {onSystemSettings && onHomePreferences ? <Divider modifiers={[padding({ vertical: 8 })]} /> : null}
+            {onHomePreferences ? (
+              <LinkRow
+                icon="square.grid.2x2"
+                title="Home Preferences"
+                caption="What the TV's Home shows, and in which order"
+                onPress={onHomePreferences}
+              />
+            ) : null}
+          </Card>
+        </>
       ) : null}
 
-      <Card onPress={() => openRemote(true)}>
-        <CardRow>
-          <IconBubble systemName="keyboard" size={40} />
-          <VStack alignment="leading" spacing={2}>
-            <CardTitle>Remote</CardTitle>
-            <CardCaption>Arrows, home, and settings</CardCaption>
-          </VStack>
-          <Spacer />
-        </CardRow>
-      </Card>
-
       <CardHeading title="Content" />
-      <AssignCard
-        icon="rectangle.split.2x1"
-        label="Layout"
-        value={layout?.label ?? "Not set"}
-        options={layoutOptions}
-        selected={device.layout_id ?? null}
-        onSelect={(id) => void onAssign({ layout_id: id })}
-        emptyNote="No layouts yet — create one from Layouts."
-      />
-      <AssignCard
-        icon="play.rectangle.on.rectangle"
-        label="Playlist"
-        value={playlist?.label ?? "Not set"}
-        options={playlistOptions}
-        selected={device.playlist_id ?? null}
-        onSelect={(id) => void onAssign({ playlist_id: id })}
-        emptyNote="Playlists are created in the cloud console."
-      />
+      <Card spacing={0} inset={12}>
+        <AssignCard
+          icon="rectangle.split.2x1"
+          label="Layout"
+          value={layout?.label ?? "Not set"}
+          options={layoutOptions}
+          selected={device.layout_id ?? null}
+          onSelect={(id) => void onAssign({ layout_id: id })}
+          emptyNote="No layouts yet — create one from Layouts."
+        />
+        <Divider modifiers={[padding({ vertical: 8 })]} />
+        <AssignCard
+          icon="play.rectangle.on.rectangle"
+          label="Playlist"
+          value={playlist?.label ?? "Not set"}
+          options={playlistOptions}
+          selected={device.playlist_id ?? null}
+          onSelect={(id) => void onAssign({ playlist_id: id })}
+          emptyNote="Playlists are created in the cloud console."
+        />
+      </Card>
     </CardPage>
   );
 }
@@ -370,30 +503,60 @@ function StatCard({
   );
 }
 
-/**
- * The screen's software: what it runs and what's new, the steps of an update
- * while one runs, and how the last one ended. Installing is on the update
- * sheet, which says what's new and what will happen first.
- */
-/** The screen's software; tapping it opens Software Update, with its history. */
-function SoftwareCard({ software, onOpen }: { software: UpdateSummary; onOpen: () => void }) {
-  const failed = software.outcome?.tone === "error";
+/** A row of a connected card that opens another page. */
+function LinkRow({
+  icon,
+  title,
+  caption,
+  onPress,
+}: {
+  icon: SFSymbol;
+  title: string;
+  caption: string;
+  onPress: () => void;
+}) {
   return (
-    <Card onPress={onOpen}>
-      <CardRow>
-        <IconBubble
-          systemName="arrow.down.circle"
-          emphasis={software.available || !!software.steps}
-          size={40}
-        />
+    <Button onPress={onPress} modifiers={[buttonStyle("plain"), frame({ maxWidth: FILL, minHeight: 44 })]}>
+      <CardRow interactive>
+        <IconBubble systemName={icon} size={36} />
         <VStack alignment="leading" spacing={2}>
-          <CardCaption>Software</CardCaption>
-          <CardTitle>{software.title}</CardTitle>
-          <CardCaption>{software.caption}</CardCaption>
+          <CardTitle>{title}</CardTitle>
+          <CardCaption>{caption}</CardCaption>
         </VStack>
         <Spacer />
+        <Image systemName="chevron.right" modifiers={[font({ size: 14, weight: "semibold" }), foregroundStyle({ type: "hierarchical", style: "secondary" })]} />
       </CardRow>
-      {software.steps ? (
+    </Button>
+  );
+}
+
+/**
+ * The screen's software, a part of a connected card: what it runs and what's
+ * new, the steps of an update while one runs, and how the last one ended.
+ * Tapping it opens Software Update, with installing, phone delivery and history.
+ */
+function SoftwareCard({ software, onOpen }: { software: UpdateSummary | null; onOpen: () => void }) {
+  const palette = usePalette();
+  const failed = software?.outcome?.tone === "error";
+  return (
+    <VStack alignment="leading" spacing={10}>
+      <Button onPress={onOpen} modifiers={[buttonStyle("plain"), frame({ maxWidth: FILL, minHeight: 44 })]}>
+        <CardRow interactive>
+          <IconBubble
+            systemName="arrow.down.circle"
+            emphasis={!!software?.available || !!software?.steps}
+            size={40}
+          />
+          <VStack alignment="leading" spacing={2}>
+            <CardCaption>Software Update</CardCaption>
+            <CardTitle>{software?.title ?? "Check software"}</CardTitle>
+            <CardCaption>{software?.caption ?? "Versions, downloads and update history"}</CardCaption>
+          </VStack>
+          <Spacer />
+          <Image systemName="chevron.right" modifiers={[font({ size: 14, weight: "semibold" }), foregroundStyle({ type: "hierarchical", style: "secondary" })]} />
+        </CardRow>
+      </Button>
+      {software?.steps ? (
         <VStack alignment="leading" spacing={10}>
           {software.steps.map((step) => (
             <VStack key={step.label} alignment="leading" spacing={6}>
@@ -434,7 +597,7 @@ function SoftwareCard({ software, onOpen }: { software: UpdateSummary; onOpen: (
           ))}
         </VStack>
       ) : null}
-      {software.outcome ? (
+      {software?.outcome ? (
         <HStack alignment="top" spacing={10}>
           <Image
             systemName={failed ? "exclamationmark.circle.fill" : "checkmark.circle.fill"}
@@ -464,19 +627,19 @@ function SoftwareCard({ software, onOpen }: { software: UpdateSummary; onOpen: (
           <Spacer />
         </HStack>
       ) : null}
-      {software.teaser && !software.outcome ? (
+      {software?.teaser && !software.outcome ? (
         <Text modifiers={[foregroundStyle({ type: "hierarchical", style: "secondary" })]}>
           {`New: ${software.teaser}`}
         </Text>
       ) : null}
-      {software.available ? (
+      {software?.available ? (
         <Button
           label={failed ? "Try Again" : "See What’s New"}
           onPress={onOpen}
           modifiers={[buttonStyle("glassProminent"), controlSize("large"), frame({ maxWidth: FILL })]}
         />
       ) : null}
-    </Card>
+    </VStack>
   );
 }
 
@@ -501,27 +664,30 @@ function AssignCard({
   onSelect: (id: string | null) => void;
   emptyNote: string;
 }) {
+  const palette = usePalette();
   // Only "None" means there is nothing to assign yet.
+  const { reducedTransparency } = useAccessibilityPreferences();
+  const { fontScale } = useWindowDimensions();
+  const AssignmentRow = fontScale > 1.3 ? VStack : CardRow;
   const empty = options.every((option) => option.id === null);
   return (
-    <Card>
-      <CardRow>
+    <VStack alignment="leading" spacing={8}>
+      <AssignmentRow>
         <IconBubble systemName={icon} size={40} />
         <VStack alignment="leading" spacing={2}>
           <CardCaption>{label}</CardCaption>
           <CardTitle>{value}</CardTitle>
         </VStack>
-        <Spacer />
+        {fontScale <= 1.3 ? <Spacer /> : null}
         <Menu
           label={
             <HStack
               spacing={4}
               modifiers={[
-                padding({ horizontal: 12, vertical: 7 }),
-                // Built from the text colours, so the pill always inverts its
-                // card: dark on light cards, light on dark ones.
-                foregroundStyle(palette.surfaceContainer),
-                background(palette.onSurface, shapes.capsule()),
+                padding({ horizontal: 12, vertical: 10 }),
+                frame({ minHeight: 44 }),
+                foregroundStyle(palette.primary),
+                reducedTransparency ? background(palette.surfaceContainerHigh, shapes.capsule()) : glassEffect({ glass: { variant: "regular", interactive: true }, shape: "capsule" }),
               ]}
             >
               <Text
@@ -543,12 +709,12 @@ function AssignCard({
               key={option.id ?? "none"}
               label={option.label}
               systemImage={option.id === selected ? "checkmark" : undefined}
-              onPress={() => onSelect(option.id)}
+              onPress={() => { if (option.id !== selected) { haptic("selection"); onSelect(option.id); } }}
             />
           ))}
         </Menu>
-      </CardRow>
+      </AssignmentRow>
       {empty ? <CardCaption>{emptyNote}</CardCaption> : null}
-    </Card>
+    </VStack>
   );
 }

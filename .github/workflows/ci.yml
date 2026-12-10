@@ -472,8 +472,13 @@ jobs:
       - name: shellcheck
         run: git ls-files -z '*.sh' ':(exclude)**/vendor/**' | xargs -0 -r shellcheck -S warning
       # os/tests/rauc.sh builds, signs and verifies real bundles with them.
+      # gcc builds the secure-element and encrypted-DATA test harnesses,
+      # ImageMagick draws the developer console font, and veritysetup checks
+      # the verified root (cryptsetup-bin).
       - name: Install rauc and the image tools
-        run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends rauc squashfs-tools dosfstools mtools
+        run: >-
+          sudo apt-get update -q && sudo apt-get install -y --no-install-recommends
+          rauc squashfs-tools dosfstools mtools gcc libc6-dev imagemagick cryptsetup-bin
       - name: OS assertion suites
         run: bash os/tests/run-all.sh
 

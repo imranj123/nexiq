@@ -1,0 +1,117 @@
+openapi: 3.1.0
+info:
+  title: NEXIQ private management API
+  version: 1.0.0
+  description: |
+    Local HTTP over /run/nexiq/management.sock only. The daemon owns a 0700
+    runtime directory and 0600 socket; kernel peer credentials must match the
+    configured system UI uid (root on the appliance). No TCP listener exposes
+    these endpoints. Content uses a separate process identity and loopback API.
+    Status is displayable; credentials and bearers must never enter SSE, logs,
+    previews, cloud settings or command results. Bearers authorize the mutation
+    routes in player-openapi.yaml on this same socket.
+    Session polling does not renew idle time. Actual remote input uses touch.
+    Five idle minutes or fifteen minutes total expire a session. Reboot, lock and
+    ownership change revoke it. No default service PIN exists.
+servers:
+  - url: http://localhost
+security: []
+paths:
+  /v1/management/state:
+    get:
+      operationId: managementState
+      responses:
+        '200':
+          description: Safe management status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Status' }
+  /v1/management/challenge:
+    post:
+      operationId: managementChallenge
+      responses:
+        '200':
+          description: Fresh single-use two-minute challenge; replaces any previous challenge
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nonce, expires_at]
+                properties:
+                  nonce: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+                  expires_at: { type: string, format: date-time }
+  /v1/management/unlock-pin:
+    post:
+      operationId: managementUnlockPIN
+      requestBody:
+        $ref: '#/components/requestBodies/PIN'
+      responses:
+        '200':
+          description: Private bearer; retain only in the shell client memory
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Bearer' }
+        '403': { description: Incorrect PIN }
+        '409': { description: No owner-configured PIN }
+        '429': { description: Five failures; persistent fifteen-minute cooldown, Retry-After seconds }
+  /v1/management/session:
+    post:
+      operationId: managementClaimApproval
+      description: Claim an approved bearer once, or check the caller bearer without extending idle time.
+      responses:
+        '200':
+          description: One-time pending phone approval claim
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Bearer' }
+        '204': { description: Caller bearer still valid; no idle renewal }
+        '404': { description: No pending approval and caller bearer absent or expired }
+  /v1/management/touch:
+    post:
+      operationId: managementTouch
+      security: [{ management: [] }]
+      responses:
+        '204': { description: Actual UI input renewed idle deadline }
+        '403': { description: Authorization required }
+  /v1/management/pin:
+    post:
+      operationId: managementSetPIN
+      security: [{ management: [] }]
+      requestBody:
+        $ref: '#/components/requestBodies/PIN'
+      responses:
+        '204': { description: Salted PIN hash durably saved }
+        '403': { description: Authorization required }
+  /v1/management/lock:
+    post:
+      operationId: managementLock
+      responses:
+        '204': { description: Session, pending approval and challenge revoked }
+components:
+  securitySchemes:
+    management: { type: http, scheme: bearer }
+  requestBodies:
+    PIN:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [pin]
+            properties:
+              pin: { type: string, pattern: '^[0-9]{8}$', writeOnly: true }
+  schemas:
+    Status:
+      type: object
+      required: [unlocked, pin_configured]
+      properties:
+        unlocked: { type: boolean }
+        pin_configured: { type: boolean }
+        retry_after_s: { type: integer, minimum: 0 }
+    Bearer:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }

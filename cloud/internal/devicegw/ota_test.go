@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -274,5 +275,128 @@ func TestAFailedUpdateKeepsTheScreensReason(t *testing.T) {
 	got, _ := c.store.AttemptByOffer(ctx, a.OfferID)
 	if got.ErrorCode != "install_failed" || got.Error != why {
 		t.Fatalf("attempt %+v", got)
+	}
+}
+
+func TestRescueDiscoveryRequiresApprovalAndExactBoardChannel(t *testing.T) {
+	c := newCluster(t)
+	r := c.replica(t, "gw-rescue")
+	d := devicetest.New(t)
+	if err := d.Connect(r.url, func(h *devicewire.Hello) { h.Slot = "recovery"; h.Compatible = compatible; h.Versions.OS = "recovery" }); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	fetch := func() (*http.Response, devicewire.OtaOffer) {
+		req, _ := http.NewRequest(http.MethodGet, r.srv.URL+"/v1/device/recovery/offer", nil)
+		req.Header.Set("Authorization", "Bearer "+d.Welcome.AccessToken.Token)
+		response, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		var offer devicewire.OtaOffer
+		if response.StatusCode == http.StatusOK {
+			if err = json.NewDecoder(response.Body).Decode(&offer); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return response, offer
+	}
+	// Ready is not rescue-approved. Newer beta must not leak into stable.
+	release(t, c.store, nil, "9.0.0", "stable")
+	beta := release(t, c.store, nil, "8.0.0", "beta")
+	if _, err := c.store.ApproveRescue(ctx, beta.ID, "", true); err != nil {
+		t.Fatal(err)
+	}
+	if res, _ := fetch(); res.StatusCode != http.StatusNoContent {
+		t.Fatalf("unapproved rescue: %d", res.StatusCode)
+	}
+	older := release(t, c.store, nil, "1.2.0", "stable")
+	newer := release(t, c.store, nil, "1.10.0", "stable")
+	for _, rel := range []*store.Release{older, newer} {
+		if _, err := c.store.ApproveRescue(ctx, rel.ID, "", true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, offer := fetch()
+	if res.StatusCode != http.StatusOK || offer.Version != "1.10.0" || !offer.Recovery || !offer.Mandatory || offer.Compatible != compatible {
+		t.Fatalf("approved rescue: %d %+v", res.StatusCode, offer)
+	}
+	_, same := fetch()
+	if same.OfferID != offer.OfferID {
+		t.Fatal("reconnect discovery did not resume the existing offer")
+	}
+	rollout, err := c.store.CreateRollout(ctx, store.NewRollout{ReleaseID: newer.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = c.pool.Exec(ctx, `UPDATE ota_rollouts SET status='halted' WHERE id=$1`, rollout.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, fallback := fetch()
+	if fallback.Version != "1.2.0" || fallback.OfferID == offer.OfferID {
+		t.Fatalf("halted release was reused: %+v", fallback)
+	}
+	if eligible, err := c.store.RescueEligible(ctx, newer.ID); err != nil || eligible {
+		t.Fatal("halted rescue remains downloadable")
+	}
+	if _, err = c.store.YankRelease(ctx, older.ID); err != nil {
+		t.Fatal(err)
+	}
+	if res, _ = fetch(); res.StatusCode != http.StatusNoContent {
+		t.Fatal("withdrawn rescue remains discoverable")
+	}
+	if _, err = c.store.ApproveRescue(ctx, newer.ID, "", true); !errors.Is(err, store.ErrNotFound) {
+		t.Fatal("halted release could be reapproved")
+	}
+}
+
+func TestPublicRescueExposesOnlyApprovedFirmware(t *testing.T) {
+	c := newCluster(t)
+	r := c.replica(t, "public-rescue")
+	rel := release(t, c.store, nil, "2.0.0", "stable")
+	get := func(path string) (int, map[string]any) {
+		res, err := http.Get(r.srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var body map[string]any
+		if res.StatusCode == http.StatusOK {
+			if err = json.NewDecoder(res.Body).Decode(&body); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return res.StatusCode, body
+	}
+	path := "/v1/rescue/" + compatible + "/stable/offer"
+	if status, _ := get(path); status != 204 {
+		t.Fatal("unapproved public firmware exposed")
+	}
+	if _, err := c.store.ApproveRescue(context.Background(), rel.ID, "", true); err != nil {
+		t.Fatal(err)
+	}
+	status, body := get(path)
+	if status != 200 || body["offer_id"] != rel.ID || body["recovery"] != true {
+		t.Fatalf("firmware metadata %d %v", status, body)
+	}
+	for key := range body {
+		switch key {
+		case "offer_id", "recovery", "version", "channel", "compatible", "mandatory", "bundle":
+		default:
+			t.Fatalf("public recovery leaks unexpected field %s", key)
+		}
+	}
+	if count(t, c.pool, `SELECT count(*) FROM ota_attempts`) != 0 {
+		t.Fatal("anonymous recovery created device attempts")
+	}
+	if status, _ = get("/v1/rescue/nexiq-signage-cm5/stable/offer"); status != 204 {
+		t.Fatal("wrong-board rescue exposed")
+	}
+	if _, err := c.store.ApproveRescue(context.Background(), rel.ID, "", false); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ = get("/v1/rescue/releases/" + rel.ID + "/bundle"); status != 404 {
+		t.Fatal("withdrawn public bundle remains downloadable")
 	}
 }

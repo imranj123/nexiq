@@ -19,6 +19,10 @@ info:
     up). After 5 wrong PINs, sessions are refused for 30 seconds, doubling with
     each further miss up to an hour.
 
+    On a claimed OS 1 screen, a setup session only authorizes the transport.
+    Wi-Fi provisioning and update writes require a separate management approval
+    bound to that specific setup session. Update status stays readable.
+
     The phone mints a claim intent (`POST /v1/claim-intents` on the cloud API)
     while it still has internet, before joining the setup network, and hands it
     over here; the screen presents it to the cloud, which claims it for the
@@ -88,6 +92,45 @@ paths:
                     items: { $ref: "#/components/schemas/Network" }
         "401": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
+  /v1/management/challenge:
+    post:
+      operationId: localManagementChallenge
+      summary: Request a fresh approval challenge on a claimed OS 1 screen
+      security: [{ session: [] }]
+      responses:
+        "200":
+          description: Challenge for the authenticated organization owner or admin
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ManagementInfo" }
+        "401": { description: Setup session required }
+        "403": { description: Screen has no current owner }
+  /v1/management/approve:
+    post:
+      operationId: localManagementApprove
+      summary: Authorize management on this setup session
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [grant]
+                  properties:
+                    grant: { type: string, description: Separate cloud-signed management grant }
+                - type: object
+                  additionalProperties: false
+                  required: [pin]
+                  properties:
+                    pin: { type: string, pattern: '^[0-9]{8}$', description: Owner-configured offline service PIN }
+      responses:
+        "204": { description: Session upgraded. The private management bearer stays on the device. }
+        "400": { description: Invalid request }
+        "401": { description: Setup session required }
+        "403": { description: Approval refused or PIN cooldown active }
   /v1/provision:
     post:
       summary: Join the venue's network and reach the cloud with a claim intent
@@ -281,6 +324,13 @@ components:
         claimed: { type: boolean }
         online: { type: boolean, description: The screen's link to the cloud is up }
         provision: { $ref: "#/components/schemas/ProvisionStatus" }
+        management: { $ref: "#/components/schemas/ManagementInfo" }
+    ManagementInfo:
+      type: object
+      required: [required]
+      properties:
+        required: { type: boolean }
+        nonce: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
     Network:
       type: object
       required: [ssid, signal, security]

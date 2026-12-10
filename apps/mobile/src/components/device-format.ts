@@ -39,6 +39,8 @@ export interface DeviceHealth {
   freeMB?: number;
   ssid?: string;
   address?: string;
+  activeHDMI: string[];
+  hdmi: { port: string; primary: boolean; active: boolean; presenting: boolean }[];
   signal: { value: string; unit?: string; caption: string };
   /** The last Wi-Fi change the screen reports (`net.wifi_change`, P14), for 10 minutes after. */
   wifiChange?: WifiChange;
@@ -76,6 +78,20 @@ export function deviceHealth(
   const metrics = obj(t.metrics);
   const net = obj(status.net);
   const storage = obj(status.storage);
+  const outputs = obj(status.display).outputs;
+  const hdmi = Array.isArray(outputs)
+    ? outputs.flatMap((value: unknown) => {
+        const port = obj(value);
+        return typeof port.port === "string" && /^HDMI-A-[1-9][0-9]*$/.test(port.port)
+          ? [{
+              port: port.port,
+              primary: port.primary === true,
+              active: port.connected === true && !!str(port.active_mode),
+              presenting: port.worker === "presenting",
+            }]
+          : [];
+      })
+    : [];
   const pct = num(net.signal);
   const change = obj(net.wifi_change);
   const changeState = str(change.state);
@@ -96,6 +112,8 @@ export function deviceHealth(
             at: Date.parse(changeAt),
           }
         : undefined,
+    activeHDMI: hdmi.filter(({ active }) => active).map(({ port }) => port),
+    hdmi,
     signal:
       pct != null
         ? { value: String(pct), unit: "%", caption: describeQuality(pct) }
@@ -133,7 +151,7 @@ export function formatBytes(bytes: number): string {
 }
 
 /**
- * `null` when the screen's software doesn't update itself. `last` is its most
+ * `null` when neither update support nor a release is reported. `last` is its most
  * recent update attempt (the history's first), for how it ended.
  */
 export function describeUpdate(
@@ -142,7 +160,7 @@ export function describeUpdate(
   last?: UpdateAttempt | null,
   now: number = Date.now(),
 ): UpdateSummary | null {
-  if (!update?.can_update) return null;
+  if (!update || (!update.can_update && !update.available && !update.in_progress)) return null;
   const runs = update.version ? `Runs ${update.version}` : "Version not reported yet";
   const running = update.in_progress;
   if (running) {
@@ -165,7 +183,7 @@ export function describeUpdate(
       teaser: notesLines(rel.notes)[0],
       ...(recent && recent.tone !== "positive" ? { outcome: recent } : {}),
       available: true,
-      canUpdateNow: online,
+      canUpdateNow: update.can_update && online,
       canSideload: !!update.download_url,
     };
   }

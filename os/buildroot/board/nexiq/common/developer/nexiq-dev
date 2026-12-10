@@ -1,0 +1,113 @@
+#!/bin/sh
+set -eu
+
+[ "$(id -u)" -eq 0 ] && [ -f /usr/lib/nexiq/developer.enabled ] || {
+	echo 'Sign in on an authorized developer build first.' >&2
+	exit 1
+}
+
+usage() {
+	echo 'Usage: nexiq-dev start [--fps] [--skip-setup] | recovery | screen ID [FIXTURE] | screens | logs | lock' >&2
+	exit 2
+}
+
+identifier() {
+	case "$1" in ''|*[!a-zA-Z0-9._-]*) usage ;; esac
+}
+
+load_console_font() {
+	local width height font
+	[ -r /sys/class/graphics/fb0/virtual_size ] || return 1
+	IFS=, read -r width height </sys/class/graphics/fb0/virtual_size || return 1
+	if [ "$width" -ge 1280 ] && [ "$height" -ge 960 ]; then
+		font=16x32
+	elif [ "$width" -ge 960 ] && [ "$height" -ge 720 ]; then
+		font=12x24
+	else
+		return 0
+	fi
+	/bin/busybox loadfont <"/usr/share/nexiq-developer/$font.psf" || return 1
+	# virtual_size can include more rows than the current scanout.
+	set -- $(stty size)
+	if [ "$font" = 16x32 ] && [ "$#" -eq 2 ] && { [ "$1" -lt 28 ] || [ "$2" -lt 68 ]; }; then
+		/bin/busybox loadfont </usr/share/nexiq-developer/12x24.psf
+	fi
+}
+
+umask 077
+state=/run/nexiq-developer
+install -d -m 0700 "$state"
+
+case "${1:-}" in
+	start)
+		shift
+		fps=0 skip=0
+		for arg do
+			case "$arg" in --fps) fps=1 ;; --skip-setup) skip=1 ;; *) usage ;; esac
+		done
+		printf 'NEXIQ_DEV_FPS=%s\nNEXIQ_DEV_SKIP_SETUP=%s\n' "$fps" "$skip" >"$state/options.env.next"
+		mv "$state/options.env.next" "$state/options.env"
+		: >"$state/active"
+		systemctl start --no-block nexiqd.service
+		exec systemctl restart --no-block nexiq-shell.service
+		;;
+	screen)
+		[ "$#" -ge 2 ] && [ "$#" -le 3 ] || usage
+		fixture=${3:-default}
+		identifier "$2"
+		identifier "$fixture"
+		/usr/bin/nexiq-shell --screens | grep -Fxq "$2" || {
+			echo 'Unknown screen. Run nexiq-dev screens.' >&2
+			exit 2
+		}
+		systemctl stop nexiqd.service
+		printf 'NEXIQ_DEV_SCREEN=%s\nNEXIQ_DEV_FIXTURE=%s\nNEXIQ_DEV_FPS=1\n' \
+			"$2" "$fixture" >"$state/options.env.next"
+		mv "$state/options.env.next" "$state/options.env"
+		: >"$state/active"
+		exec systemctl restart --no-block nexiq-shell.service
+		;;
+	screens)
+		[ "$#" -eq 1 ] || usage
+		exec /usr/bin/nexiq-shell --screens
+		;;
+	logs)
+		[ "$#" -eq 1 ] || usage
+		exec journalctl -b -u nexiq-shell.service -u nexiqd.service -o short-monotonic
+		;;
+	recovery)
+		[ "$#" -eq 1 ] || usage
+		exec /usr/bin/nexiqd system recovery
+		;;
+	console-login)
+		# The first character wakes the deferred framebuffer console. Keep
+		# the font load and agetty in the same systemd tty invocation.
+		: >"$state/console-ready"
+		udevadm settle --timeout=2 || true
+		printf '\033[11;0]\033[?25l\033[30;40m.\r'
+		for attempt in 1 2 3 4 5 6 7 8; do
+			load_console_font 2>/dev/null && break
+			sleep .2
+		done
+		export NEXIQ_DEVELOPER_LOGIN=1
+		exec /sbin/agetty --noreset --noclear --nohints --issue-file=/etc/issue.d/90-nexiq-developer.issue - linux
+		;;
+	hide-console)
+		exec systemctl stop getty@tty1.service
+		;;
+	return-console)
+		# systemd calls this after the shell has relinquished DRM.
+		if [ "${EXIT_CODE:-}" != exited ] || [ "${EXIT_STATUS:-}" != 77 ]; then
+			[ "${SERVICE_RESULT:-success}" != success ] || exit 0
+		fi
+		rm -f "$state/active" "$state/options.env"
+		exec systemctl start --no-block getty@tty1.service
+		;;
+	lock)
+		[ "$#" -eq 1 ] || usage
+		rm -f "$state/active" "$state/options.env"
+		systemctl stop nexiq-shell.service nexiqd.service
+		exec systemctl start --no-block getty@tty1.service
+		;;
+	*) usage ;;
+esac

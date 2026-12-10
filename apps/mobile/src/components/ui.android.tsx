@@ -9,7 +9,7 @@ import {
   TextButton,
 } from "@expo/ui/jetpack-compose";
 import { fillMaxWidth, paddingAll } from "@expo/ui/jetpack-compose/modifiers";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 import type { AppButtonProps, ErrorBannerProps, LoadingProps } from "./ui-types";
 
 export { StatusPill } from "./status-pill";
@@ -24,6 +24,7 @@ const LABEL = { fontSize: 15, fontWeight: "600" } as const;
  * rather than a spinning ring.
  */
 export function Loading({ size = 48 }: LoadingProps) {
+  const palette = usePalette();
   return (
     <Host style={{ width: size, height: size }}>
       <LoadingIndicator color={palette.primary} />
@@ -38,6 +39,7 @@ export function AppButton({
   loading,
   variant = "primary",
 }: AppButtonProps) {
+  const palette = usePalette();
   const enabled = !disabled && !loading;
   const label = loading ? "Working…" : title;
 
@@ -84,6 +86,7 @@ export function AppButton({
 }
 
 export function ErrorBanner({ message, onRetry }: ErrorBannerProps) {
+  const palette = usePalette();
   return (
     <Host matchContents={{ vertical: true }} style={{ marginBottom: 12 }}>
       <Card modifiers={FILL} colors={{ containerColor: palette.errorContainer }}>

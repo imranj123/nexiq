@@ -1,5 +1,7 @@
+import { haptic } from "@/lib/haptics";
+import { useAccessibilityPreferences } from "@/lib/use-accessibility-preferences";
 import { useState, type ReactNode } from "react";
-import { ActivityIndicator, Image as RNImage, StyleSheet } from "react-native";
+import { ActivityIndicator, Image as RNImage, StyleSheet, useWindowDimensions } from "react-native";
 import { Stack } from "expo-router";
 import {
   Button,
@@ -15,13 +17,13 @@ import {
   VStack,
   ZStack,
 } from "@expo/ui/swift-ui";
-import { buttonStyle, font, foregroundStyle, frame, lineLimit, padding } from "@expo/ui/swift-ui/modifiers";
+import { animation, Animation, background, buttonStyle, clipShape, font, foregroundStyle, frame, lineLimit, padding, shapes } from "@expo/ui/swift-ui/modifiers";
 import type { MediaAsset } from "@/lib/api";
 import { canRetryMedia, mediaCaption, type FolderSummary } from "@/lib/use-media-library";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 import { M3Appear, M3Dialog, M3PromptDialog, M3Skeleton } from "@/components/m3";
 import type { ContentViewProps } from "../content-view-types";
-import { Card, CardCaption, CardHeading, CardPage, CardPair, CardTitle, IconBubble, Spacer } from "./surfaces";
+import { Card, CardCaption, CardHeading, CardPage, CardPair, IconBubble, Spacer } from "./surfaces";
 import { FILL } from "./shared";
 
 /** The thumbnail's height inside a media card. */
@@ -52,8 +54,10 @@ export function ContentView({ library, folderId, onOpenFolder, onBack }: Content
   // Picking items for a new playlist, in play order; `null` when not picking.
   const [picked, setPicked] = useState<string[] | null>(null);
 
-  const toggle = (id: string) =>
+  const toggle = (id: string) => {
+    haptic("selection");
     setPicked((prev) => (prev ? (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]) : prev));
+  };
 
   const title = picked ? "Select Items" : folderId ? (folder?.name ?? "Folder") : "Content";
   const subtitle = picked
@@ -227,7 +231,7 @@ export function ContentView({ library, folderId, onOpenFolder, onBack }: Content
       ) : null}
 
       {media.length ? (
-        <CardHeading title={folderId ? "In This Folder" : summaries.length ? "Not in a Folder" : "Media"} count={media.length} />
+        <CardHeading title={picked ? "Select" : folderId ? "In This Folder" : summaries.length ? "Not in a Folder" : "Media"} count={media.length} />
       ) : null}
       {rows.map((row) => (
         <M3Appear
@@ -257,6 +261,28 @@ export function ContentView({ library, folderId, onOpenFolder, onBack }: Content
           </CardPair>
         </M3Appear>
       ))}
+
+      {!picked && media.length ? (
+        <>
+          <CardHeading title="All items" count={media.length} />
+          <Card spacing={0} inset={8}>
+            {media.map((item, index) => (
+              <VStack key={item.id} spacing={0}>
+                {index > 0 ? <Divider /> : null}
+                <HStack spacing={12} modifiers={[frame({ maxWidth: FILL, minHeight: 64 }), padding({ vertical: 6 })]}>
+                  <ZStack modifiers={[frame({ width: 56, height: 56 }), clipShape("roundedRectangle", 12)]}>
+                    <Thumb asset={item} preview={previews[item.id]} />
+                  </ZStack>
+                  <VStack alignment="leading" spacing={2} modifiers={[frame({ maxWidth: FILL, alignment: "leading" })]}>
+                    <Text modifiers={[font({ textStyle: "body", weight: "semibold" }), lineLimit(1)]}>{item.name}</Text>
+                    <CardCaption>{[item.created_at ? new Date(item.created_at).toLocaleDateString() : null, mediaCaption(item)].filter(Boolean).join(" · ")}</CardCaption>
+                  </VStack>
+                </HStack>
+              </VStack>
+            ))}
+          </Card>
+        </>
+      ) : null}
 
       {empty ? (
         <ContentUnavailableView
@@ -305,7 +331,7 @@ function FolderCard({
           />
         </HStack>
         <VStack alignment="leading" spacing={2}>
-          <Text modifiers={[font({ textStyle: "headline" }), lineLimit(1)]}>{folder.name}</Text>
+          <Text modifiers={[font({ textStyle: "headline" }), lineLimit(2)]}>{folder.name}</Text>
           <CardCaption>{countLabel(folder.count)}</CardCaption>
         </VStack>
       </Card>
@@ -337,14 +363,35 @@ function MediaCard({
   onRetry?: () => void;
 }) {
   const picking = order !== undefined;
-  const card = (
+  const { fontScale } = useWindowDimensions();
+  const caption = mediaCaption(asset);
+  const previewHeight = Math.max(208, Math.min(360, 208 * fontScale));
+  const card = preview ? (
+    <Card onPress={onPress} inset={0} spacing={0}>
+      <ZStack alignment="bottomLeading" modifiers={[frame({ maxWidth: FILL, minHeight: previewHeight, maxHeight: previewHeight }), clipShape("roundedRectangle", 24)]}>
+        <Thumb asset={asset} preview={preview} />
+        <VStack alignment="leading" spacing={4} modifiers={[frame({ maxWidth: FILL, alignment: "bottomLeading" }), padding({ all: 12 }), background("#00000073")]}>
+          <Text modifiers={[font({ textStyle: "headline" }), foregroundStyle("#ffffff"), lineLimit(2)]}>{asset.name}</Text>
+          <HStack spacing={5}>
+            <Text modifiers={[font({ textStyle: "subheadline" }), foregroundStyle("#ffffffe6"), lineLimit(1)]}>{caption}</Text>
+          </HStack>
+        </VStack>
+        {durationLabel(asset) ? (
+          <VStack modifiers={[frame({ maxWidth: FILL, maxHeight: FILL, alignment: "topTrailing" }), padding({ all: 8 })]}>
+            <Text modifiers={[font({ textStyle: "caption2", weight: "semibold" }), foregroundStyle("#ffffff"), padding({ horizontal: 8, vertical: 3 }), background("#0000008c", shapes.capsule())]}>{durationLabel(asset)}</Text>
+          </VStack>
+        ) : null}
+        {picking ? <VStack modifiers={[frame({ maxWidth: FILL, maxHeight: FILL, alignment: "topTrailing" })]}><PickBadge order={order} /></VStack> : null}
+      </ZStack>
+    </Card>
+  ) : (
     <Card onPress={onPress} spacing={10}>
       <ZStack alignment="topTrailing" modifiers={[frame({ maxWidth: FILL, minHeight: THUMB_HEIGHT, maxHeight: THUMB_HEIGHT })]}>
         <Thumb asset={asset} preview={preview} />
         {picking ? <PickBadge order={order} /> : null}
       </ZStack>
       <VStack alignment="leading" spacing={2}>
-        <Text modifiers={[font({ textStyle: "subheadline", weight: "semibold" }), lineLimit(1)]}>{asset.name}</Text>
+        <Text modifiers={[font({ textStyle: "subheadline", weight: "semibold" }), lineLimit(2)]}>{asset.name}</Text>
         <HStack spacing={4}>
           <Image
             systemName={asset.kind === "video" ? "film" : "photo"}
@@ -386,6 +433,7 @@ function MediaCard({
 
 /** The image itself for an image with a preview; a quiet tile with its kind otherwise. */
 function Thumb({ asset, preview }: { asset: MediaAsset; preview?: string }) {
+  const palette = usePalette();
   if (preview) {
     return (
       <RNHostView>
@@ -406,8 +454,10 @@ function Thumb({ asset, preview }: { asset: MediaAsset; preview?: string }) {
 
 /** A numbered accent circle when picked, an empty ring when not — the Photos select mark. */
 function PickBadge({ order }: { order: number }) {
+  const palette = usePalette();
+  const { reducedMotion } = useAccessibilityPreferences();
   return (
-    <ZStack modifiers={[padding({ all: 8 })]}>
+    <ZStack modifiers={[padding({ all: 8 }), ...(!reducedMotion ? [animation(Animation.spring({ duration: 0.3, bounce: 0.2 }), order)] : [])]}>
       {order > 0 ? (
         <>
           <Image systemName="circle.fill" modifiers={[font({ size: 26 }), foregroundStyle(palette.primary)]} />
@@ -434,6 +484,8 @@ function WithMenu({ items, children }: { items: ReactNode; children: ReactNode }
 
 /** Holds the half width, so a lone last card doesn't stretch across. */
 function HalfFiller() {
+  const { width, fontScale } = useWindowDimensions();
+  if (width < 360 || fontScale > 1.3) return null;
   return (
     <VStack modifiers={[frame({ maxWidth: FILL })]}>
       <Spacer />
@@ -447,6 +499,13 @@ function pairs<T>(items: T[]): T[][] {
   return rows;
 }
 
+function durationLabel(asset: MediaAsset): string | null {
+  if (asset.kind !== "video") return null;
+  if (!asset.duration_ms) return "Video";
+  const seconds = Math.round(asset.duration_ms / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
 function plural(count: number, noun: string): string {
   return count === 1 ? `1 ${noun}` : `${count} ${noun}s`;
 }
@@ -456,5 +515,5 @@ function countLabel(count: number): string {
 }
 
 const styles = StyleSheet.create({
-  thumb: { flex: 1, width: "100%", borderRadius: 14, borderCurve: "continuous" },
+  thumb: { flex: 1, width: "100%", borderRadius: 24, borderCurve: "continuous" },
 });

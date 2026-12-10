@@ -193,6 +193,11 @@ export const routes: RouteObject[] = [
             children: [
               { index: true, lazy: page(() => import("@/features/org/menus"), "MenuPage") },
               {
+                path: ":id/design",
+                lazy: page(() => import("@/features/org/menu-design-page"), "MenuDesignPage"),
+                handle: { crumb: "Design", full: true },
+              },
+              {
                 path: ":id",
                 lazy: page(() => import("@/features/org/menus"), "MenuEditorPage"),
                 handle: { crumb: "Board" },

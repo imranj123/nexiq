@@ -1,3 +1,4 @@
+import { usePaletteRevision } from "@/theme/palette-revision";
 import { useCallback, useEffect, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
@@ -16,17 +17,8 @@ import {
   type Zone,
 } from "@/lib/api";
 import { MediaUpload, pickedType } from "@/lib/media-upload";
-import {
-  M3Button,
-  M3Empty,
-  M3Fab,
-  M3Picker,
-  M3PickerRow,
-  M3Screen,
-  M3Section,
-  M3Skeleton,
-  M3ZonePreview,
-} from "@/components/m3";
+import { LayoutEditorView } from "@/components/layout-editor-view";
+import { M3Picker } from "@/components/m3";
 import { isCached, useCached } from "@/lib/screen-cache";
 
 type ContentMode = "playlist" | "media" | "widget";
@@ -50,6 +42,7 @@ function zoneContentMode(zone: Zone): ContentMode {
 }
 
 export default function LayoutDetailScreen() {
+  usePaletteRevision();
   const { id = "" } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const [layout, setLayout] = useCached<Layout | null>(`layout:${id}`, null);
@@ -212,30 +205,6 @@ export default function LayoutDetailScreen() {
     }
   }
 
-  if (loading) {
-    return (
-      <M3Screen title="Layout" onBack={router.back}>
-        <M3Skeleton variant="detail" />
-      </M3Screen>
-    );
-  }
-
-  if (!layout) {
-    return (
-      <M3Screen
-        title="Layout"
-        onBack={router.back}
-        snackbar={{ message: error, actionLabel: "Retry", onAction: () => void load(), onDismiss: () => setError("") }}
-      >
-        <M3Empty
-          icon={error ? require("@/assets/icons/wifi_off.xml") : require("@/assets/icons/dashboard.xml")}
-          title={error ? "Can’t load this layout" : "Layout not found"}
-          body={error ? "NEXIQ didn’t answer. Check your connection and try again." : "It may have been deleted."}
-        />
-      </M3Screen>
-    );
-  }
-
   const mode = selected ? (modeChoice ?? zoneContentMode(selected)) : "playlist";
   const modeLabel = CONTENT_MODES.find((item) => item.key === mode)?.label ?? "Content";
 
@@ -284,17 +253,35 @@ export default function LayoutDetailScreen() {
   }
 
   return (
-    <M3Screen
-      title={layout.name}
-      subtitle={`${layout.template}${readOnly ? " · template (read-only)" : ""}`}
-      onBack={router.back}
+    <LayoutEditorView
+      loading={loading}
+      missing={!loading && !layout}
+      title={layout?.name ?? "Layout"}
+      subtitle={layout ? `${layout.template}${readOnly ? " · template (read-only)" : ""}` : ""}
+      error={error}
       busy={saving || uploading}
-      snackbar={{
-        message: error,
-        actionLabel: "Retry",
-        onAction: load,
-        onDismiss: () => setError(""),
-      }}
+      readOnly={readOnly}
+      zones={zones}
+      selectedId={selectedId}
+      selectedName={selected?.name}
+      mode={mode}
+      modeLabel={modeLabel}
+      fit={selected?.fit_mode || "contain"}
+      fitLabel={FIT_MODES.find((item) => item.key === (selected?.fit_mode || "contain"))?.label ?? "Contain"}
+      contentLabel={options.find((option) => option.id === currentOptionId)?.label}
+      showUpload={!!selected && mode === "media" && !readOnly}
+      onBack={router.back}
+      onRetry={load}
+      onDismissError={() => setError("")}
+      onSelectZone={(id) => { setModeChoice(null); setSelectedId(id); }}
+      zoneCaption={zoneCaption}
+      onPickMode={() => setPicking("mode")}
+      onPickFit={() => setPicking("fit")}
+      onPickContent={() => setPicking("content")}
+      onSetMode={(next) => { if (!selected) return; setModeChoice(next); setMode(selected, next); }}
+      onSetFit={(fit) => { if (selected) patchZone(selected.id, { fit_mode: fit }); }}
+      onUpload={() => { if (selected) void uploadIntoZone(selected); }}
+      onSave={() => void handleSave()}
       sheet={
         selected ? (
           <>
@@ -344,78 +331,6 @@ export default function LayoutDetailScreen() {
           </>
         ) : null
       }
-      fab={
-        readOnly ? undefined : (
-          <M3Fab
-            label="Save"
-            icon={require("@/assets/icons/save.xml")}
-            onPress={() => void handleSave()}
-          />
-        )
-      }
-    >
-
-      <M3Section label="Zones · tap to edit" />
-      <M3ZonePreview
-        zones={zones}
-        selectedId={selectedId}
-        onSelect={(id) => {
-          setModeChoice(null);
-          setSelectedId(id);
-        }}
-        captionFor={zoneCaption}
-      />
-
-      {selected ? (
-        <>
-          <M3Section label={`Zone · ${selected.name}`} />
-          <M3PickerRow
-            label="Shows"
-            value={CONTENT_MODES.find((item) => item.key === mode)?.label}
-            onPress={() => setPicking("mode")}
-            disabled={readOnly}
-            index={0}
-            count={3}
-          />
-          <M3PickerRow
-            label="Fit"
-            value={
-              FIT_MODES.find(
-                (item) => item.key === (selected.fit_mode || "contain"),
-              )?.label
-            }
-            onPress={() => setPicking("fit")}
-            disabled={readOnly}
-            index={1}
-            count={3}
-          />
-          <M3PickerRow
-            label={modeLabel}
-            value={options.find((option) => option.id === currentOptionId)?.label}
-            placeholder="Nothing chosen"
-            onPress={() => setPicking("content")}
-            disabled={readOnly}
-            index={2}
-            count={3}
-          />
-
-          {mode === "media" && !readOnly ? (
-            <M3Button
-              title="Upload into this zone"
-              variant="outlined"
-              onPress={() => void uploadIntoZone(selected)}
-            />
-          ) : null}
-        </>
-      ) : null}
-
-      {readOnly ? (
-        <M3Empty
-          icon={require("@/assets/icons/encrypted.xml")}
-          title="Template"
-          body="Duplicate this template from Layouts to edit its zone content."
-        />
-      ) : null}
-    </M3Screen>
+    />
   );
 }

@@ -21,17 +21,17 @@ SELECT * FROM products WHERE org_id = @org_id AND id = ANY(@ids::text[]);
 -- name: InsertProduct :one
 INSERT INTO products (
     org_id, id, name, description, price_cents, currency, compare_at_cents,
-    media_id, motion_id, sold_out, calories, allergens, external_source, external_id
+    media_id, motion_id, sold_out, calories, allergens, external_source, external_id, category
 ) VALUES (
     @org_id, @id, @name, @description, @price_cents, @currency, @compare_at_cents,
-    @media_id, @motion_id, @sold_out, @calories, @allergens, @external_source, @external_id
+    @media_id, @motion_id, @sold_out, @calories, @allergens, @external_source, @external_id, @category
 ) RETURNING *;
 
 -- name: UpdateProduct :one
 UPDATE products SET
     name = @name, description = @description, price_cents = @price_cents, currency = @currency,
     compare_at_cents = @compare_at_cents, media_id = @media_id, motion_id = @motion_id,
-    sold_out = @sold_out, calories = @calories, allergens = @allergens,
+    sold_out = @sold_out, calories = @calories, allergens = @allergens, category = @category,
     version = version + 1, updated_at = now()
 WHERE org_id = @org_id AND id = @id
 RETURNING *;

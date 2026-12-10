@@ -1,7 +1,7 @@
 import { Box, Icon } from "@expo/ui/jetpack-compose";
 import { background, clickable, clip, Shapes, size } from "@expo/ui/jetpack-compose/modifiers";
 import { palette } from "@/theme/material";
-import { M3Banner, M3Loading, M3Screen } from "@/components/m3";
+import { M3Banner, M3Screen, M3Skeleton } from "@/components/m3";
 import {
   BigValue,
   Card,
@@ -99,7 +99,7 @@ export function BillingView({
     </M3Screen>
   );
   if (failed && !b) return screen(<M3Banner message={failed} onRetry={onRetry} />);
-  if (!b) return screen(<M3Loading label="Loading billing" />);
+  if (!b) return screen(<M3Skeleton variant="detail" />);
 
   const standing = billingStanding(b);
   const subscribed = isSubscribed(b);

@@ -1,5 +1,7 @@
 # NEXIQ TV player — agent guide
 
+Author: Arshad Aiyoob · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
 The Flutter app on the TV, run by flutter-pi on the Pi (no Impeller: Skia on GLES, VC4 on a Pi 3). It
 talks only to nexiqd, over `protocol/player-openapi.yaml`.
 
@@ -27,9 +29,11 @@ the journal: read them before and after a change.
 - **Images:** from the cached file, decoded at the screen's width (`slideImage`), and the next slide's
   preloaded. First display otherwise costs 60–150 ms a frame.
 - **Video:** see `os/AGENTS.md`. `openVideo` plays the cached file through the Pi's decoder and ISP
-  (`hardwareVideoPipeline`: linear RGB, no per-frame copy, scaled to at most 720p — a 1080p frame
-  played, then locked around 20 fps and stalled). A video that fails before it plays is tried once
-  as a plain file. A clip whose picture stops moving is opened once more.
+  (`hardwareVideoPipeline`: linear RGB, no per-frame copy, fitted inside the panel with its own
+  shape: at most 720p on a Pi 3 or Zero 2 W, which dropped frames at 1080p, and 1080p elsewhere).
+  A clip plays only from its cached file: flutter-pi's GStreamer has no HTTP source. A video that
+  fails before it plays is tried once as a plain file. A clip whose picture stops moving is opened
+  once more, at 720p. Settings stops what plays under it.
 - **Vector over bitmap** for marks (`NexiqBadge`): a cached, scaled bitmap goes jagged.
 - **Focus moves by fading, not scaling.** A choice keeps one size focused or not, on its own layer;
   its pill and shadow fade in and its text colour eases. Scaling blurred text and redrew the page.

@@ -1,5 +1,7 @@
 # Go / no-go
 
+Author: Arshad Aiyoob · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
 Launch happens when every item is checked. **Blocker** items can't be waived. Others can be waived
 with a written reason and a date. Items marked ✅ were checked in the repository on 2026-09-28. The
 rest need people, accounts or environments that the repository doesn't have.
@@ -41,6 +43,9 @@ rest need people, accounts or environments that the repository doesn't have.
 | ☐ | Published at `/terms`, `/privacy`, `/acceptable-use`, `/subprocessors`; `termsVersion` bumped | Visit the pages; sign up and check `terms_acceptances` | Legal | **Yes** |
 | ☐ | **Licensing decided** (ADR 0017 accepted); root LICENSE added; `apps/mobile/LICENSE` replaced | ADR status | Owner | **Yes** |
 | ☐ | OS images' open-source obligations met | Buildroot `legal-info` attached to the `device-v*` release | Devices | Yes |
+| ☐ | **Radio and safety approvals** for the product as sold: CE (RED, including EN 18031), UKCA, FCC Part 15B SDoC with the module's grant | `docs/compliance/README.md`, every row ☑ with a lab report | Owner | **Yes** |
+| ☐ | **No unwaived critical vulnerability in the release's OS** | The `device-v*` run's "Known vulnerabilities" summary (`os/security/cve-scan.py`) | Devices | **Yes** |
+| ☐ | Security owner's deputy named; support period decided and published | `docs/security/vulnerability-handling.md`; the website | Owner | Yes |
 | ✅ | Retention enforced: plays 13 months, audit 2 years | `store.PlayRetention`, `jobs.AuditRetention` | Engineering | Yes |
 | ✅ | Account export and deletion | `GET /v1/account/export`, `POST /v1/account/delete`; in the app and on the web | Engineering | Yes |
 | ☐ | abuse@, privacy@, security@, legal@ mailboxes monitored | Send a test mail to each | Operations | Yes |

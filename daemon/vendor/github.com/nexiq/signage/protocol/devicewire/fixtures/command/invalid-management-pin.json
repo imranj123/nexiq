@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "id": "01J8ZQ4X3N5VX2E7M9K0AB000Z",
+  "type": "command",
+  "ts": "2026-09-26T10:00:00.000Z",
+  "payload": {
+    "command_id": "cmd_02",
+    "name": "management_approve",
+    "expires_at": "2026-09-26T10:00:02Z",
+    "args": {
+      "pin": "12345678"
+    }
+  }
+}

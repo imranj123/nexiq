@@ -5,6 +5,15 @@ set -euo pipefail
 
 TARGET_DIR="$1"
 
+# --- hosted Rhea proof (ADR 0029) -------------------------------------------
+# Read the installed binary's build configuration, not just a requested option:
+# a reused target may still contain a proof build until the shell is rebuilt.
+if [ "${NEXIQ_FLAVOR:-development}" != development ] && \
+   grep -qx 'NEXIQ_RHEA_SETTINGS=1' "${TARGET_DIR}/usr/lib/nexiq/rhea-ui.env" 2>/dev/null; then
+	echo 'post-build: ERROR hosted Rhea proof is development-only; Pi 3 gate is open' >&2
+	exit 1
+fi
+
 # --- enable systemd units --------------------------------------------------
 # The units themselves come from the rootfs overlay. They are enabled HERE
 # rather than by shipping .wants symlinks in the overlay, for two reasons:
@@ -26,6 +35,8 @@ enable_unit() { # unit target
 
 enable_unit nexiqd.service
 enable_unit nexiq-reboot.path
+enable_unit nexiq-recovery.path
+enable_unit nexiq-factory-reset.path
 enable_unit nexiq-poweroff.path
 # The A/B health gate (os/rauc/README.md): settle the update state at boot,
 # confirm when nexiqd asks, and reboot a slot on trial that never does.
@@ -53,6 +64,23 @@ if [ -x "${TARGET_DIR}/usr/bin/nexiq-splash" ]; then
 	# where it read as starting again).
 	enable_unit nexiq-splash-shutdown.service reboot.target
 fi
+# NEXIQ OS 1: the shell owns the display from early boot, in place of the
+# player and the framebuffer splash (neither is in an OS 1 image).
+# --- OS 1 protected management policy
+SHELL_POLICY="${TARGET_DIR}/usr/lib/nexiq/shell-policy.env"
+rm -f "$SHELL_POLICY"
+if [ -x "${TARGET_DIR}/usr/bin/nexiq-shell" ]; then
+	enable_unit nexiq-shell.service sysinit.target
+	install -d -m 0755 "${TARGET_DIR}/usr/lib/nexiq"
+	printf 'NEXIQ_MANAGEMENT_DIR=/run/nexiq\n' >"$SHELL_POLICY"
+	case "${NEXIQ_BOARD:-}" in
+		rpi3_64_os1|rpizero2w_64_os1)
+			printf 'NEXIQ_FLAT_BACKDROP=1\n' >>"$SHELL_POLICY"
+			;;
+	esac
+	chmod 0644 "$SHELL_POLICY"
+fi
+# --- end OS 1 protected management policy
 # The target tree is reused between builds: drop links an earlier build made
 # for power-off and halt, which kept the boot screen there.
 for down in poweroff halt; do
@@ -107,9 +135,18 @@ NEXIQ_OS_VERSION="${NEXIQ_OS_VERSION:-0.0.0-dev}"
 NEXIQ_GIT_SHA="${NEXIQ_GIT_SHA:-unknown}"
 NEXIQ_CHANNEL="${NEXIQ_CHANNEL:-dev}"
 NEXIQ_FLAVOR="${NEXIQ_FLAVOR:-development}"
+variant="$NEXIQ_FLAVOR"
 CHANNELS="$(dirname "$0")/channels"
 
 install -d -m 0755 "${TARGET_DIR}/usr/lib/nexiq"
+case "${NEXIQ_IDENTITY:-software}" in
+	software) ;;
+	secure-element)
+		[ -x "${TARGET_DIR}/usr/bin/nexiq-se" ] || { echo 'hardware identity requires nexiq-secure-element package' >&2; exit 1; }
+		;;
+	*) echo 'NEXIQ_IDENTITY must be software or secure-element' >&2; exit 1 ;;
+esac
+printf 'NEXIQ_IDENTITY=%s\n' "${NEXIQ_IDENTITY:-software}" >"${TARGET_DIR}/usr/lib/nexiq/identity.env"
 if [ "$NEXIQ_CHANNEL" = local ]; then
 	# A development image pointed at a cloud on the LAN (task dev:cloud), to
 	# test setup end to end before there is a deployed dev cloud.
@@ -127,6 +164,7 @@ if [ "$NEXIQ_CHANNEL" = local ]; then
 		case "$NEXIQ_LOCAL_CLOUD_URL" in ws://*) echo "NEXIQ_ALLOW_INSECURE=1" ;; esac
 	} > "${TARGET_DIR}/usr/lib/nexiq/channel.env"
 	chmod 0644 "${TARGET_DIR}/usr/lib/nexiq/channel.env"
+	variant=local
 elif [ -f "${CHANNELS}/${NEXIQ_CHANNEL}.env" ]; then
 	install -m 0644 "${CHANNELS}/${NEXIQ_CHANNEL}.env" "${TARGET_DIR}/usr/lib/nexiq/channel.env"
 else
@@ -137,19 +175,23 @@ fi
 # A board's build tree is reused across flavours, so each flavour sets its
 # state both ways rather than assuming a fresh target directory.
 install -d -m 0755 "${TARGET_DIR}/etc/systemd/system"
-case "$NEXIQ_FLAVOR" in
+case "$variant" in
 	development)
 		# Root on the serial console with no password, for bring-up.
 		sed -i 's/^root:[^:]*:/root::/' "${TARGET_DIR}/etc/shadow"
 		rm -f "${TARGET_DIR}/etc/systemd/system/serial-getty@.service" \
-			"${TARGET_DIR}/etc/systemd/system/getty@.service"
+			"${TARGET_DIR}/etc/systemd/system/getty@.service" \
+ "${TARGET_DIR}/etc/systemd/system/console-getty.service" \
+ "${TARGET_DIR}/etc/systemd/system/emergency.service" \
+ "${TARGET_DIR}/etc/systemd/system/rescue.service"
 		;;
-	release)
+	local|release)
 		# No interactive login at all: root is locked and no getty runs, on
 		# the serial console or the display. Devices are managed from the cloud.
 		sed -i 's/^root:[^:]*:/root:*:/' "${TARGET_DIR}/etc/shadow"
-		ln -sfn /dev/null "${TARGET_DIR}/etc/systemd/system/serial-getty@.service"
-		ln -sfn /dev/null "${TARGET_DIR}/etc/systemd/system/getty@.service"
+        for login in serial-getty@ getty@ console-getty emergency rescue; do
+            ln -sfn /dev/null "${TARGET_DIR}/etc/systemd/system/${login}.service"
+        done
 		;;
 	*)
 		echo "post-build: ERROR NEXIQ_FLAVOR must be development or release, not '${NEXIQ_FLAVOR}'" >&2
@@ -157,12 +199,51 @@ case "$NEXIQ_FLAVOR" in
 		;;
 esac
 
+# The shell's preview (shell/PREVIEW.md): a development screen shows its panel
+# and takes keys on the LAN, behind a token in its journal and on About. A
+# release image has neither the preview tool nor the drop-in that starts it.
+PREVIEW_DROPIN_DIR="${TARGET_DIR}/etc/systemd/system/nexiq-shell.service.d"
+rm -f "${PREVIEW_DROPIN_DIR}/preview.conf"
+if [ -x "${TARGET_DIR}/usr/bin/nexiq-shell" ] && [ "$variant" = development ]; then
+	install -d -m 0755 "$PREVIEW_DROPIN_DIR"
+	printf '[Service]\nExecStart=\nExecStart=/usr/bin/nexiq-shell --hold-on-exit --preview-port 8091\n' \
+		>"${PREVIEW_DROPIN_DIR}/preview.conf"
+	chmod 0644 "${PREVIEW_DROPIN_DIR}/preview.conf"
+else
+	rm -f "${TARGET_DIR}/usr/bin/nexiq-preview"
+	rm -rf "${TARGET_DIR}/usr/share/nexiq-shell/review"
+	rmdir "$PREVIEW_DROPIN_DIR" 2>/dev/null || true
+fi
+
+# Developer sign-in is opt-in and takes precedence over the ordinary dev preview.
+bash "$(dirname "$0")/developer/stage.sh" "$TARGET_DIR"
+
 # --- updates (RAUC) ------------------------------------------------------------
 # docs/adr/0007 (layout), 0008 (U-Boot env), 0009 (signing PKI).
 REPO_ROOT="$(cd "$(dirname "$0")/../../../../.." && pwd)"
 BOARD_BASE="${NEXIQ_BOARD:-unknown}"
 BOARD_BASE="${BOARD_BASE%%_bootonly}"
 BOARD_BASE="${BOARD_BASE%%_prebuilt}"
+case "${NEXIQ_DATA_SECURITY:-plaintext}" in
+	plaintext)
+		sed -i 's|/dev/mapper/nexiq-data  /data|PARTUUID=0e5f1c2a-04  /data|' "${TARGET_DIR}/etc/fstab"
+		;;
+	cm5-luks2)
+		[ "$BOARD_BASE" = cm5 ] || { echo 'cm5-luks2 requires the CM5 target' >&2; exit 1; }
+		[ -x "${TARGET_DIR}/usr/bin/nexiq-board-secret" ] && [ -x "${TARGET_DIR}/usr/sbin/cryptsetup" ] || {
+			echo 'cm5-luks2 requires nexiq-data-security package' >&2; exit 1;
+		}
+		sed -i 's|PARTUUID=0e5f1c2a-04  /data|/dev/mapper/nexiq-data  /data|' "${TARGET_DIR}/etc/fstab"
+		;;
+	*) echo 'NEXIQ_DATA_SECURITY must be plaintext or cm5-luks2' >&2; exit 1 ;;
+esac
+printf 'NEXIQ_DATA_SECURITY=%s\n' "${NEXIQ_DATA_SECURITY:-plaintext}" >"${TARGET_DIR}/usr/lib/nexiq/data-security.env"
+# The mapper appears after unlock; fsck must wait for the unlocking service.
+if [ "${NEXIQ_DATA_SECURITY:-plaintext}" = cm5-luks2 ]; then
+	sed -i '/^Before=systemd-fsck@/c\Before=systemd-fsck@dev-mapper-nexiq\\x2ddata.service data.mount' "${TARGET_DIR}/usr/lib/systemd/system/nexiq-data-format.service"
+else
+	sed -i '/^Before=systemd-fsck@/c\Before=systemd-fsck@dev-disk-by\\x2dpartuuid-0e5f1c2a\\x2d04.service data.mount' "${TARGET_DIR}/usr/lib/systemd/system/nexiq-data-format.service"
+fi
 
 # The keyring a unit trusts follows its flavour. A development image trusts the
 # committed development root; a release image trusts only the offline
@@ -186,6 +267,10 @@ case "$NEXIQ_FLAVOR" in
 	release) GRANT_KEYS="${NEXIQ_RELEASE_BLE_GRANT_KEYS:-${REPO_ROOT}/os/ble/release-grant-keys}" ;;
 esac
 install -d -m 0755 "${TARGET_DIR}/etc/nexiq"
+# OS 1 has no factory PIN; missing approval trust would permanently lock management.
+if [ -x "${TARGET_DIR}/usr/bin/nexiq-shell" ]; then
+	python3 "${REPO_ROOT}/os/ble/check-grant-keys.py" "$GRANT_KEYS" || exit 1
+fi
 if [ -f "$GRANT_KEYS" ]; then
 	install -m 0644 "$GRANT_KEYS" "${TARGET_DIR}/etc/nexiq/setup-grant-keys"
 else
@@ -260,15 +345,24 @@ CONF
 touch "${TARGET_DIR}/usr/lib/clock-epoch"
 
 # --- branding and build identity ---------------------------------------------
+# The security epoch (ADR 0027) comes from one file in the repository: a
+# release that fixes a serious vulnerability raises it, and the boot chain
+# then refuses anything older on boards with a secure element.
+NEXIQ_SECURITY_EPOCH="$(tr -d '[:space:]' <"${REPO_ROOT}/os/security/epoch")"
+if ! [[ "$NEXIQ_SECURITY_EPOCH" =~ ^[0-9]{1,7}$ ]]; then
+	echo "post-build: ERROR os/security/epoch must be a whole number, not '${NEXIQ_SECURITY_EPOCH}'" >&2
+	exit 1
+fi
 {
 	echo 'NAME="NEXIQ Signage OS"'
 	echo 'ID=nexiq'
 	echo "VERSION=\"${NEXIQ_OS_VERSION}\""
 	echo "VERSION_ID=\"${NEXIQ_OS_VERSION}\""
 	echo "BUILD_ID=\"${NEXIQ_GIT_SHA}\""
-	echo "VARIANT_ID=${NEXIQ_FLAVOR}"
+	echo "VARIANT_ID=${variant}"
 	echo "PRETTY_NAME=\"NEXIQ Signage OS ${NEXIQ_OS_VERSION}\""
 	echo "NEXIQ_CHANNEL=${NEXIQ_CHANNEL}"
 	echo "NEXIQ_BOARD=${NEXIQ_BOARD:-unknown}"
+	echo "NEXIQ_SECURITY_EPOCH=${NEXIQ_SECURITY_EPOCH}"
 } > "${TARGET_DIR}/usr/lib/os-release"
 ln -sf ../usr/lib/os-release "${TARGET_DIR}/etc/os-release"

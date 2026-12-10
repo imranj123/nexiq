@@ -1,4 +1,5 @@
 import { StyleSheet } from "react-native";
+import { withHaptic } from "@/lib/haptics";
 import { BottomSheet, Button, Host, HStack, Image, Spacer, Text, VStack } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
@@ -13,11 +14,12 @@ import {
   presentationDragIndicator,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
+import type { ComponentProps } from "react";
 import type { SFSymbol } from "sf-symbols-typescript";
 import type { RemoteAction } from "@/lib/api";
-import { viaLabel, type LinkVia } from "@/lib/use-screen-link";
-import { resolvedScheme } from "@/theme/appearance";
-import { palette } from "@/theme/material";
+import { viaLabel } from "@/lib/use-screen-link";
+import { usePalette } from "@/theme/use-palette";
+import type { RemoteSheet as SharedRemoteSheet } from "../remote-sheet";
 import { FILL } from "./shared";
 
 const PAD = 72;
@@ -26,23 +28,21 @@ const PAD = 72;
  * The phone remote on iOS, as a system sheet: a round pad in glass, and the
  * other keys as glass buttons. Arrows, OK, Home and Settings are the keys a
  * keyboard sends to the display; Identify only flashes the name. Under the
- * title, how presses travel: over Bluetooth when the screen is close.
+ * title, how presses travel: over Bluetooth when the screen is close. With
+ * `output`, it drives one HDMI output: its arrows, OK, Back and Identify.
  */
 export function RemoteSheet({
   visible,
+  output,
   note,
   via,
   onPress,
   onDismiss,
-}: {
-  visible: boolean;
-  note: string;
-  via: LinkVia;
-  onPress: (action: RemoteAction) => void;
-  onDismiss: () => void;
-}) {
+}: ComponentProps<typeof SharedRemoteSheet>) {
+  const palette = usePalette();
+  const press = (action: RemoteAction) => withHaptic(() => onPress(action));
   return (
-    <Host colorScheme={resolvedScheme()} style={styles.detached}>
+    <Host colorScheme={palette.scheme} style={styles.detached}>
       <BottomSheet
         isPresented={visible}
         onIsPresentedChange={(presented) => {
@@ -58,7 +58,7 @@ export function RemoteSheet({
             tint(palette.primary),
           ]}
         >
-          <Text modifiers={[font({ textStyle: "title2", weight: "bold" })]}>Remote</Text>
+          <Text modifiers={[font({ textStyle: "title2", weight: "bold" })]}>{output ? `Remote · ${output}` : "Remote"}</Text>
           <HStack spacing={6}>
             <Image
               systemName={via === "nearby" ? "dot.radiowaves.left.and.right" : "globe"}
@@ -75,35 +75,41 @@ export function RemoteSheet({
               foregroundStyle({ type: "hierarchical", style: "secondary" }),
             ]}
           >
-            Arrows move. OK selects. Home leaves settings.
+            {output ? "Arrows move. OK selects." : "Arrows move. OK selects. Home opens or closes the on-screen controls."}
           </Text>
           {note ? (
-            <Text modifiers={[font({ textStyle: "footnote" }), multilineTextAlignment("center"), foregroundStyle(palette.error)]}>
+            <Text modifiers={[font({ textStyle: "footnote" }), multilineTextAlignment("center"), foregroundStyle(palette.primary)]}>
               {note}
             </Text>
           ) : null}
           <VStack spacing={12}>
-            <PadKey symbol="chevron.up" label="Up" onPress={() => onPress("up")} />
+            <PadKey symbol="chevron.up" label="Up" onPress={press("up")} />
             <HStack spacing={12}>
-              <PadKey symbol="chevron.left" label="Left" onPress={() => onPress("left")} />
-              <PadKey title="OK" label="OK" prominent onPress={() => onPress("ok")} />
-              <PadKey symbol="chevron.right" label="Right" onPress={() => onPress("right")} />
+              <PadKey symbol="chevron.left" label="Left" onPress={press("left")} />
+              <PadKey title="OK" label="OK" prominent onPress={press("ok")} />
+              <PadKey symbol="chevron.right" label="Right" onPress={press("right")} />
             </HStack>
-            <PadKey symbol="chevron.down" label="Down" onPress={() => onPress("down")} />
+            <PadKey symbol="chevron.down" label="Down" onPress={press("down")} />
           </VStack>
+          {output ? null : (
+            <HStack spacing={8}>
+              <Wide label="Home" symbol="house" onPress={press("home")} />
+              <Wide label="Settings" symbol="gearshape" onPress={press("settings")} />
+            </HStack>
+          )}
           <HStack spacing={8}>
-            <Wide label="Home" symbol="house" onPress={() => onPress("home")} />
-            <Wide label="Settings" symbol="gearshape" onPress={() => onPress("settings")} />
+            <Wide label="Back" symbol="arrow.uturn.backward" onPress={press("back")} />
+            <Wide label="Identify" symbol="eye" onPress={press("identify")} />
           </HStack>
-          <HStack spacing={8}>
-            <Wide label="Back" symbol="arrow.uturn.backward" onPress={() => onPress("back")} />
-            <Wide label="Identify" symbol="eye" onPress={() => onPress("identify")} />
-          </HStack>
-          <HStack spacing={8}>
-            <Wide label="Sleep" symbol="moon" onPress={() => onPress("sleep")} />
-            <Wide label="Wake" symbol="sun.max" onPress={() => onPress("wake")} />
-          </HStack>
-          <Wide label="Refresh" symbol="arrow.clockwise" onPress={() => onPress("refresh")} />
+          {output ? null : (
+            <>
+              <HStack spacing={8}>
+                <Wide label="Sleep" symbol="moon" onPress={press("sleep")} />
+                <Wide label="Wake" symbol="sun.max" onPress={press("wake")} />
+              </HStack>
+              <Wide label="Refresh" symbol="arrow.clockwise" onPress={press("refresh")} />
+            </>
+          )}
           <Spacer />
         </VStack>
       </BottomSheet>

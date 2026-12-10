@@ -31,7 +31,9 @@ public class NexiqBleModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("NexiqBle")
-    Events("found", "notify", "disconnected")
+    Events("found", "notify", "disconnected", "scanError")
+
+    Function("bluetoothAuthorized") { () -> Bool in CBManager.authorization == .allowedAlways }
 
     Function("state") { () -> String in self.radio.stateName }
 
@@ -75,6 +77,7 @@ public class NexiqBleModule: Module {
       }
       UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
         DispatchQueue.main.async {
+          UserDefaults.standard.set(granted, forKey: Radio.nearbyKey)
           self.radio.backgroundScan(granted)
           promise.resolve(granted)
         }
@@ -197,19 +200,33 @@ final class Radio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, UNU
 
   // MARK: nearby notifications
 
+  private var pendingNotifications = Set<String>()
+
   private func maybeNotify(id: String, name: String?, rssi: Int) {
     guard UserDefaults.standard.bool(forKey: Radio.nearbyKey), rssi >= Radio.near else { return }
     let key = "nexiq-ble.seen.\(id)"
     let last = UserDefaults.standard.double(forKey: key)
     let now = Date().timeIntervalSince1970
-    guard now - last > Radio.throttle else { return }
-    UserDefaults.standard.set(now, forKey: key)
+    guard now - last > Radio.throttle, !pendingNotifications.contains(id) else { return }
+    pendingNotifications.insert(id)
     let content = UNMutableNotificationContent()
     content.title = "A NEXIQ screen is nearby"
     content.body = name.map { "Tap to set \($0) up." } ?? "Tap to set it up."
     content.sound = .default
     content.userInfo = ["url": "\(Radio.scheme)///add-screen?ble=\(id)"]
-    UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "nexiq-nearby-\(id)", content: content, trigger: nil))
+    let center = UNUserNotificationCenter.current()
+    center.getNotificationSettings { settings in
+      guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
+        DispatchQueue.main.async { self.pendingNotifications.remove(id) }
+        return
+      }
+      center.add(UNNotificationRequest(identifier: "nexiq-nearby-\(id)", content: content, trigger: nil)) { error in
+        DispatchQueue.main.async {
+          self.pendingNotifications.remove(id)
+          if error == nil { UserDefaults.standard.set(now, forKey: key) }
+        }
+      }
+    }
   }
 
   func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,

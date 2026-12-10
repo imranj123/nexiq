@@ -24,6 +24,8 @@ Environment=NEXIQ_DATA=/data/nexiq/daemon
 # The cloud this image belongs to (NEXIQ_CLOUD_URL), fixed per release channel
 # at build time; see board/nexiq/common/channels/.
 EnvironmentFile=/usr/lib/nexiq/channel.env
+EnvironmentFile=-/usr/lib/nexiq/identity.env
+EnvironmentFile=-/usr/lib/nexiq/shell-policy.env
 Environment=NEXIQ_PLAYER_API=127.0.0.1:8090
 # The phone's setup API: only while the setup network is up, and only on it.
 Environment=NEXIQ_SETUP_API=192.168.4.1:8080

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://nexiq.app/schemas/device/v1/command.schema.json",
   "title": "command",
-  "description": "C→D: act once.",
+  "description": "C\u2192D: act once.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -12,6 +12,7 @@
     "name": {
       "enum": [
         "reboot",
+        "boot_recovery",
         "display_power",
         "identify",
         "screenshot",
@@ -20,6 +21,8 @@
         "key",
         "upload_logs",
         "factory_reset",
+        "management_approve",
+        "display_mode",
         "wifi"
       ]
     },
@@ -34,5 +37,40 @@
     "command_id",
     "name",
     "expires_at"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "name": {
+            "const": "management_approve"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "then": {
+        "required": [
+          "args"
+        ],
+        "properties": {
+          "args": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "grant"
+            ],
+            "properties": {
+              "grant": {
+                "type": "string",
+                "minLength": 100,
+                "maxLength": 2048
+              }
+            }
+          }
+        }
+      }
+    }
   ]
 }

@@ -26,6 +26,7 @@ type menuSnapItem struct {
 	Currency       string   `json:"currency"`
 	CompareAtCents *int64   `json:"compare_at_cents,omitempty"`
 	SoldOut        bool     `json:"sold_out"`
+	Category       string   `json:"category,omitempty"`
 	Calories       *int32   `json:"calories,omitempty"`
 	Allergens      []string `json:"allergens,omitempty"`
 	MediaID        string   `json:"media_id,omitempty"`
@@ -72,7 +73,7 @@ func toProduct(p *contentdb.Product, offer *contentdb.Offer, upsells []string) P
 	return Product{
 		ID: p.ID, Name: p.Name, Description: p.Description,
 		PriceCents: p.PriceCents, Currency: p.Currency, CompareAtCents: p.CompareAtCents,
-		MediaID: p.MediaID, MotionID: p.MotionID, SoldOut: p.SoldOut, Calories: p.Calories,
+		MediaID: p.MediaID, MotionID: p.MotionID, SoldOut: p.SoldOut, Category: p.Category, Calories: p.Calories,
 		Allergens: allergensOf(p.Allergens), Offer: toOffer(offer), UpsellIDs: upsells,
 		ExternalSource: p.ExternalSource, Version: p.Version,
 		CreatedAt: rfc3339(p.CreatedAt), UpdatedAt: rfc3339(p.UpdatedAt),
@@ -171,7 +172,7 @@ func (s *server) getProduct(ctx context.Context, in *idInput) (*bodyOut[Product]
 	return withETag(out, out.Version), nil
 }
 
-func productParams(org, id, name, description, currency string, price int64, compare *int64, media, motion string, sold bool, calories *int32, allergens []string) contentdb.InsertProductParams {
+func productParams(org, id, name, description, currency, category string, price int64, compare *int64, media, motion string, sold bool, calories *int32, allergens []string) contentdb.InsertProductParams {
 	if currency == "" {
 		currency = "GBP"
 	}
@@ -179,15 +180,19 @@ func productParams(org, id, name, description, currency string, price int64, com
 		OrgID: org, ID: id, Name: strings.TrimSpace(name), Description: strings.TrimSpace(description),
 		PriceCents: price, Currency: strings.ToUpper(currency), CompareAtCents: compare,
 		MediaID: optID(media), MotionID: optID(motion), SoldOut: sold, Calories: calories,
-		Allergens: allergensOf(allergens),
+		Allergens: allergensOf(allergens), Category: strings.TrimSpace(category),
 	}
 }
 
 func (s *server) createProduct(ctx context.Context, in *createIn[ProductCreate]) (*bodyOut[Product], error) {
 	var out Product
 	b := in.Body
-	err := s.contentTx(ctx, func(tx *store.Store, q *contentdb.Queries) error {
-		p, err := q.InsertProduct(ctx, productParams(orgID(ctx), ids.New("prd"), b.Name, b.Description, b.Currency, b.PriceCents, b.CompareAtCents, b.MediaID, b.MotionID, b.SoldOut, b.Calories, b.Allergens))
+	category, err := cleanCategory(b.Category)
+	if err != nil {
+		return nil, err
+	}
+	err = s.contentTx(ctx, func(tx *store.Store, q *contentdb.Queries) error {
+		p, err := q.InsertProduct(ctx, productParams(orgID(ctx), ids.New("prd"), b.Name, b.Description, b.Currency, category, b.PriceCents, b.CompareAtCents, b.MediaID, b.MotionID, b.SoldOut, b.Calories, b.Allergens))
 		if err != nil {
 			return err
 		}
@@ -200,11 +205,11 @@ func (s *server) createProduct(ctx context.Context, in *createIn[ProductCreate])
 	return withETag(out, out.Version), nil
 }
 
-func applyProductPatch(cur *contentdb.Product, b ProductPatch) contentdb.UpdateProductParams {
+func applyProductPatch(cur *contentdb.Product, b ProductPatch) (contentdb.UpdateProductParams, error) {
 	p := contentdb.UpdateProductParams{
 		OrgID: cur.OrgID, ID: cur.ID, Name: cur.Name, Description: cur.Description,
 		PriceCents: cur.PriceCents, Currency: cur.Currency, CompareAtCents: cur.CompareAtCents,
-		MediaID: cur.MediaID, MotionID: cur.MotionID, SoldOut: cur.SoldOut, Calories: cur.Calories,
+		MediaID: cur.MediaID, MotionID: cur.MotionID, SoldOut: cur.SoldOut, Category: cur.Category, Calories: cur.Calories,
 		Allergens: allergensOf(cur.Allergens),
 	}
 	if b.Name != nil {
@@ -240,6 +245,13 @@ func applyProductPatch(cur *contentdb.Product, b ProductPatch) contentdb.UpdateP
 	if b.SoldOut != nil {
 		p.SoldOut = *b.SoldOut
 	}
+	if b.Category != nil {
+		category, err := cleanCategory(*b.Category)
+		if err != nil {
+			return contentdb.UpdateProductParams{}, err
+		}
+		p.Category = category
+	}
 	if b.Calories.Set {
 		p.Calories = nil
 		if !b.Calories.Null {
@@ -249,7 +261,7 @@ func applyProductPatch(cur *contentdb.Product, b ProductPatch) contentdb.UpdateP
 	if b.Allergens != nil {
 		p.Allergens = allergensOf(*b.Allergens)
 	}
-	return p
+	return p, nil
 }
 
 func (s *server) updateProduct(ctx context.Context, in *patchIn[ProductPatch]) (*bodyOut[Product], error) {
@@ -262,7 +274,11 @@ func (s *server) updateProduct(ctx context.Context, in *patchIn[ProductPatch]) (
 		if err := in.check(cur.Version); err != nil {
 			return err
 		}
-		p, err := q.UpdateProduct(ctx, applyProductPatch(cur, in.Body))
+		patch, err := applyProductPatch(cur, in.Body)
+		if err != nil {
+			return err
+		}
+		p, err := q.UpdateProduct(ctx, patch)
 		if err != nil {
 			return err
 		}
@@ -518,7 +534,7 @@ func cleanStyle(in MenuStyle) (json.RawMessage, error) {
 	if in.Columns != 0 && (in.Columns < 1 || in.Columns > 3) {
 		return nil, problem(http.StatusUnprocessableEntity, CodeValidation, "A board has 1, 2, or 3 columns.")
 	}
-	if err := oneOf("photo", in.Photo, "", "left", "top", "circle", "wide", "none"); err != nil {
+	if err := oneOf("photo", in.Photo, "", "left", "top", "circle", "wide", "none", "cutout"); err != nil {
 		return nil, err
 	}
 	if err := oneOf("price", in.Price, "", "trailing", "chip", "banner", "below"); err != nil {
@@ -558,13 +574,16 @@ func cleanStyle(in MenuStyle) (json.RawMessage, error) {
 		if el.ID == "" || len(el.ID) > 40 {
 			return nil, problem(http.StatusUnprocessableEntity, CodeValidation, "Each piece needs an id.")
 		}
-		if err := oneOf("piece", el.Kind, "text", "products", "badge", "bar"); err != nil {
+		if err := oneOf("piece", el.Kind, "text", "products", "product", "badge", "bar", "shape", "image", "line"); err != nil {
 			return nil, err
+		}
+		if el.Kind == "product" && (el.ProductID == "" || len(el.ProductID) > 128) {
+			return nil, problem(http.StatusUnprocessableEntity, CodeValidation, "A product card needs the product it shows.")
 		}
 		if el.X < 0 || el.X > 100 || el.Y < 0 || el.Y > 100 || el.W < 4 || el.W > 100 || el.H < 4 || el.H > 100 {
 			return nil, problem(http.StatusUnprocessableEntity, CodeValidation, "A piece has to sit inside the board.")
 		}
-		if len(el.Text) > 120 || el.Size < 0 || el.Size > 120 || el.Delay < 0 || el.Delay > 4000 {
+		if len(el.Text) > 120 || el.Size < 0 || el.Size > 120 || el.Delay < 0 || el.Delay > 4000 || el.Duration < 0 || el.Duration > 4000 {
 			return nil, problem(http.StatusUnprocessableEntity, CodeValidation, "A piece's text or timing is out of range.")
 		}
 		if el.Color != "" && !hexColor(el.Color) {
@@ -573,12 +592,219 @@ func cleanStyle(in MenuStyle) (json.RawMessage, error) {
 		if err := oneOf("entrance", el.Enter, "", "none", "fade", "rise", "pop"); err != nil {
 			return nil, err
 		}
+		if err := oneOf("easing", el.Ease, "", "linear", "ease", "ease-out"); err != nil {
+			return nil, err
+		}
+		if err := oneOf("picture", el.Photo, "", "left", "top", "circle", "wide", "none", "inside", "cutout"); err != nil {
+			return nil, err
+		}
+		if err := oneOf("price", el.Price, "", "trailing", "chip", "banner", "below"); err != nil {
+			return nil, err
+		}
+		if err := oneOf("name", el.NameStyle, "", "plain", "banner", "upper"); err != nil {
+			return nil, err
+		}
+		if err := oneOf("card", el.Card, "", "plain", "filled", "outline"); err != nil {
+			return nil, err
+		}
+		if err := cleanChrome(el.Name, el.Rotation, el.Opacity, el.Radius, el.StrokeWidth, el.Stroke, el.Weight, el.Align); err != nil {
+			return nil, err
+		}
+		shadow, err := cleanPaint(&el.FillTo, &el.FillAngle, el.Shadow)
+		if err != nil {
+			return nil, err
+		}
+		el.Shadow = shadow
+		if err := cleanBoardArt(el); err != nil {
+			return nil, err
+		}
+		if err := cleanParts(el); err != nil {
+			return nil, err
+		}
+		if err := cleanPage(el); err != nil {
+			return nil, err
+		}
 	}
 	body, err := json.Marshal(in)
 	if err != nil {
 		return nil, err
 	}
 	return body, nil
+}
+
+func cleanCategory(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if len([]rune(s)) > 40 {
+		return "", problem(http.StatusUnprocessableEntity, CodeValidation, "A category is at most 40 characters.")
+	}
+	return s, nil
+}
+
+func cleanPage(el *MenuElement) error {
+	if el.Kind != "products" && (el.Category != "" || el.PageSize != 0 || el.PageEvery != 0 || el.PageEnter != "") {
+		return problem(http.StatusUnprocessableEntity, CodeValidation, "Only a products list has a category or pages.")
+	}
+	category, err := cleanCategory(el.Category)
+	if err != nil {
+		return err
+	}
+	el.Category = category
+	if el.PageSize < 0 || el.PageSize > 12 || el.PageEvery < 0 || el.PageEvery > 60 {
+		return problem(http.StatusUnprocessableEntity, CodeValidation, "A page is 1 to 12 products, and turns every 0 to 60 seconds.")
+	}
+	return oneOf("turn", el.PageEnter, "", "none", "fade", "slide")
+}
+
+func cleanParts(el *MenuElement) error {
+	if len(el.Parts) == 0 {
+		return nil
+	}
+	if el.Kind != "product" && el.Kind != "products" {
+		return problem(http.StatusUnprocessableEntity, CodeValidation, "Only a product card has layers inside it.")
+	}
+	if len(el.Parts) > 16 {
+		return problem(http.StatusUnprocessableEntity, CodeValidation, "A card has at most 16 layers.")
+	}
+	for i := range el.Parts {
+		part := &el.Parts[i]
+		if part.ID == "" || len(part.ID) > 40 {
+			return problem(http.StatusUnprocessableEntity, CodeValidation, "Each card layer needs an id.")
+		}
+		if err := oneOf("layer", part.Kind, "shape", "text", "image"); err != nil {
+			return err
+		}
+		if part.X < 0 || part.X > 100 || part.Y < 0 || part.Y > 100 || part.W < 4 || part.W > 100 || part.H < 4 || part.H > 100 {
+			return problem(http.StatusUnprocessableEntity, CodeValidation, "A card layer has to sit inside the card.")
+		}
+		if err := oneOf("shape", part.Shape, "", "rect", "round", "circle"); err != nil {
+			return err
+		}
+		if err := oneOf("words", part.Field, "", "name", "price", "description", "text"); err != nil {
+			return err
+		}
+		if len(part.Text) > 120 || part.Size < 0 || part.Size > 120 {
+			return problem(http.StatusUnprocessableEntity, CodeValidation, "A card layer's text or size is out of range.")
+		}
+		if part.Color != "" && !hexColor(part.Color) {
+			return problem(http.StatusUnprocessableEntity, CodeValidation, "A card layer colour is #RRGGBB.")
+		}
+		if err := oneOf("alignment", part.Align, "", "start", "center"); err != nil {
+			return err
+		}
+		if err := oneOf("fit", part.Fit, "", "cover", "contain"); err != nil {
+			return err
+		}
+		if err := oneOf("source", part.Source, "", "product", "media"); err != nil {
+			return err
+		}
+		if len(part.MediaID) > 128 {
+			return problem(http.StatusUnprocessableEntity, CodeValidation, "That picture is not in the library.")
+		}
+		if err := oneOf("fade", part.Fade, "", "top", "right", "bottom", "left"); err != nil {
+			return err
+		}
+		if part.Angle < 0 || part.Angle > 360 {
+			return problem(http.StatusUnprocessableEntity, CodeValidation, "A gradient angle is 0 to 360.")
+		}
+		if part.End != "" && !hexColor(part.End) {
+			return problem(http.StatusUnprocessableEntity, CodeValidation, "A card layer colour is #RRGGBB.")
+		}
+		if err := cleanChrome(part.Name, part.Rotation, part.Opacity, part.Radius, part.StrokeWidth, part.Stroke, part.Weight, part.Align); err != nil {
+			return err
+		}
+		shadow, err := cleanPaint(&part.FillTo, &part.FillAngle, part.Shadow)
+		if err != nil {
+			return err
+		}
+		part.Shadow = shadow
+		if len(part.Points) > 8 {
+			return problem(http.StatusUnprocessableEntity, CodeValidation, "A shape has at most 8 points.")
+		}
+		if len(part.Points) > 0 && len(part.Points) < 3 {
+			return problem(http.StatusUnprocessableEntity, CodeValidation, "A free shape needs at least 3 points.")
+		}
+		for _, point := range part.Points {
+			if point.X < 0 || point.X > 100 || point.Y < 0 || point.Y > 100 {
+				return problem(http.StatusUnprocessableEntity, CodeValidation, "A point has to sit inside its shape.")
+			}
+		}
+	}
+	return nil
+}
+
+func cleanChrome(name string, rotation, opacity, radius, strokeWidth int32, stroke, weight, align string) error {
+	if len(name) > 40 {
+		return problem(http.StatusUnprocessableEntity, CodeValidation, "A layer name is at most 40 characters.")
+	}
+	if rotation < -180 || rotation > 180 {
+		return problem(http.StatusUnprocessableEntity, CodeValidation, "Rotation is -180 to 180 degrees.")
+	}
+	if opacity < 0 || opacity > 100 {
+		return problem(http.StatusUnprocessableEntity, CodeValidation, "Opacity is 0 to 100.")
+	}
+	if radius < 0 || radius > 200 {
+		return problem(http.StatusUnprocessableEntity, CodeValidation, "A corner is 0 to 200 pixels.")
+	}
+	if strokeWidth < 0 || strokeWidth > 40 {
+		return problem(http.StatusUnprocessableEntity, CodeValidation, "A stroke is 0 to 40 pixels.")
+	}
+	if stroke != "" && !hexColor(stroke) {
+		return problem(http.StatusUnprocessableEntity, CodeValidation, "A stroke colour is #RRGGBB.")
+	}
+	if err := oneOf("weight", weight, "", "regular", "medium", "bold"); err != nil {
+		return err
+	}
+	return oneOf("alignment", align, "", "start", "center")
+}
+
+func cleanPaint(fillTo *string, fillAngle *int32, shadow *LayerShadow) (*LayerShadow, error) {
+	if *fillTo != "" && !hexColor(*fillTo) {
+		return nil, problem(http.StatusUnprocessableEntity, CodeValidation, "A gradient colour is #RRGGBB.")
+	}
+	if *fillTo == "" {
+		*fillAngle = 0
+	}
+	if *fillAngle < 0 || *fillAngle > 360 {
+		return nil, problem(http.StatusUnprocessableEntity, CodeValidation, "A gradient angle is 0 to 360 degrees.")
+	}
+	if shadow == nil {
+		return nil, nil
+	}
+	if shadow.X < -80 || shadow.X > 80 || shadow.Y < -80 || shadow.Y > 80 {
+		return nil, problem(http.StatusUnprocessableEntity, CodeValidation, "A shadow offset is -80 to 80 pixels.")
+	}
+	if shadow.Blur < 0 || shadow.Blur > 24 {
+		return nil, problem(http.StatusUnprocessableEntity, CodeValidation, "A shadow blur is 0 to 24 pixels.")
+	}
+	if shadow.Color == "" || !hexColor(shadow.Color) {
+		return nil, problem(http.StatusUnprocessableEntity, CodeValidation, "A shadow colour is #RRGGBB.")
+	}
+	if shadow.X == 0 && shadow.Y == 0 && shadow.Blur == 0 {
+		return nil, nil
+	}
+	return shadow, nil
+}
+
+func cleanBoardArt(el *MenuElement) error {
+	if err := oneOf("shape", el.Shape, "", "rect", "round", "circle"); err != nil {
+		return err
+	}
+	if err := oneOf("fit", el.Fit, "", "cover", "contain"); err != nil {
+		return err
+	}
+	if err := oneOf("source", el.Source, "", "product", "media"); err != nil {
+		return err
+	}
+	if len(el.MediaID) > 128 {
+		return problem(http.StatusUnprocessableEntity, CodeValidation, "That picture is not in the library.")
+	}
+	if el.Kind != "image" && el.MediaID != "" {
+		return problem(http.StatusUnprocessableEntity, CodeValidation, "Only a picture on the board has a library file.")
+	}
+	if el.Kind != "shape" && el.Kind != "image" && el.Shape != "" {
+		return problem(http.StatusUnprocessableEntity, CodeValidation, "Only a shape or picture has an outline.")
+	}
+	return nil
 }
 
 func oneOf(name, value string, allowed ...string) error {
@@ -591,7 +817,7 @@ func oneOf(name, value string, allowed ...string) error {
 }
 
 func hexColor(s string) bool {
-	if len(s) != 7 || s[0] != '#' {
+	if (len(s) != 7 && len(s) != 9) || s[0] != '#' {
 		return false
 	}
 	for _, c := range s[1:] {
@@ -824,7 +1050,7 @@ func publishMenu(ctx context.Context, q *contentdb.Queries, org string, cur *con
 			item := menuSnapItem{
 				ID: it.ID, ProductID: p.ID, Name: p.Name, Description: p.Description,
 				PriceCents: p.PriceCents, Currency: p.Currency, CompareAtCents: p.CompareAtCents,
-				SoldOut: p.SoldOut, Calories: p.Calories, Allergens: allergensOf(p.Allergens),
+				SoldOut: p.SoldOut, Category: p.Category, Calories: p.Calories, Allergens: allergensOf(p.Allergens),
 				MediaID: deref(p.MediaID), MotionID: deref(p.MotionID), Offer: toOffer(offers[p.ID]),
 			}
 			for _, uid := range upsells[p.ID] {
@@ -1034,7 +1260,7 @@ func (s *server) upsertShopifyProduct(ctx context.Context, tx *store.Store, q *c
 		p, err := q.InsertProduct(ctx, contentdb.InsertProductParams{
 			OrgID: org, ID: ids.New("prd"), Name: strings.TrimSpace(sp.Title), Description: plainText(sp.BodyHTML),
 			PriceCents: price, Currency: "GBP", CompareAtCents: compare, SoldOut: sold,
-			Allergens: []string{}, ExternalSource: "shopify", ExternalID: external, MediaID: nil,
+			Allergens: []string{}, ExternalSource: "shopify", ExternalID: external, MediaID: nil, Category: "",
 		})
 		if err != nil {
 			return "", false, err
@@ -1050,7 +1276,7 @@ func (s *server) upsertShopifyProduct(ctx context.Context, tx *store.Store, q *c
 	updated, err := q.UpdateProduct(ctx, contentdb.UpdateProductParams{
 		OrgID: org, ID: cur.ID, Name: strings.TrimSpace(sp.Title), Description: plainText(sp.BodyHTML),
 		PriceCents: price, Currency: cur.Currency, CompareAtCents: compare, MediaID: cur.MediaID, MotionID: cur.MotionID,
-		SoldOut: sold, Calories: cur.Calories, Allergens: allergensOf(cur.Allergens),
+		SoldOut: sold, Category: cur.Category, Calories: cur.Calories, Allergens: allergensOf(cur.Allergens),
 	})
 	if err != nil {
 		return "", false, err
@@ -1077,7 +1303,7 @@ func (s *server) attachShopifyImage(ctx context.Context, tx *store.Store, q *con
 	if _, err := q.UpdateProduct(ctx, contentdb.UpdateProductParams{
 		OrgID: org, ID: p.ID, Name: p.Name, Description: p.Description,
 		PriceCents: p.PriceCents, Currency: p.Currency, CompareAtCents: p.CompareAtCents,
-		MediaID: &m.ID, MotionID: p.MotionID, SoldOut: p.SoldOut, Calories: p.Calories,
+		MediaID: &m.ID, MotionID: p.MotionID, SoldOut: p.SoldOut, Category: p.Category, Calories: p.Calories,
 		Allergens: allergensOf(p.Allergens),
 	}); err != nil {
 		return err

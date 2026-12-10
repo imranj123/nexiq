@@ -1,5 +1,7 @@
 # NEXIQ web consoles
 
+Author: Arshad Aiyoob · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
 The browser side of NEXIQ, built once and served by the cloud itself. There are
 three consoles, each its own bundle, and the host a page is loaded from decides
 which one opens:

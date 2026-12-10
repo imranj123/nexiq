@@ -1,5 +1,7 @@
 # nexiqd
 
+Author: Arshad Aiyoob · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
 The daemon on every NEXIQ screen. It:
 
 - holds the device's identity: an ECDSA P-256 key made on first boot

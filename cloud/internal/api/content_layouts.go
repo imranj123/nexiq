@@ -358,6 +358,13 @@ func (s *server) deleteLayout(ctx context.Context, in *idMatchInput) (*struct{},
 		if err := in.check(cur.Version); err != nil {
 			return err
 		}
+		devices, err := tx.DevicesShowing(ctx, orgID(ctx), "layout_id", in.ID)
+		if err != nil {
+			return err
+		}
+		if len(devices) > 0 {
+			return inUse("Screens are showing it. Remove it from there first.")
+		}
 		if err := gone("The layout")(q.DeleteLayout(ctx, contentdb.DeleteLayoutParams{OrgID: orgID(ctx), ID: in.ID})); err != nil {
 			return err
 		}

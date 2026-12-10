@@ -1,4 +1,6 @@
-import { useCallback, useState } from "react";
+import { Platform } from "react-native";
+import { haptic } from "@/lib/haptics";
+import { useCallback, useRef, useState } from "react";
 
 /**
  * Material's refresh indicator only communicates anything if a person actually
@@ -12,8 +14,13 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
 
 export function useRefresh(load: () => Promise<unknown>) {
   const [refreshing, setRefreshing] = useState(false);
+  const inFlight = useRef(false);
 
   const onRefresh = useCallback(async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    // iOS emits at the native pull threshold, before the JS callback.
+    if (Platform.OS !== "ios") haptic("refresh");
     setRefreshing(true);
     const startedAt = Date.now();
     try {
@@ -23,6 +30,7 @@ export function useRefresh(load: () => Promise<unknown>) {
       if (elapsed < MIN_VISIBLE_MS) {
         await wait(MIN_VISIBLE_MS - elapsed);
       }
+      inFlight.current = false;
       setRefreshing(false);
     }
   }, [load]);

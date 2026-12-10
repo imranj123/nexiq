@@ -1,10 +1,13 @@
-import type { ReactElement, ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { useAccessibilityPreferences } from "@/lib/use-accessibility-preferences";
+import { createContext, useContext, useCallback, useEffect, useState, type ReactElement, type ReactNode } from "react";
+import { AppState, Image as RNImage, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Stack } from "expo-router";
+import { Stack, useFocusEffect } from "expo-router";
 import {
+  Background,
   Button,
   Circle,
+  RoundedRectangle,
   HStack,
   Host,
   Image,
@@ -17,29 +20,32 @@ import {
 } from "@expo/ui/swift-ui";
 import {
   background,
-  blur,
   buttonStyle,
+  clipShape,
   font,
   foregroundStyle,
   frame,
-  glassEffect,
-  ignoreSafeArea,
+  animation,
+  Animation,
+  blur,
+  contentShape,
   offset,
-  opacity,
+  contentTransition,
+  glassEffect,
+  listRowBackground,
   padding,
   shapes,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
 import type { SFSymbol } from "sf-symbols-typescript";
-import { resolvedScheme } from "@/theme/appearance";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 import type { M3SnackbarRequest } from "../m3/types";
 import { ScrollEdgeLink } from "../../../modules/nexiq-scroll-edge";
 import { FILL, GlassToast } from "./shared";
 
 /**
- * The card language of NEXIQ on iOS: soft warm cards with large continuous
- * corners on a warm ground, a dark hero card for the headline numbers, big
+ * The card language of NEXIQ on iOS: adaptive plates with continuous
+ * corners on the branded color wash, Liquid Glass for headline summaries, big
  * figures with small units, and round icon bubbles — laid out in a plain
  * scroll view under the native large-title bar rather than in a grouped list.
  *
@@ -48,17 +54,37 @@ import { FILL, GlassToast } from "./shared";
  */
 
 /** The corner every card shares; continuous, as system shapes are. */
-export const CARD_RADIUS = 28;
+export const CARD_RADIUS = 24;
+const CardTone = createContext<"surface" | "hero">("surface");
 const cardShape = shapes.roundedRectangle({ cornerRadius: CARD_RADIUS, roundedCornerStyle: "continuous" });
 
 /**
  * Colours are read when called, never captured at import: the palette changes
  * with the appearance, and a frozen colour leaves a card on the old one.
  */
-function ink(tone: "surface" | "hero") {
+function ink(tone: "surface" | "hero", palette: ReturnType<typeof usePalette>) {
   return tone === "hero"
     ? { fill: palette.inverseSurface, text: palette.inverseOnSurface }
     : { fill: palette.surfaceContainer, text: palette.onSurface };
+}
+
+function pageOptions(title: string, search?: CardPageProps["search"]) {
+  return {
+    title,
+    headerLargeTitleEnabled: true as const,
+    ...(search
+      ? {
+          headerSearchBarOptions: {
+            placeholder: search.placeholder,
+            hideWhenScrolling: false,
+            autoCapitalize: "none" as const,
+            onChangeText: (value: string | { nativeEvent?: { text?: string } }) => {
+              search.onChangeText(typeof value === "string" ? value : (value.nativeEvent?.text ?? ""));
+            },
+          },
+        }
+      : {}),
+  };
 }
 
 // ── Page ───────────────────────────────────────────────────
@@ -75,12 +101,15 @@ export interface CardPageProps {
   onRefresh?: () => void;
   snackbar?: M3SnackbarRequest;
   /**
-   * A soft accent glow behind the page, for pages of `glass` cards: Liquid
-   * Glass refracts what's behind it, and over a flat ground it reads as grey.
+   * Legacy compatibility; pages share the branded ColorWash.
    */
   glow?: boolean;
   /** A sheet (`M3Picker`), which needs a place outside the page's SwiftUI tree. */
   sheet?: ReactNode;
+  /** Alerts and prompts. They render nothing until shown. */
+  dialog?: ReactNode;
+  /** The system search field in the navigation bar. */
+  search?: { placeholder: string; onChangeText: (text: string) => void };
 }
 
 /**
@@ -96,19 +125,23 @@ export function CardPage({
   refreshing,
   onRefresh,
   snackbar,
-  glow,
   sheet,
+  dialog,
+  search,
 }: CardPageProps) {
+  const palette = usePalette();
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.fill, { backgroundColor: palette.background }]}>
-      <Stack.Screen options={{ title, headerLargeTitleEnabled: true }} />
+      <Stack.Screen options={pageOptions(title, search)} />
       {toolbar}
       {/* Pull-to-refresh comes from the module; SwiftUI's can't show here. */}
       <ScrollEdgeLink subtitle={subtitle} refreshing={refreshing} onRefresh={onRefresh} />
-      <Host style={styles.fill} colorScheme={resolvedScheme()}>
+      <Host style={styles.wash} colorScheme={palette.scheme} pointerEvents="none">
+        <ColorWash />
+      </Host>
+      <Host style={styles.fill} colorScheme={palette.scheme}>
         <ZStack alignment="top">
-          {glow ? <PageGlow /> : null}
           <ScrollView modifiers={[tint(palette.primary)]}>
             <VStack spacing={14} alignment="leading" modifiers={[padding({ horizontal: 16, top: 4, bottom: 32 })]}>
               {children}
@@ -117,49 +150,30 @@ export function CardPage({
         </ZStack>
       </Host>
       {sheet}
+      {dialog}
       <GlassToast request={snackbar} bottom={insets.bottom + 12} />
     </View>
   );
 }
 
-/**
- * Two blurred accent blooms at the top of the page, fixed while the cards
- * scroll over them, so the glass has colour to bend.
- */
-function PageGlow() {
-  // Tuned for the dark ground; on the light one the same blooms wash the whole
-  // page peach, so they're kept to a hint.
-  const light = resolvedScheme() === "light";
+/** The NEXIQ mark beside “NEXIQ OS”. Dark mode uses the light tile, and the reverse. */
+export function OsMark({ size = 48 }: { size?: number }) {
+  const palette = usePalette();
   return (
-    <ZStack modifiers={[frame({ maxWidth: FILL, maxHeight: FILL, alignment: "top" }), ignoreSafeArea({ edges: "top" })]}>
-      <Circle
-        modifiers={[
-          foregroundStyle(palette.primary),
-          frame({ width: 300, height: 300 }),
-          offset({ x: -110, y: -40 }),
-          blur(90),
-          opacity(light ? 0.2 : 0.45),
-        ]}
+    <RNHostView matchContents>
+      <RNImage
+        accessibilityLabel="NEXIQ"
+        source={palette.scheme === "dark" ? require("@/assets/images/logo-mark.png") : require("@/assets/images/logo-mark-light.png")}
+        style={{ width: size, height: size }}
+        resizeMode="contain"
       />
-      <Circle
-        modifiers={[
-          foregroundStyle(palette.tertiary),
-          frame({ width: 260, height: 260 }),
-          offset({ x: 140, y: 180 }),
-          blur(100),
-          opacity(light ? 0.12 : 0.3),
-        ]}
-      />
-    </ZStack>
+    </RNHostView>
   );
 }
 
-/**
- * The accent tint for a page's headline glass card: lighter on the light
- * ground, where glass is already bright.
- */
-export function headlineTint(): string {
-  return withAlpha(palette.primary, resolvedScheme() === "light" ? 0.07 : 0.14);
+/** A restrained brand tint for Liquid Glass summaries. */
+export function headlineTint(primary: string): string {
+  return withAlpha(primary, 0.07);
 }
 
 /** A palette colour (`#rrggbb` or `#rrggbbaa`) at the given opacity, 0–1. */
@@ -170,69 +184,155 @@ export function withAlpha(color: string, alpha: number): string {
   return `${color.slice(0, 7)}${channel}`;
 }
 
+/**
+ * One fill for every row in a grouped section, so the section stays a single
+ * plate. A glass effect on each row draws a separate slab and breaks the group.
+ */
+export function useGroupedSurface() {
+  const palette = usePalette();
+  const { reducedTransparency } = useAccessibilityPreferences();
+  return reducedTransparency ? palette.surfaceContainer : withAlpha(palette.surfaceContainer, 0.62);
+}
+
+export function glassListRow(fill: string) {
+  return [listRowBackground(fill)];
+}
+
+/**
+ * Wide, faint fields. They are blurred hard enough that the disc never
+ * reads as a shape, and they drift far enough apart to cover the page.
+ */
+const WASH = [
+  { color: "#ff9f0a73", size: 520, x: [-30, 70], y: [-60, 40] },
+  { color: "#5e5ce66b", size: 560, x: [90, -70], y: [160, 300] },
+  { color: "#ff375f61", size: 500, x: [-80, 40], y: [380, 520] },
+  { color: "#64d2ff66", size: 540, x: [20, -90], y: [620, 460] },
+] as const;
+
+const WASH_TURN = Animation.easeInOut({ duration: 18 });
+
+/**
+ * A blurred wash of colour behind a page. Reduce Motion holds it still.
+ * Reduce Transparency drops it for the solid page colour.
+ */
+export function ColorWash() {
+  const palette = usePalette();
+  const { width, height } = useWindowDimensions();
+  const { reducedMotion, reducedTransparency } = useAccessibilityPreferences();
+  const [focused, setFocused] = useState(false);
+  useFocusEffect(useCallback(() => {
+    setFocused(true);
+    return () => setFocused(false);
+  }, []));
+  const [active, setActive] = useState(AppState.currentState === "active");
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", state => setActive(state === "active"));
+    return () => subscription.remove();
+  }, []);
+  const moving = focused && active && !reducedMotion && !reducedTransparency;
+  const [phase, setPhase] = useState<0 | 1>(0);
+  useEffect(() => {
+    if (!moving) return;
+    const id = setInterval(() => setPhase((n) => (n === 0 ? 1 : 0)), 20000);
+    return () => clearInterval(id);
+  }, [moving]);
+  const ground = (
+    <RoundedRectangle cornerRadius={0} modifiers={[foregroundStyle(palette.background), frame({ width, height })]} />
+  );
+  if (reducedTransparency) return ground;
+  return (
+    <ZStack>
+      {ground}
+      {WASH.map((spot) => (
+        <Circle
+          key={spot.color}
+          modifiers={[
+            foregroundStyle(spot.color),
+            frame({ width: spot.size, height: spot.size }),
+            blur(70),
+            offset({ x: spot.x[phase], y: spot.y[phase] }),
+            animation(moving ? WASH_TURN : Animation.easeInOut({ duration: 0 }), phase),
+          ]}
+        />
+      ))}
+      <RoundedRectangle
+        cornerRadius={0}
+        modifiers={[
+          frame({ width, height }),
+          foregroundStyle("#ffffff01"),
+          background({ type: "material", material: "thin" }),
+        ]}
+      />
+    </ZStack>
+  );
+}
+
 // ── Cards ──────────────────────────────────────────────────
 
 export interface CardProps {
   children: ReactNode;
+  /** SwiftUI content behind the card, inside its glass (the fleet's signal). */
+  backdrop?: ReactNode;
+  /** A React Native layer behind the card, seen through its glass (the fleet's starlight). */
+  hostedBackdrop?: ReactElement;
   /**
-   * `hero` is the dark headline card; `surface` the everyday one; `glass` is
-   * Liquid Glass (pair it with `CardPage`'s `glow`).
+   * Everyday cards are a frosted plate of the theme colour.
+   * `glass` is Liquid Glass, used only for the Fleet and device headline cards.
+   * `hero` is the dark headline. Reduce Transparency makes a frosted card opaque.
    */
   tone?: "surface" | "hero" | "glass";
   /** A glass card's tint, e.g. the accent for the headline card. */
   glassTint?: string;
   onPress?: () => void;
   spacing?: number;
-  /** A React Native layer behind the card, seen through its glass (the fleet's starlight). */
-  backdrop?: ReactElement;
+  /** The card's padding. */
+  inset?: number;
 }
 
-export function Card({ children, tone = "surface", glassTint, onPress, spacing = 10, backdrop }: CardProps) {
-  const colors = ink(tone === "glass" ? "surface" : tone);
-  const body = (
+export function Card({ children, backdrop, hostedBackdrop, tone = "surface", glassTint, onPress, spacing = 10, inset = 18 }: CardProps) {
+  const palette = usePalette();
+  const colors = ink(tone === "glass" ? "surface" : tone, palette);
+  const { reducedTransparency } = useAccessibilityPreferences();
+  const fill = tone === "surface" && !reducedTransparency ? withAlpha(colors.fill, 0.62) : colors.fill;
+  const surface = tone === "glass" && !reducedTransparency
+    ? glassEffect({ glass: { variant: "regular", interactive: !!onPress, ...(glassTint ? { tint: glassTint } : {}) }, shape: "roundedRectangle", cornerRadius: CARD_RADIUS })
+    : background(fill, cardShape);
+  const content = (
     <VStack
       alignment="leading"
       spacing={spacing}
       modifiers={[
         frame({ maxWidth: FILL, alignment: "leading" }),
-        padding({ all: 18 }),
+        padding({ all: inset }),
         foregroundStyle(colors.text),
-        tone === "glass"
-          ? glassEffect({
-              glass: { variant: "regular", interactive: !!onPress, tint: glassTint },
-              shape: "roundedRectangle",
-              cornerRadius: CARD_RADIUS,
-            })
-          : background(colors.fill, cardShape),
+        ...(backdrop ? [] : [surface]),
+        ...(onPress ? [frame({ minHeight: 44 }), contentShape(cardShape)] : []),
       ]}
     >
       {children}
     </VStack>
   );
-  if (backdrop) {
-    return (
-      <ZStack modifiers={[frame({ maxWidth: FILL })]}>
-        <RNHostView>{backdrop}</RNHostView>
-        {body}
-      </ZStack>
-    );
-  }
-  if (!onPress) return body;
+  const layered = backdrop ? <Background modifiers={[surface, clipShape("roundedRectangle", CARD_RADIUS)]}>{content}<Background.Content><VStack modifiers={[foregroundStyle(colors.text)]}>{backdrop}</VStack></Background.Content></Background> : content;
+  const body = hostedBackdrop ? (
+    <ZStack modifiers={[frame({ maxWidth: FILL })]}>
+      <RNHostView>{hostedBackdrop}</RNHostView>
+      {layered}
+    </ZStack>
+  ) : layered;
+  if (!onPress) return <CardTone.Provider value={tone === "hero" ? "hero" : "surface"}>{body}</CardTone.Provider>;
   // Plain, so the card keeps its own look and the system press dimming shows.
   return (
-    <Button onPress={onPress} modifiers={[buttonStyle("plain")]}>
+    <CardTone.Provider value={tone === "hero" ? "hero" : "surface"}><Button onPress={onPress} modifiers={[buttonStyle("plain"), contentShape(shapes.rectangle()), frame({ maxWidth: FILL, minHeight: 44 })]}>
       {body}
-    </Button>
+    </Button></CardTone.Provider>
   );
 }
 
 /** Two cards side by side, each taking half the width. */
 export function CardPair({ children }: { children: ReactNode }) {
-  return (
-    <HStack spacing={12} alignment="top" modifiers={[frame({ maxWidth: FILL })]}>
-      {children}
-    </HStack>
-  );
+  const { width, fontScale } = useWindowDimensions();
+  if (width < 360 || fontScale > 1.3) return <VStack spacing={12} modifiers={[frame({ maxWidth: FILL })]}>{children}</VStack>;
+  return <HStack spacing={12} alignment="top" modifiers={[frame({ maxWidth: FILL })]}>{children}</HStack>;
 }
 
 // ── Pieces inside cards ────────────────────────────────────
@@ -253,9 +353,11 @@ export function CardHeading({ title, count }: { title: string; count?: number })
 
 /** A figure set large, with its unit small beside it: `932 kWh`, `4 of 5`. */
 export function BigValue({ value, unit, size = 44 }: { value: string; unit?: string; size?: number }) {
+  const { reducedMotion } = useAccessibilityPreferences();
+  const numeric = Number(value);
   return (
     <HStack spacing={4} alignment="firstTextBaseline">
-      <Text modifiers={[font({ size, weight: "light", design: "rounded" })]}>{value}</Text>
+      <Text modifiers={[font({ textStyle: size >= 44 ? "largeTitle" : "title", weight: "semibold", design: "rounded" }), contentTransition(reducedMotion ? "identity" : "numericText"), ...(!reducedMotion && Number.isFinite(numeric) ? [animation(Animation.spring({ duration: 0.35, bounce: 0 }), numeric)] : [])]}>{value}</Text>
       {unit ? (
         <Text modifiers={[font({ textStyle: "subheadline", weight: "medium" }), foregroundStyle({ type: "hierarchical", style: "secondary" })]}>
           {unit}
@@ -283,10 +385,11 @@ export function IconBubble({
   size?: number;
   tone?: "surface" | "hero";
 }) {
+  const palette = usePalette();
   const quiet = tone === "hero" ? HERO_VEIL : palette.surfaceContainerHigh;
   return (
     <ZStack modifiers={[frame({ width: size, height: size })]}>
-      <Circle modifiers={[foregroundStyle(emphasis ? palette.primary : quiet)]} />
+      <RoundedRectangle cornerRadius={size * 0.25} modifiers={[foregroundStyle(emphasis ? palette.primary : quiet)]} />
       <Image
         systemName={systemName}
         modifiers={[
@@ -300,6 +403,7 @@ export function IconBubble({
 
 /** A small status capsule: `● Online`, `3%`. */
 export function StatusPill({ label, color, tone = "surface" }: { label: string; color?: string; tone?: "surface" | "hero" }) {
+  const palette = usePalette();
   const fill = tone === "hero" ? HERO_VEIL : palette.surfaceContainerHigh;
   return (
     <HStack
@@ -317,8 +421,10 @@ export function StatusPill({ label, color, tone = "surface" }: { label: string; 
 
 /** Secondary text inside a card. */
 export function CardCaption({ children }: { children: string }) {
+  const palette = usePalette();
+  const tone = useContext(CardTone);
   return (
-    <Text modifiers={[font({ textStyle: "footnote" }), foregroundStyle({ type: "hierarchical", style: "secondary" })]}>
+    <Text modifiers={[font({ textStyle: "subheadline" }), foregroundStyle(tone === "hero" ? "#d1d1d6" : palette.onSurfaceVariant)]}>
       {children}
     </Text>
   );
@@ -330,9 +436,9 @@ export function CardTitle({ children }: { children: string }) {
 }
 
 /** Pushes what follows to the card's trailing edge. */
-export function CardRow({ children }: { children: ReactNode }) {
+export function CardRow({ children, interactive = false }: { children: ReactNode; interactive?: boolean }) {
   return (
-    <HStack spacing={10} modifiers={[frame({ maxWidth: FILL })]}>
+    <HStack spacing={10} modifiers={[frame({ maxWidth: FILL, ...(interactive ? { minHeight: 44 } : {}) }), ...(interactive ? [contentShape(shapes.rectangle())] : [])]}>
       {children}
     </HStack>
   );
@@ -342,4 +448,5 @@ export { Spacer };
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  wash: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
 });

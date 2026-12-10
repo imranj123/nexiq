@@ -3,7 +3,7 @@ import { Box, DropdownMenu, DropdownMenuItem, Icon, Text } from "@expo/ui/jetpac
 import { background, clickable, clip, Shapes, size } from "@expo/ui/jetpack-compose/modifiers";
 import { typeScale } from "@/constants/m3";
 import { useAuth } from "@/lib/auth";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 
 /** Matches the app bar's 40dp icon buttons. */
 const SIZE = 40;
@@ -17,6 +17,7 @@ const SIZE = 40;
  * A Compose node, so it goes in `M3Screen`'s `leading` slot.
  */
 export function VenueButton() {
+  const palette = usePalette();
   const { me, session } = useAuth();
   const [open, setOpen] = useState(false);
   const venue = me?.workspaces?.[0]?.name ?? me?.org?.name;

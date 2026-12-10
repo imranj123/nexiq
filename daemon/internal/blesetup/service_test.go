@@ -64,7 +64,7 @@ type owner struct {
 }
 
 func (o *owner) Org() string { return "org_acme" }
-func (o *owner) ChangeWifi(w setup.Wifi) error {
+func (o *owner) ChangeWifi(_ context.Context, w setup.Wifi, _ string) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.joined = append(o.joined, w)
@@ -185,6 +185,9 @@ func TestConfirmingTheCodeSetsTheScreenUp(t *testing.T) {
 	if shown.Code != c.Code() || len(shown.Code) != 4 || shown.Phone != "Ada's iPhone" {
 		t.Fatalf("the TV shows %+v, the phone %s", shown, c.Code())
 	}
+	if shown.Until == nil || !shown.Until.After(time.Now()) {
+		t.Fatal("the TV did not receive the code deadline")
+	}
 	if err := c.Call("networks", nil, nil); !refused(err, "unauthorized") {
 		t.Fatalf("before confirming: %v", err)
 	}
@@ -257,7 +260,10 @@ func TestRejectedCodesLockTheService(t *testing.T) {
 		_ = c.Call("reject", nil, nil)
 		<-c.Closed()
 	}
-	f.waitFor(t, blesetup.PhaseLocked)
+	locked := f.waitFor(t, blesetup.PhaseLocked)
+	if locked.Until == nil || !locked.Until.After(time.Now()) {
+		t.Fatal("the TV did not receive the lockout deadline")
+	}
 	p, err := f.radio.Connect(185)
 	if err != nil {
 		t.Fatal(err)

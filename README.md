@@ -1,5 +1,7 @@
 # NEXIQ Digital Signage
 
+Author: **Arshad Aiyoob** · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
 Cloud-managed digital signage for TV displays driven by a Raspberry Pi.
 
 - Operators manage screens, content, playlists and schedules from the **admin** web console.
@@ -117,7 +119,7 @@ in as an ordinary `nexiq` role (a data volume from before that needs
 | `images.yml` | `main` | Builds the multi-arch cloud image once per commit, with an SBOM and provenance, gates it on Trivy and signs it with cosign. |
 | `deploy.yml` | Images on `main`, `platform-v*` tags, manual | Promotes that image by digest: every merge to dev, every platform release to staging, and a staging-verified release to production by a maintainer. See [deploy/README.md](deploy/README.md). |
 | `release.yml` | manual | Cuts a `platform`, `device` or `mobile` release: version and notes from Conventional Commits, the platform image retagged without a rebuild. |
-| `os-image.yml` | nightly, `device-v*` tags, manual | Builds appliance images on the self-hosted Buildroot runner, boots the QEMU image, and attaches release images to the GitHub release. See [deploy/runners/README.md](deploy/runners/README.md). |
+| `os-image.yml` | nightly, `device-v*` tags, manual | Builds appliance images on the self-hosted Buildroot runner, boots QEMU there, and attaches release images to the GitHub release. Local player testing is a real Pi, not QEMU. See [deploy/runners/README.md](deploy/runners/README.md). |
 
 Repository settings to apply once:
 
@@ -154,9 +156,15 @@ registration takes. See [daemon/README.md](daemon/README.md).
 os/docker/build.sh rpi4_64
 ```
 
-Boards: `rpi3_64`, `rpizero2w_64`, `rpi4_64`, `rpi5`, `qemu_aarch64`. ARM64
-only; Buildroot is pinned to the `2026.02.3` LTS release. See `os/README.md` for
-flashing, serial console wiring, and what is verified on hardware.
+Boards: `rpi3_64`, `rpizero2w_64`, `rpi4_64`, `rpi5` (and `qemu_aarch64` for
+CI only). ARM64 only; Buildroot is pinned to the `2026.02.3` LTS release. See
+`os/README.md` for flashing and what is verified on a Pi. We do not keep QEMU
+disks in the repo; they cannot show the player.
+
+A small public cloud (not Kubernetes) on a Hostinger KVM 2
+(2 vCPU / 8 GB / 100 GB NVMe) is [docs/runbooks/hostinger-kvm2.md](docs/runbooks/hostinger-kvm2.md).
+OS build-container backups after a Docker purge:
+[docs/runbooks/docker-and-os-images.md](docs/runbooks/docker-and-os-images.md).
 
 ### Boot flow (Pi)
 
@@ -202,3 +210,5 @@ Troubleshooting: [docs/runbooks/device-setup.md](docs/runbooks/device-setup.md).
 
 Please report vulnerabilities privately through GitHub security advisories,
 not public issues.
+
+Licence: [LICENSE](LICENSE) (all rights reserved). [AUTHORS.md](AUTHORS.md).

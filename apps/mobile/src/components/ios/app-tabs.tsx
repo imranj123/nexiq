@@ -1,8 +1,12 @@
+import { haptic } from "@/lib/haptics";
 import { useEffect } from "react";
 import { useRouter } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 import { onBubblePress, promoteTabToBubble } from "../../../modules/nexiq-tab-bubble";
+
+/** Shared across remounts, so two tab bars cannot each present the sheet. */
+let lastBubblePress = 0;
 
 /** How often, and how long, to wait for UIKit to build the tab bar. */
 const PROMOTE_RETRY_MS = 150;
@@ -25,11 +29,21 @@ const PROMOTE_CONFIRMATIONS = 10;
  * compose button does, instead of switching to a Setup tab.
  */
 export function AppTabs() {
+  const palette = usePalette();
   const router = useRouter();
 
-  useEffect(() => onBubblePress(() => router.push("/(app)/add-screen")), [router]);
+  useEffect(() => onBubblePress(() => {
+    // UIKit reports the bubble press twice, and a remounted tab bar can have
+    // two listeners for a moment. One press presents the sheet once.
+    const now = Date.now();
+    if (now - lastBubblePress < 800) return;
+    lastBubblePress = now;
+    haptic();
+    router.push("/(app)/add-screen");
+  }), [router]);
 
   useEffect(() => {
+    let cancelled = false;
     let attempts = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     // Keeps checking for a moment even after it succeeds: when a theme change
@@ -38,13 +52,14 @@ export function AppTabs() {
     let confirmations = 0;
     const attempt = async () => {
       const done = await promoteTabToBubble("Setup", "plus", { action: true }).catch(() => false);
+      if (cancelled) return;
       if (done) confirmations += 1;
       if (confirmations < PROMOTE_CONFIRMATIONS && ++attempts < PROMOTE_ATTEMPTS) {
         timer = setTimeout(attempt, PROMOTE_RETRY_MS);
       }
     };
     void attempt();
-    return () => clearTimeout(timer);
+    return () => { cancelled = true; clearTimeout(timer); };
   }, []);
 
   return (

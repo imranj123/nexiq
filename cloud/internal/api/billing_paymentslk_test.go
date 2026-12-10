@@ -101,8 +101,11 @@ func TestPaymentsLKCheckoutFromTheAppStartsTheTrialWithTheCard(t *testing.T) {
 		t.Fatalf("an unknown return: %d %s", res.code, res.raw)
 	}
 
+	// A trial has nothing to pay, so payments.lk gives no checkout: the card
+	// is added in the portal, which returns to the app.
 	res := f.acme(t, http.MethodPost, "/v1/billing/checkout", `{"plan":"lk-standard","return":"app"}`)
-	if res.code != http.StatusOK || !strings.HasPrefix(res.body["url"].(string), "https://checkout.paymentslk.test/") {
+	if res.code != http.StatusOK || !strings.HasPrefix(res.body["url"].(string), "https://billing.paymentslk.test/") ||
+		!strings.HasSuffix(res.body["url"].(string), "?return=nexiq://billing/return?checkout=done") {
 		t.Fatalf("checkout: %d %s", res.code, res.raw)
 	}
 	co := f.lk.LastCheckout()
@@ -114,6 +117,15 @@ func TestPaymentsLKCheckoutFromTheAppStartsTheTrialWithTheCard(t *testing.T) {
 	if o.Billing.Provider != billing.PaymentsLK || o.Billing.CustomerID == "" || o.Billing.SubscriptionID != co.Subscription ||
 		o.Billing.Status != billing.StatusPending {
 		t.Fatalf("after checkout, before paying: %+v", o.Billing)
+	}
+
+	// Back without a card, then Add card again: the same trial, not another.
+	again := f.acme(t, http.MethodPost, "/v1/billing/checkout", `{"plan":"lk-standard","return":"app"}`)
+	if again.code != http.StatusOK || !strings.HasPrefix(again.body["url"].(string), "https://billing.paymentslk.test/") {
+		t.Fatalf("checkout again: %d %s", again.code, again.raw)
+	}
+	if f.lk.LastCheckout().ID != co.ID || f.org(t).Billing.SubscriptionID != co.Subscription {
+		t.Fatalf("a second subscription was started: %+v", f.org(t).Billing)
 	}
 
 	// The customer saves the card: payments.lk reports the trial.

@@ -140,13 +140,37 @@ func TestAnUploadedVideoIsProcessed(t *testing.T) {
 	}
 	status, _, kind, sha := r.media("med_1")
 	rends := r.renditions("med_1")
-	if status != "ready" || kind != "video" || sha == nil || rends["original"] != *sha || rends["h264"] == "" || rends["hevc"] == "" {
+	if status != "ready" || kind != "video" || sha == nil || rends["original"] != *sha {
 		t.Fatalf("after processing: %s %s %v %v", status, kind, sha, rends)
 	}
-	for _, p := range []string{"original", "h264", "hevc"} {
+	for _, p := range []string{"original", media.ProfileH264, media.ProfileH264720, media.ProfileHEVC} {
+		if rends[p] == "" {
+			t.Fatalf("missing %s rendition", p)
+		}
 		if _, err := r.m.Objects.Head(ctx, storage.MediaKey("org_1", rends[p])); err != nil {
 			t.Fatalf("%s not stored: %v", p, err)
 		}
+	}
+	// Simulate a video published before the 720p profile was introduced.
+	r.exec(`DELETE FROM media_renditions WHERE org_id = 'org_1' AND media_id = 'med_1' AND profile = 'h264-720'`)
+	optimizer := &jobs.OptimizeVideo720{Media: r.m}
+	job := &river.Job[jobs.OptimizeVideo720Args]{Args: jobs.OptimizeVideo720Args{OrgID: "org_1", MediaID: "med_1"}}
+	for range 2 {
+		if err := optimizer.Work(ctx, job); err != nil {
+			t.Fatal(err)
+		}
+	}
+	updated := r.renditions("med_1")
+	if len(updated) != len(rends) || updated["h264-720"] == "" {
+		t.Fatalf("optimized video is missing a rendition: %v", updated)
+	}
+	for _, p := range []string{"original", media.ProfileH264, media.ProfileHEVC} {
+		if updated[p] != rends[p] {
+			t.Fatalf("optimizing the video replaced %s", p)
+		}
+	}
+	if status, _, _, _ := r.media("med_1"); status != "ready" {
+		t.Fatalf("optimizing a published video changed its status to %s", status)
 	}
 	var thumb string
 	var w, h int32
@@ -160,12 +184,15 @@ func TestAnUploadedVideoIsProcessed(t *testing.T) {
 	if _, err := r.m.Objects.Head(ctx, key); err == nil {
 		t.Fatal("the uploaded copy was kept")
 	}
-	if len(r.ready) != 1 || r.ready[0] != "org_1" {
+	if len(r.ready) != 2 || r.ready[0] != "org_1" || r.ready[1] != "org_1" {
 		t.Fatalf("screens told: %v", r.ready)
 	}
 	// Run again (a duplicate delivery): nothing to do.
 	if err := r.process("med_1", key, 1); err != nil {
 		t.Fatal(err)
+	}
+	if len(r.ready) != 2 {
+		t.Fatalf("duplicate job notified screens again: %v", r.ready)
 	}
 }
 

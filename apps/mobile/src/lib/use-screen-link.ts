@@ -112,6 +112,8 @@ export function useScreenLink(deviceId: string | undefined, online: boolean) {
   const viaCloud = useCallback(
     async (action: RemoteAction): Promise<"sent" | "queued"> => {
       const result = await commandDevice(deviceId!, action);
+      // A screen that answered at once counts as sent, like the cloud's own receipt.
+      if (result === "completed") return "sent";
       return result === "queued" && onlineRef.current ? "sent" : result;
     },
     [deviceId],

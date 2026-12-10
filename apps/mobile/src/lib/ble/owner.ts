@@ -5,9 +5,10 @@
 // owner grant from the cloud. The phone needs internet for the grant.
 import * as Device from "expo-device";
 import { createOwnerGrant, getOrgBle, type OrgBle, type OwnerScope } from "@/lib/api";
+import { ensureBluetooth } from "./permissions";
 import { fromBase64, HANDSHAKE_RANDOM, resolveOwner } from "./protocol";
-import { connectRadio, hasRadio, radioState, randomBytes, scanForOwned } from "./radio";
-import { BleError, readInfo, Session } from "./session";
+import { connectRadio, hasRadio, radioState, randomBytes, scanForOwned, scanForScreens } from "./radio";
+import { BleError, readInfo, Session, type ScreenInfo } from "./session";
 
 /** How long to listen for the screen's beacon. */
 export const FIND_MS = 5_000;
@@ -100,6 +101,96 @@ export async function findOwnedScreen(
     return s;
   } catch (err) {
     t.close();
+    throw err;
+  }
+}
+
+/**
+ * Connects only to the requested organization's rotating owner beacon,
+ * asking for the Bluetooth permission first (an explicit action), and
+ * presents an owner grant for `scopes` (Wi-Fi by default). Management
+ * approval, when the screen asks for it, is the caller's: `ble/management.ts`
+ * after the owner confirms the change.
+ */
+export async function connectOwner(
+  device: string,
+  signal: AbortSignal,
+  scopes: OwnerScope[] = ["wifi"],
+): Promise<{ session: Session; info: ScreenInfo }> {
+  const config = await beacon();
+  if (!config.owner_service)
+    throw new Error("Bluetooth management is disabled for this organization.");
+  if (!(await ensureBluetooth()))
+    throw new Error("Allow Bluetooth to find this screen.");
+  if (signal.aborted) throw new Error("Connection cancelled.");
+  const key = fromBase64(config.beacon_key);
+  const id = await new Promise<string>((resolve, reject) => {
+    let stop = () => {};
+    let finished = false;
+    const finish = (value?: string) => {
+      if (finished) return;
+      finished = true;
+      stop();
+      clearTimeout(timer);
+      signal.removeEventListener("abort", abort);
+      if (value) resolve(value);
+      else
+        reject(
+          new Error(
+            signal.aborted
+              ? "Connection cancelled."
+              : "Couldn't find this screen. Move closer and try again.",
+          ),
+        );
+    };
+    const abort = () => finish();
+    const timer = setTimeout(abort, 20_000);
+    signal.addEventListener("abort", abort, { once: true });
+    try {
+      stop = scanForScreens(
+        (found) => {
+          try {
+            const data = fromBase64(found.data);
+            if (
+              data.length === 10 &&
+              data[0] === 1 &&
+              resolveOwner(key, data.slice(2), [device]) === device
+            )
+              finish(found.id);
+          } catch {
+            /* Ignore an unrelated or malformed advertisement. */
+          }
+        },
+        abort,
+        "owner",
+      );
+      if (finished) stop();
+    } catch {
+      finish();
+    }
+  });
+  const transport = await connectRadio(id);
+  const close = () => transport.close();
+  signal.addEventListener("abort", close, { once: true });
+  try {
+    if (signal.aborted || transport.service !== "owner")
+      throw new Error("This screen's owner service is unavailable.");
+    const info = await readInfo(transport);
+    if (info.device_id !== device || !info.claimed)
+      throw new Error("That is a different screen. Try again nearby.");
+    const session = await Session.start(
+      transport,
+      randomBytes(HANDSHAKE_RANDOM),
+      "NEXIQ",
+      info,
+    );
+    const grant = await createOwnerGrant(device, info.setup_nonce, scopes);
+    if (signal.aborted) throw new Error("Connection cancelled.");
+    await session.call("grant", { grant: grant.grant });
+    return { session, info };
+  } catch (err) {
+    transport.close();
+    signal.removeEventListener("abort", close);
     throw err;
   }
 }

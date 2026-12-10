@@ -157,4 +157,7 @@ done
 assert_no_grep os/buildroot/board/nexiq/rpi5/config.txt '^dtoverlay=miniuart-bt$' \
   'rpi5: no miniuart-bt (dedicated debug UART, no BT contention)'
 
+assert_grep os/buildroot/board/nexiq/common/uboot.fragment '^CONFIG_CMD_GPIO_READ=y$' 'recovery button value can be read'
+assert_grep os/buildroot/board/nexiq/common/boot.cmd 'NEXIQ_RECOVERY' 'manual flag bypasses slot selection'
+assert_grep os/buildroot/board/nexiq/common/boot.cmd 'gpio read nexiq_button' 'optional physical button bypasses slot selection'
 finish

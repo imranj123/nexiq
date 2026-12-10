@@ -44,9 +44,10 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-/** A route's breadcrumb label: `handle: { crumb: "Screens" }`. */
+/** A route's breadcrumb label: `handle: { crumb: "Screens" }`. `full` fills the viewport and does not scroll the page. */
 export interface RouteHandle {
   crumb?: string;
+  full?: boolean;
 }
 
 function Crumbs() {
@@ -184,6 +185,7 @@ export function AppShell({
       easing: "cubic-bezier(0.2, 0, 0, 1)",
     });
   }, [pathname]);
+  const full = useMatches().some((m) => (m.handle as RouteHandle | undefined)?.full);
   const pages = nav.flatMap((g) =>
     g.items.map((i) => ({ label: i.label, icon: i.icon, to: i.to })),
   );
@@ -211,7 +213,7 @@ export function AppShell({
           </SidebarContent>
           {sidebarBottom && <SidebarFooter>{sidebarBottom}</SidebarFooter>}
         </Sidebar>
-        <SidebarInset>
+        <SidebarInset className={full ? "h-svh min-w-0 overflow-hidden" : undefined}>
           {banner}
           <header
             ref={header}
@@ -232,7 +234,11 @@ export function AppShell({
             ref={main}
             id="main"
             tabIndex={-1}
-            className="mx-auto w-full max-w-[1680px] flex-1 space-y-6 px-4 py-6 outline-none sm:px-6 lg:px-8 2xl:px-10"
+            className={
+              full
+                ? "flex min-h-0 flex-1 flex-col overflow-hidden outline-none"
+                : "mx-auto w-full max-w-[1680px] flex-1 space-y-6 px-4 py-6 outline-none sm:px-6 lg:px-8 2xl:px-10"
+            }
           >
             <Outlet />
           </div>

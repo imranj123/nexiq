@@ -1,6 +1,9 @@
 # NEXIQ OS — agent guide
 
-The appliance OS: Buildroot 2026.02 images for Raspberry Pi (Pi 3 B+, Zero 2 W, Pi 4, Pi 5) and QEMU,
+Author: Arshad Aiyoob · GitHub: [arshadaiyoob](https://github.com/arshadaiyoob)
+
+The appliance OS: Buildroot 2026.02 images for Raspberry Pi (Pi 3 B+, Zero 2 W, Pi 4, Pi 5).
+QEMU is CI-only and cannot show the player (no GPU). Local testing is a Pi.
 A/B updates with RAUC, a read-only root. `os/README.md` is the reference. This file is what bit us on
 real hardware, so it isn't learned twice.
 
@@ -17,6 +20,14 @@ real hardware, so it isn't learned twice.
 - **The target tree is reused between builds.** Post-build must undo what it no longer wants (a
   unit link it stopped making), not only add. A stale power-off link kept the boot screen at
   shutdown.
+- **NEXIQ OS 1 images** are the `*_os1` boards (`rpi3_64_os1` and so on): the common and board
+  fragments, then `nexiq_os1.fragment`, which swaps Flutter, the player and `nexiq-splash` for
+  `nexiq-shell` (`shell/`). The shell starts from udev when the DRM device appears, and U-Boot's
+  splash is the shell's own first frame (`shell/assets/boot`, rendered by `nexiq-preview`).
+- **A development OS 1 image previews itself:** the shell runs with `--preview-port 8091` (a drop-in
+  that only development post-build writes), and the token is in the journal and on About. Drive it with
+  `nexiq-preview mcp --remote http://<pi>:8091 --token <t>` (`shell/PREVIEW.md`). Release images drop
+  both the drop-in and `nexiq-preview`.
 - **Verify:** `bash os/tests/verify-image.sh <board>`.
 - **Static tests:** `os/tests/run-all.sh`, in a Debian container with `git` and `python3`. Every
   change here comes with a test in `os/tests/`. `assert_grep` patterns are regular expressions, so
@@ -59,8 +70,9 @@ docker run --rm -v /tmp/nexiq-sd/journal:/j:ro debian:trixie-slim bash -c \
   wide as the frame is long, past VC4's 2048 limit, and every frame was dropped. Our patch
   (`package/nexiq-flutter-pi/0002-*`) copies into rows of 2048 instead. That copy, one new buffer
   per frame, is what later froze a clip that had been playing: the player asks the ISP
-  (`v4l2convert`) for linear RGB dmabufs instead (`hardwareVideoPipeline`), and that output is
-  capped at 720p: on a Pi 3 a 1080p frame played, then locked around 20 fps and stalled. `0003-*` turns
+  (`v4l2convert`) for linear RGB dmabufs instead (`hardwareVideoPipeline`), fitted inside the
+  panel with square pixels. A Pi 3 is capped at 720p: at 1080p it locked around 20 fps and
+  flickered as frames were dropped. A stalled picture is opened once more at 720p. `0003-*` turns
   `capture-io-mode=dmabuf` on for `v4l2h264dec` (the old check only matched `v4l2video*dec`, so the
   Pi's decoder never took it), drops a late frame instead of holding the last one, and samples
   the texture linearly. The player unit ranks the hardware decoder first and FFmpeg's H.264 out

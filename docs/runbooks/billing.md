@@ -1,6 +1,6 @@
 # Billing
 
-How NEXIQ bills (ADR 0014, ADR 0019):
+How NEXIQ bills (ADR 0014, ADR 0035):
 - plans in the platform console, with their limits copied onto each organization;
 - self-serve plans through the installation's provider: **payments.lk** in rupees (production), or
   Stripe;

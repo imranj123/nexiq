@@ -514,7 +514,7 @@ export function DisplaysPage() {
       </div>
 
       {devices.isPending ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4">
           {Array.from({ length: 4 }, (_, i) => (
             <Skeleton key={i} className="h-44 rounded-2xl" />
           ))}
@@ -535,7 +535,7 @@ export function DisplaysPage() {
       ) : view === "grid" ? (
         shown.length ? (
           <ul
-            className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+            className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4"
             aria-label="Screens"
           >
             {shown.map((d) => (

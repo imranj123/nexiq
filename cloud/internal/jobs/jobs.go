@@ -188,6 +188,10 @@ func (q *Queue) ImportMedia(ctx context.Context, tx *store.Store, orgID, mediaID
 	return q.insert(ctx, tx, ImportMediaArgs{OrgID: orgID, MediaID: mediaID})
 }
 
+func (q *Queue) OptimizeVideo720(ctx context.Context, s *store.Store, orgID, mediaID string) error {
+	return q.insert(ctx, s, OptimizeVideo720Args{OrgID: orgID, MediaID: mediaID})
+}
+
 func (q *Queue) insert(ctx context.Context, tx *store.Store, args river.JobArgs) error {
 	if t := tx.Tx(); t != nil {
 		_, err := q.client.InsertTx(ctx, t, args, nil)
@@ -251,6 +255,7 @@ func NewMediaWorker(pool *pgxpool.Pool, m *Media, concurrency int) (*Worker, err
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &ProcessMedia{Media: m})
 	river.AddWorker(workers, &ImportMedia{Media: m})
+	river.AddWorker(workers, &OptimizeVideo720{Media: m})
 	river.AddWorker(workers, &MediaSweep{Media: m, Queue: queue})
 	return newWorker(pool, workers, m.Log, map[string]river.QueueConfig{QueueMedia: {MaxWorkers: concurrency}})
 }

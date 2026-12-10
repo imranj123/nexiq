@@ -1,3 +1,4 @@
+import { haptic, withHaptic } from "@/lib/haptics";
 import {
   Children,
   Fragment,
@@ -31,9 +32,11 @@ import {
   Image,
   Label,
   LabeledContent,
+  Picker,
   ProgressView,
   RNHostView,
   RoundedRectangle,
+  ScrollView,
   Section,
   Spacer,
   Text,
@@ -45,6 +48,9 @@ import {
 import {
   buttonStyle,
   controlSize,
+  contentShape,
+  shapes,
+  listStyle,
   // Aliased: the kit's own props are called `disabled`.
   disabled as disabledModifier,
   font,
@@ -54,12 +60,11 @@ import {
   offset,
   animation,
   Animation,
-  glassEffect,
   labelsHidden,
-  listRowBackground,
-  listRowInsets,
-  listRowSeparator,
   multilineTextAlignment,
+  listRowBackground,
+  pickerStyle,
+  tag,
   padding,
   presentationDetents,
   presentationDragIndicator,
@@ -70,8 +75,7 @@ import {
   tint,
   useScrollGeometryChange,
 } from "@expo/ui/swift-ui/modifiers";
-import { resolvedScheme } from "@/theme/appearance";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 import type {
   M3BannerProps,
   M3ButtonProps,
@@ -96,7 +100,6 @@ import type {
   M3RowProps,
   M3ScreenProps,
   M3SectionProps,
-  M3SnackbarRequest,
   M3StatProps,
   M3StepsProps,
   M3SubmitButtonProps,
@@ -107,6 +110,7 @@ import { ScrollEdgeLink } from "../../../../modules/nexiq-scroll-edge";
 import { M3Field } from "./fields";
 import { ButtonSpinner, FILL, GlassToast, bare, secondary, tertiary, useHeldBusy } from "../shared";
 import { SkeletonBlocks } from "@/components/skeleton";
+import { ColorWash, IconBubble } from "../surfaces";
 import { symbolFor } from "../symbols";
 
 /**
@@ -141,26 +145,23 @@ export function M3Row({
   leadingIcon,
   trailing,
 }: M3RowProps) {
+  const palette = usePalette();
   const symbol = symbolFor(leadingIcon);
   const line = (
-    <HStack spacing={12}>
+    <HStack spacing={12} modifiers={[frame({ maxWidth: FILL, minHeight: 44 }), contentShape(shapes.rectangle())]}>
       {leading}
       {symbol ? (
-        <Image
-          systemName={symbol}
-          modifiers={[foregroundStyle(palette.primary), frame({ width: 28 })]}
-        />
+        <IconBubble systemName={symbol} emphasis size={30} />
       ) : null}
-      <VStack alignment="leading" spacing={2}>
-        <Text>{title}</Text>
+      <VStack alignment="leading" spacing={2} modifiers={[frame({ maxWidth: FILL, alignment: "leading" })]}>
+        <Text modifiers={[font({ textStyle: "body" })]}>{title}</Text>
         {meta ? (
-          <Text modifiers={[font({ textStyle: "subheadline" }), secondary]}>{meta}</Text>
+          <Text modifiers={[font({ textStyle: "subheadline" }), foregroundStyle(palette.onSurfaceVariant)]}>{meta}</Text>
         ) : null}
         {caption ? (
-          <Text modifiers={[font({ textStyle: "footnote" }), tertiary]}>{caption}</Text>
+          <Text modifiers={[font({ textStyle: "footnote" }), foregroundStyle(palette.onSurfaceVariant)]}>{caption}</Text>
         ) : null}
       </VStack>
-      <Spacer />
       {badge ? (
         <HStack spacing={6}>
           <Circle
@@ -194,7 +195,7 @@ export function M3Row({
   // The row is the button, so the whole cell highlights on touch — which is what
   // a navigation row does on iOS. Its text keeps the label colour, not the tint.
   return (
-    <Button onPress={onPress} modifiers={[foregroundStyle({ type: "hierarchical", style: "primary" })]}>
+    <Button onPress={onPress} modifiers={[foregroundStyle(palette.onSurface), frame({ maxWidth: FILL, minHeight: 44 }), contentShape(shapes.rectangle())]}>
       {body}
     </Button>
   );
@@ -203,7 +204,7 @@ export function M3Row({
 export function M3PickerRow({ label, value, placeholder, onPress, disabled }: M3PickerRowProps) {
   return (
     <Button
-      onPress={disabled ? undefined : onPress}
+      onPress={disabled ? undefined : withHaptic(onPress)}
       modifiers={[foregroundStyle({ type: "hierarchical", style: "primary" })]}
     >
       <HStack spacing={6}>
@@ -222,10 +223,11 @@ export function M3PickerRow({ label, value, placeholder, onPress, disabled }: M3
 }
 
 export function M3Headline({ title, meta }: M3HeadlineProps) {
+  const palette = usePalette();
   return (
     <VStack alignment="leading" spacing={4} modifiers={bare}>
       <Text modifiers={[font({ textStyle: "largeTitle", weight: "bold" })]}>{title}</Text>
-      {meta ? <Text modifiers={[font({ textStyle: "subheadline" }), secondary]}>{meta}</Text> : null}
+      {meta ? <Text modifiers={[font({ textStyle: "subheadline" }), foregroundStyle(palette.onSurfaceVariant)]}>{meta}</Text> : null}
     </VStack>
   );
 }
@@ -256,7 +258,7 @@ export function M3Button({
   const enabled = !loading && !disabled;
   return (
     <Button
-      onPress={onPress}
+      onPress={onPress ? withHaptic(onPress) : undefined}
       role={variant === "error" ? "destructive" : undefined}
       modifiers={[
         buttonStyle(variant === "filled" ? "glassProminent" : "glass"),
@@ -277,6 +279,7 @@ export function M3SubmitButton({ title, onPress, disabled }: M3SubmitButtonProps
 
   async function run() {
     if (busy || disabled) return;
+    haptic();
     setBusy(true);
     const startedAt = Date.now();
     try {
@@ -293,7 +296,7 @@ export function M3SubmitButton({ title, onPress, disabled }: M3SubmitButtonProps
   return (
     <Button
       onPress={() => void run()}
-      modifiers={[buttonStyle("glassProminent"), controlSize("extraLarge"), ...bare, disabledModifier(!!disabled)]}
+      modifiers={[buttonStyle("glassProminent"), controlSize("extraLarge"), ...bare, disabledModifier(!!disabled || busy)]}
     >
       {buttonLabel(title, busy)}
     </Button>
@@ -307,6 +310,7 @@ export function M3SubmitButton({ title, onPress, disabled }: M3SubmitButtonProps
  * the toolbar button on its own.
  */
 export function M3Fab({ label, icon, onPress, tone }: M3FabProps) {
+  const palette = usePalette();
   return (
     <Stack.Toolbar placement="right">
       <Stack.Toolbar.Button
@@ -314,7 +318,7 @@ export function M3Fab({ label, icon, onPress, tone }: M3FabProps) {
         accessibilityLabel={label}
         variant={tone === "error" ? "plain" : "prominent"}
         tintColor={tone === "error" ? palette.error : undefined}
-        onPress={onPress}
+        onPress={onPress ? withHaptic(onPress) : undefined}
       />
     </Stack.Toolbar>
   );
@@ -329,7 +333,7 @@ export function M3FabMenu({ label, icon, actions }: M3FabMenuProps) {
           <Stack.Toolbar.MenuAction
             key={action.label}
             icon={symbolFor(action.icon)}
-            onPress={action.onPress}
+            onPress={withHaptic(action.onPress)}
           >
             {action.label}
           </Stack.Toolbar.MenuAction>
@@ -343,18 +347,17 @@ export function M3Chip({ label, selected, onPress, disabled }: M3ChipProps) {
   return (
     <Button
       label={label}
-      onPress={disabled ? undefined : onPress}
-      modifiers={[buttonStyle(selected ? "glassProminent" : "glass"), controlSize("small")]}
+      onPress={disabled ? undefined : () => { if (!selected) haptic("selection"); onPress(); }}
+      modifiers={[buttonStyle(selected ? "glassProminent" : "glass"), controlSize("large")]}
     />
   );
 }
 
 export function M3ChipRow({ children }: { children: ReactNode }) {
   return (
-    <HStack spacing={8} modifiers={bare}>
-      {children}
-      <Spacer />
-    </HStack>
+    <ScrollView axes="horizontal" showsIndicators={false} modifiers={bare}>
+      <HStack spacing={8} modifiers={[padding({ vertical: 4 })]}>{children}</HStack>
+    </ScrollView>
   );
 }
 
@@ -383,6 +386,7 @@ export function M3Loading({ label }: M3LoadingProps) {
 
 /** A terminal error, read as a warning row with a way to try again. */
 export function M3Banner({ message, onRetry, actionLabel = "Retry" }: M3BannerProps) {
+  const palette = usePalette();
   return (
     <HStack spacing={12}>
       <Label
@@ -458,6 +462,7 @@ function Hosted({ children }: { children: ReactElement }) {
 }
 
 export function M3Thumb({ uri, kind }: M3ThumbProps) {
+  const palette = usePalette();
   if (uri) {
     return (
       <Hosted>
@@ -476,6 +481,7 @@ export function M3Thumb({ uri, kind }: M3ThumbProps) {
 }
 
 export function M3HeroCarousel({ slides, current, size: edge = 290 }: M3HeroCarouselProps) {
+  const palette = usePalette();
   // Apple's continuous-corner rounded rectangle stands in for the Expressive
   // shapes, which are a Material idea with no place on iOS.
   const slide = slides[current];
@@ -499,6 +505,7 @@ function previewWidth() {
 }
 
 export function M3ZonePreview({ zones, height, selectedId, onSelect, captionFor }: M3ZonePreviewProps) {
+  const palette = usePalette();
   const width = previewWidth();
   return (
     <Hosted>
@@ -678,6 +685,7 @@ export function M3Picker({
   emptyBody = "There is nothing here yet.",
   icon,
 }: M3PickerProps) {
+  const palette = usePalette();
   const [query, setQuery] = useState("");
   useEffect(() => {
     if (!visible) setQuery("");
@@ -696,7 +704,7 @@ export function M3Picker({
     : options;
 
   return (
-    <Host colorScheme={resolvedScheme()} style={styles.detached}>
+    <Host colorScheme={palette.scheme} style={styles.detached}>
       <BottomSheet
         isPresented={visible}
         onIsPresentedChange={(presented) => {
@@ -867,6 +875,7 @@ export function M3Screen({
   subtitle,
   onBack,
   header,
+  headerMode = "flow",
   footer,
   dialog,
   sheet,
@@ -876,6 +885,7 @@ export function M3Screen({
   refreshing,
   onRefresh,
 }: M3ScreenProps) {
+  const palette = usePalette();
   const insets = useSafeAreaInsets();
   // A refresh's spinner comes from the module (bar centre); other work in
   // flight spins at the bar's trailing edge.
@@ -884,7 +894,7 @@ export function M3Screen({
 
   // A flow (`header` given — sign-in, onboarding) has no navigation bar, so it
   // carries its own title. Everything else puts the title in the native bar.
-  const flow = !!header;
+  const flow = !!header && headerMode === "flow";
   const danger = destructiveFab(fab);
   const groups = toGroups(children);
 
@@ -904,15 +914,9 @@ export function M3Screen({
     }
     if (title) lead.push(<M3Headline key="headline" title={title} meta={subtitle} />);
     lead.push(...flatten(header).map((node, i) => <Fragment key={`header-${i}`}>{node}</Fragment>));
-  } else if (subtitle) {
-    lead.push(
-      // A hair of inset keeps glyph overhang from being clipped by the cell,
-      // while the text still lines up with the large title above it.
-      <Text key="subtitle" modifiers={[font({ textStyle: "subheadline" }), secondary, ...bare, padding({ leading: 2 })]}>
-        {subtitle}
-      </Text>,
-    );
   }
+
+  if (!flow && header) lead.push(...flatten(header).map((node, i) => <Fragment key={`filters-${i}`}>{node}</Fragment>));
 
   // The lead (subtitle, or a flow's headline) floats. It joins an unlabelled
   // floating first section rather than taking one of its own, since every
@@ -943,11 +947,17 @@ export function M3Screen({
       {danger ? null : fab}
 
       {/* The large title's collapse and pull-to-refresh both come from here: see the module. */}
-      {flow ? null : <ScrollEdgeLink refreshing={refreshing} onRefresh={onRefresh} />}
-      <Host style={styles.fill} colorScheme={resolvedScheme()}>
+      {flow ? null : <ScrollEdgeLink subtitle={subtitle} refreshing={refreshing} onRefresh={onRefresh} />}
+      {flow ? null : (
+        <Host style={styles.wash} colorScheme={palette.scheme} pointerEvents="none">
+          <ColorWash />
+        </Host>
+      )}
+      <Host style={styles.fill} colorScheme={palette.scheme}>
         <Form
           modifiers={[
             tint(palette.primary),
+            listStyle("insetGrouped"),
             // SwiftUI paints the list's background inside the scroll view, and
             // on iOS 26 that is also where UIKit hangs the large title — so the
             // painted background covers it. The screen's own background shows
@@ -982,7 +992,7 @@ export function M3Screen({
           style={[styles.footer, { paddingBottom: insets.bottom + 8 }]}
           onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
         >
-          <Host matchContents={{ vertical: true }} colorScheme={resolvedScheme()}>
+          <Host matchContents={{ vertical: true }} colorScheme={palette.scheme}>
             <VStack spacing={12}>{footer}</VStack>
           </Host>
         </View>
@@ -1060,8 +1070,9 @@ export function M3Skeleton(props: M3SkeletonProps) {
  * check runs, as Settings does when it looks for networks.
  */
 export function M3Offline({ checking, onRetry }: M3OfflineProps) {
+  const palette = usePalette();
   return (
-    <Host style={[styles.screen, { backgroundColor: palette.background }]} colorScheme={resolvedScheme()}>
+    <Host style={[styles.screen, { backgroundColor: palette.background }]} colorScheme={palette.scheme}>
       <VStack spacing={16} modifiers={[padding({ horizontal: 32 })]}>
         <Image
           key={checking ? "checking" : "offline"}
@@ -1100,13 +1111,14 @@ export function M3Offline({ checking, onRetry }: M3OfflineProps) {
 }
 
 export function M3Launch() {
+  const palette = usePalette();
   return (
     <View style={[styles.launch, { backgroundColor: palette.background }]}>
       <RNImage
         // The launch storyboard's mark, so the hand-off from it is seamless:
         // no glow on iOS.
         source={
-          resolvedScheme() === "dark"
+          palette.scheme === "dark"
             ? require("@/assets/images/splash-icon.png")
             : require("@/assets/images/splash-icon-light.png")
         }
@@ -1123,6 +1135,7 @@ export type { M3HeroShape, M3HeroSlide } from "../../m3/types";
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   fill: { flex: 1 },
+  wash: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
   footer: { paddingHorizontal: 20, paddingTop: 8 },
   detached: { position: "absolute", width: 0, height: 0 },
   thumb: { width: 44, height: 44, borderRadius: 10, borderCurve: "continuous" },
@@ -1133,3 +1146,9 @@ const styles = StyleSheet.create({
   launch: { flex: 1, alignItems: "center", justifyContent: "center", gap: 28 },
   launchMark: { width: 120, height: 120 },
 });
+
+export function M3Segmented({ options, value, onChange }: import("../../m3/types").M3SegmentedProps) {
+  return <Picker selection={value} onSelectionChange={next => { if (value !== String(next)) { haptic("selection"); onChange(String(next)); } }} modifiers={[pickerStyle("segmented"), frame({ maxWidth: FILL })]}>
+    {options.map(option => <Text key={option.id} modifiers={[tag(option.id)]}>{option.label}</Text>)}
+  </Picker>;
+}

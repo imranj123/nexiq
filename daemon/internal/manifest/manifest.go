@@ -56,7 +56,7 @@ func Open(dir string) (*Store, error) {
 		return nil, err
 	}
 	var m devicewire.Manifest
-	if json.Unmarshal(raw, &m) == nil && m.V == devicewire.Version {
+	if json.Unmarshal(raw, &m) == nil && m.V == devicewire.Version && m.Outputs.Valid() {
 		s.m, s.raw = &m, raw
 	}
 	return s, nil
@@ -84,6 +84,9 @@ func (s *Store) Save(raw []byte) (*devicewire.Manifest, error) {
 	}
 	if m.V != devicewire.Version {
 		return nil, fmt.Errorf("manifest: version %d is not supported", m.V)
+	}
+	if !m.Outputs.Valid() {
+		return nil, errors.New("manifest: invalid output assignments")
 	}
 	if err := fsutil.WriteFileAtomic(s.path, raw, 0o600); err != nil {
 		return nil, err

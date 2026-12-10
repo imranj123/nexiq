@@ -1,3 +1,4 @@
+import { useAccessibilityPreferences } from "@/lib/use-accessibility-preferences";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
@@ -40,19 +41,19 @@ import {
   useScrollGeometryChange,
 } from "@expo/ui/swift-ui/modifiers";
 import type { SFSymbol } from "sf-symbols-typescript";
-import { resolvedScheme } from "@/theme/appearance";
-import { palette } from "@/theme/material";
+import { usePalette } from "@/theme/use-palette";
 import {
   ONBOARDING_STEPS,
   type OnboardingViewProps,
   type PermissionState,
 } from "../onboarding-view-types";
 import { ButtonSpinner, FILL } from "./shared";
+import { Card, ColorWash } from "./surfaces";
 
 /** Permission state keeps the system green, never the accent. */
 const GRANTED = "#34c759";
 
-const TURN = Animation.easeInOut({ duration: 0.35 });
+const TURN = Animation.spring({ duration: 0.35, bounce: 0.1 });
 
 /** The page push, timed like a UINavigationController transition. */
 const PUSH_MS = 420;
@@ -137,6 +138,8 @@ export function OnboardingView({
   onOpenSettings,
   onFinish,
 }: OnboardingViewProps) {
+  const palette = usePalette();
+  const { reducedMotion } = useAccessibilityPreferences();
   const insets = useSafeAreaInsets();
   const answered = photos !== "unknown";
   const refused = photos === "denied" || camera === "denied";
@@ -177,6 +180,9 @@ export function OnboardingView({
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
+      <Host style={styles.wash} colorScheme={palette.scheme} pointerEvents="none">
+        <ColorWash />
+      </Host>
       {/* A navigation push: forward, the new page slides in from the right
           while the old one drifts left and fades; back reverses it. The
           buttons, dots and back button stay put, so only the page moves. */}
@@ -184,23 +190,23 @@ export function OnboardingView({
         <Animated.View
           key={step}
           style={StyleSheet.absoluteFill}
-          entering={forward ? PUSH_IN : POP_IN}
-          exiting={forward ? PUSH_OUT : POP_OUT}
+          entering={reducedMotion ? undefined : forward ? PUSH_IN : POP_IN}
+          exiting={reducedMotion ? undefined : forward ? PUSH_OUT : POP_OUT}
         >
           {/* SwiftUI keeps this Host's content inside the safe area itself. */}
-          <Host style={styles.fill} colorScheme={resolvedScheme()}>
+          <Host style={styles.fill} colorScheme={palette.scheme}>
             <Page step={step} photos={photos} camera={camera} />
           </Host>
         </Animated.View>
       </View>
 
       <View style={{ paddingBottom: insets.bottom + 8 }}>
-        <Host matchContents={{ vertical: true }} colorScheme={resolvedScheme()}>
+        <Host matchContents={{ vertical: true }} colorScheme={palette.scheme}>
           <VStack spacing={14} modifiers={[padding({ horizontal: 24, top: 12 }), tint(palette.primary)]}>
             <PageDots current={step} />
             <Button
               onPress={primary.onPress}
-              modifiers={[buttonStyle("glassProminent"), controlSize("large"), frame({ maxWidth: FILL })]}
+              modifiers={[buttonStyle("borderedProminent"), controlSize("large"), frame({ maxWidth: FILL })]}
             >
               {asking && step === 1 ? (
                 <ButtonSpinner />
@@ -210,7 +216,7 @@ export function OnboardingView({
                     font({ weight: "semibold" }),
                     frame({ maxWidth: FILL }),
                     contentTransition("opacity"),
-                    animation(TURN, step),
+                    ...(!reducedMotion ? [animation(TURN, step)] : []),
                   ]}
                 >
                   {primary.label}
@@ -224,7 +230,7 @@ export function OnboardingView({
                     font({ weight: "medium" }),
                     foregroundStyle(palette.primary),
                     contentTransition("opacity"),
-                    animation(TURN, step),
+                    ...(!reducedMotion ? [animation(TURN, step)] : []),
                   ]}
                 >
                   {secondary.label}
@@ -241,12 +247,12 @@ export function OnboardingView({
           fades rather than sliding: it belongs to the flow, not a page. */}
       {step > 0 ? (
         <Animated.View
-          entering={FadeIn.duration(250)}
-          exiting={FadeOut.duration(200)}
+          entering={reducedMotion ? undefined : FadeIn.duration(250)}
+          exiting={reducedMotion ? undefined : FadeOut.duration(200)}
           style={[styles.back, { top: insets.top + 4 }]}
         >
-          <Host matchContents colorScheme={resolvedScheme()}>
-            <Button onPress={() => go(step - 1)} modifiers={[buttonStyle("glass"), controlSize("large")]}>
+          <Host matchContents colorScheme={palette.scheme}>
+            <Button onPress={() => go(step - 1)} modifiers={[buttonStyle("bordered"), controlSize("large")]}>
               <Image
                 systemName="chevron.left"
                 modifiers={[
@@ -265,6 +271,7 @@ export function OnboardingView({
 
 /** One page: its mark or symbol, title, subtitle and rows. */
 function Page({ step, photos, camera }: { step: number; photos: PermissionState; camera: PermissionState }) {
+  const palette = usePalette();
   const page = PAGES[step];
   // Scrolls only when the page is taller than the room above the buttons
   // (small phones, large text). Otherwise it stays put, so nothing slides
@@ -308,7 +315,7 @@ function Page({ step, photos, camera }: { step: number; photos: PermissionState;
           </Text>
         </VStack>
 
-        <VStack alignment="leading" spacing={22} modifiers={[frame({ maxWidth: FILL, alignment: "leading" })]}>
+        <Card spacing={18} inset={16}>
           {step === 0 ? WELCOME.map((item) => <FeatureRow key={item.title} feature={item} />) : null}
           {step === 1 ? (
             <>
@@ -327,7 +334,7 @@ function Page({ step, photos, camera }: { step: number; photos: PermissionState;
             </>
           ) : null}
           {step === 2 ? PAIRING.map((item) => <FeatureRow key={item.title} feature={item} />) : null}
-        </VStack>
+        </Card>
       </VStack>
     </ScrollView>
   );
@@ -349,6 +356,7 @@ function AppMark() {
 
 /** A page's symbol on an accent tile, the size of an app icon. */
 function PageSymbol({ systemName }: { systemName: SFSymbol }) {
+  const palette = usePalette();
   return (
     <ZStack modifiers={[frame({ width: 84, height: 84 })]}>
       <RoundedRectangle
@@ -373,6 +381,7 @@ function FeatureRow({
   feature: Feature;
   state?: PermissionState;
 }) {
+  const palette = usePalette();
   return (
     <HStack
       spacing={18}
@@ -419,6 +428,8 @@ function FeatureRow({
 }
 
 function PageDots({ current }: { current: number }) {
+  const palette = usePalette();
+  const { reducedMotion } = useAccessibilityPreferences();
   return (
     <HStack spacing={8}>
       {Array.from({ length: ONBOARDING_STEPS }, (_, index) => (
@@ -431,7 +442,7 @@ function PageDots({ current }: { current: number }) {
                 ? palette.primary
                 : { type: "hierarchical", style: "quaternary" },
             ),
-            animation(TURN, current),
+            ...(!reducedMotion ? [animation(TURN, current)] : []),
           ]}
         />
       ))}
@@ -443,5 +454,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   fill: { flex: 1 },
   pages: { flex: 1, overflow: "hidden" },
+  wash: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
   back: { position: "absolute", left: 16 },
 });

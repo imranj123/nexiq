@@ -1,3 +1,4 @@
+import { useNearbySetup } from "@/lib/use-nearby-setup";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { View, StyleSheet } from "react-native";
 import { useRouter } from "expo-router";
@@ -12,8 +13,8 @@ import { useRefresh } from "@/components/m3/use-refresh";
 import { publishFleetSnapshot } from "@/components/fleet-widget";
 import { FleetList } from "@/components/fleet-list";
 import type { FleetFilter } from "@/components/fleet-list-types";
-import { palette } from "@/theme/material";
-import { billingNotice } from "@/lib/billing";
+import { usePalette } from "@/theme/use-palette";
+import { billingNotice, billingNoticeTitle } from "@/lib/billing";
 import { atLeast } from "@/lib/playlist";
 import { relativeTime } from "@/lib/relative-time";
 import { fleetUpdates } from "@/lib/update-steps";
@@ -27,6 +28,8 @@ function formatLastSeen(iso: string | null): string {
 }
 
 export default function FleetScreen() {
+  useNearbySetup();
+  const palette = usePalette();
   const router = useRouter();
   const { me } = useAuth();
   // Opens on the fleet it last showed, and refreshes behind it.
@@ -107,6 +110,7 @@ export default function FleetScreen() {
   return (
     <View style={[styles.container, { backgroundColor: palette.background }]}>
       <FleetList
+        onlineIds={devices.filter(device => device.online).map(device => device.id)}
         devices={filtered}
         total={devices.length}
         onlineCount={onlineCount}
@@ -132,6 +136,7 @@ export default function FleetScreen() {
         updatedAt={updatedAt}
         freshIds={freshIds}
         notice={billingNotice(me?.org?.billing)}
+        noticeTitle={billingNoticeTitle(me?.org?.billing)}
         onNotice={atLeast(me?.role, "admin") ? () => router.push("/(app)/billing" as never) : undefined}
         updates={(() => {
           const u = fleetUpdates(devices);

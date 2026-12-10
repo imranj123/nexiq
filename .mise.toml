@@ -1,6 +1,6 @@
 # Pinned developer and CI tool versions (https://mise.jdx.dev): `mise install`.
 [tools]
-go = "1.26.8"
+go = "1.26.11"
 node = "22"
 golangci-lint = "2.14.0"
 task = "3"

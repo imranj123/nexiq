@@ -1,3 +1,4 @@
+import { usePaletteRevision } from "@/theme/palette-revision";
 import { useCallback, useState } from "react";
 import { useRouter } from "expo-router";
 import { PAIRING_CODE_LENGTH, claimDevice } from "@/lib/api";
@@ -5,6 +6,7 @@ import { M3Button, M3Dialog, M3Screen, M3Section } from "@/components/m3";
 import { M3CodeField, M3Field } from "@/components/m3/fields";
 
 export default function PairScreen() {
+  usePaletteRevision();
   const router = useRouter();
   const [code, setCode] = useState("");
   const [name, setName] = useState("");

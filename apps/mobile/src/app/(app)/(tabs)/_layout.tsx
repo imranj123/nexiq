@@ -1,3 +1,4 @@
+import { usePaletteRevision } from "@/theme/palette-revision";
 import { AppTabs } from "@/components/app-tabs";
 import { useAuth } from "@/lib/auth";
 
@@ -9,6 +10,7 @@ import { useAuth } from "@/lib/auth";
 // Organizations screen with a second set of tabs, and Setup then opened two
 // sheets, one from each.)
 export default function TabsLayout() {
+  usePaletteRevision();
   const { session } = useAuth();
   return <AppTabs key={session?.org?.slug ?? ""} />;
 }

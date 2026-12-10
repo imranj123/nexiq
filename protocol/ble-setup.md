@@ -156,8 +156,18 @@ Authorized operations, with the setup API's bodies and replies:
 | `provision` | `POST /v1/provision` (`wifi`, `claim_intent`, `timezone`) | setup |
 | `status` | `GET /v1/provision` | both |
 | `wifi` | change the network: `{ssid, psk}` | owner |
+| `management_challenge` | fresh management nonce | protected OS 1 |
+| `management_approve` | `{grant}` upgrades the current encrypted connection | protected OS 1 |
 | `identify` | flash the screen for 10 s | owner |
 | `ota_status` | `GET /v1/ota/status` | both |
+
+A claimed OS 1 screen advertises `management.required` in Info. The owner
+transport grant opens the connection and permits status reads. Before `wifi`, the
+phone confirms the change with the organization owner or admin, requests a fresh
+`management_challenge`, obtains a cloud-signed grant for the nonce, and submits
+it with `management_approve` on the same encrypted connection. Closing the
+connection discards its authority. Setup grants and four-digit comparison codes
+only authorize the setup transport.
 
 The screen sends a `status` event whenever provisioning moves: `joining`, `joined`, `claiming`,
 `claimed`, `failed` with an error code. A phone doesn't have to poll. Sideloading stays on the Wi-Fi
@@ -248,3 +258,12 @@ The device accepts a grant when all of these hold:
   yet; the nonce provides freshness then).
 
 An accepted grant rotates `setup_nonce`, so it can't be used twice.
+
+## Recovery networking (additive)
+
+Info may include `"recovery": true`. The existing v1 encrypted handshake and
+local code confirmation apply. Recovery accepts only Wi-Fi in `provision`;
+claim intents, names and time zones are refused. `status.state=online` means
+Wi-Fi is joined, not that firmware is repaired. The phone closes with repair
+instructions instead of claiming this temporary BLE identity. It must pair
+the restored legacy device after reboot. DATA erase is never a BLE operation.

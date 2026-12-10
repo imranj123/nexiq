@@ -80,7 +80,7 @@ func (s *server) importMenuCSV(ctx context.Context, in *menuCSVIn) (*bodyOut[Men
 				} else if row.VideoRef == "" {
 					motionPatch = Nullable[string]{Set: true, Null: true}
 				}
-				params := applyProductPatch(p, ProductPatch{
+				params, err := applyProductPatch(p, ProductPatch{
 					Description: &row.Description,
 					PriceCents:  &row.PriceCents,
 					Currency:    &row.Currency,
@@ -88,13 +88,16 @@ func (s *server) importMenuCSV(ctx context.Context, in *menuCSVIn) (*bodyOut[Men
 					MediaID:     mediaPatch,
 					MotionID:    motionPatch,
 				})
+				if err != nil {
+					return err
+				}
 				if _, err := q.UpdateProduct(ctx, params); err != nil {
 					return err
 				}
 				updated++
 				continue
 			}
-			p, err := q.InsertProduct(ctx, productParams(org, ids.New("prd"), row.Name, row.Description, row.Currency, row.PriceCents, nil, optIDPtr(mediaID), optIDPtr(motionID), row.SoldOut, nil, []string{}))
+			p, err := q.InsertProduct(ctx, productParams(org, ids.New("prd"), row.Name, row.Description, row.Currency, "", row.PriceCents, nil, optIDPtr(mediaID), optIDPtr(motionID), row.SoldOut, nil, []string{}))
 			if err != nil {
 				return err
 			}
