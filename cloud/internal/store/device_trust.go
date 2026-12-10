@@ -218,8 +218,23 @@ func (s *Store) claimPairing(ctx context.Context, column, hash, orgID, workspace
 	err := s.InTx(ctx, func(tx *Store) error {
 		var deviceID string
 		err := tx.db.QueryRow(ctx,
-			`SELECT device_id FROM device_pairing WHERE `+column+` = $1 AND expires_at > now() FOR UPDATE`,
+			`SELECT device_id FROM device_pairing WHERE `+column+` = $1 AND expires_at > now()`,
 			hash).Scan(&deviceID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		// The device's row, then its pairing: the order IssuePairing takes
+		// them in when the screen reconnects meanwhile.
+		if err := tx.lockDevice(ctx, deviceID); err != nil {
+			return err
+		}
+		// It may have been given a new code, or been claimed, while we waited.
+		err = tx.db.QueryRow(ctx,
+			`SELECT device_id FROM device_pairing WHERE device_id = $1 AND `+column+` = $2 AND expires_at > now() FOR UPDATE`,
+			deviceID, hash).Scan(&deviceID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -247,6 +262,12 @@ func (s *Store) claimPairing(ctx context.Context, column, hash, orgID, workspace
 // It fails with a *LimitError when the organization has all the screens its
 // plan allows.
 func (s *Store) claim(ctx context.Context, orgID, workspaceID, deviceID, name string) (*Device, error) {
+	// The device before the organization, as every claim path and
+	// IssuePairing do: a code claim and an intent claim meeting on one
+	// screen then wait for each other instead of deadlocking.
+	if err := s.lockDevice(ctx, deviceID); err != nil {
+		return nil, err
+	}
 	if err := s.checkDeviceRoom(ctx, orgID); err != nil {
 		return nil, err
 	}
@@ -285,6 +306,16 @@ func (s *Store) claim(ctx context.Context, orgID, workspaceID, deviceID, name st
 		return nil, err
 	}
 	return d, nil
+}
+
+// lockDevice holds deviceID's row until the transaction ends. A screen's
+// claim and its pairing are changed under this lock, taken first: IssuePairing
+// takes it with its UPDATE of devices before it writes device_pairing, and the
+// claims take it before device_pairing and the organization. A missing device
+// is not an error here; the caller's own query finds that out.
+func (s *Store) lockDevice(ctx context.Context, deviceID string) error {
+	_, err := s.db.Exec(ctx, `SELECT 1 FROM devices WHERE id = $1 FOR NO KEY UPDATE`, deviceID)
+	return err
 }
 
 // ── Claim intents ────────────────────────────────────────────────────

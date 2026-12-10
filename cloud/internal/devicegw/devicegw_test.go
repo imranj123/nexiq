@@ -555,6 +555,10 @@ func TestAClaimedScreenGetsItsBeaconKey(t *testing.T) {
 	if d.Welcome.BLE != nil {
 		t.Fatal("an unclaimed screen got a beacon key")
 	}
+	// Take this connection's code before closing it: one still being issued
+	// would replace the code pairAndClaim types next.
+	var code devicewire.PairingCode
+	d.Expect(devicewire.TypePairingCode, &code)
 	d.Close()
 	c.pairAndClaim(t, r, d, c.acme)
 	d.Close()
