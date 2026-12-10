@@ -1,0 +1,27 @@
+# Accepted, time-boxed exceptions for Cargo.lock. Each must be re-evaluated by
+# its date. None of these crates is compiled into a flasher we ship: releases
+# are macOS and Windows only (.github/workflows/flasher.yml).
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0429"
+ignoreUntil = 2027-06-30
+reason = """glib 0.18 (also GHSA-wrw7-89jp-8q8g): unsound iterator impls on \
+glib::VariantStrIter. It comes with Tauri's Linux GTK 3 stack (gtk 0.18 via \
+muda and wry), a Linux-only target dependency, and the flasher never builds \
+for Linux and never calls glib. The fix is glib 0.20, which needs Tauri on \
+gtk-rs 0.20: bump when Tauri moves."""
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0370"
+ignoreUntil = 2027-06-30
+reason = """proc-macro-error 1.0.4 is unmaintained (no vulnerability, no fixed \
+release). A compile-time macro of glib-macros 0.18, in the same Linux-only \
+GTK 3 chain as glib above. Goes away with it."""
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+ignoreUntil = 2027-06-30
+reason = """chrono is unmaintained (no vulnerability, no fixed release). It is \
+in Cargo.lock only as an optional dependency of serde_with that no feature \
+turns on: `cargo tree -i chrono --target all -e all` prints nothing, so it is \
+never compiled."""
