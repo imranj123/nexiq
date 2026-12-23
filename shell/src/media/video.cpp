@@ -5,10 +5,12 @@
 #include <gst/video/video.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <fstream>
 #include <iterator>
 #include <map>
 #include <mutex>
+#include <set>
 #include <utility>
 
 #if defined(NEXIQ_EGL)
@@ -29,6 +31,51 @@ bool has_element(const char* name) {
   GstElementFactory* factory = gst_element_factory_find(name);
   if (factory) gst_object_unref(factory);
   return factory != nullptr;
+}
+
+// VC4 copies a frame to a texture on the GPU only when its rows are packed as
+// the ISP packs them (64 bytes); otherwise the CPU does, on the render thread.
+constexpr int isp_width_step = 16;
+
+struct FrameFit {
+  GstElement* filter;
+  Size cap;
+  int step;
+};
+
+// Asks for the exact size once the clip's own is known. Left with a range,
+// GStreamer stretches a clip whose fitted size isn't a whole even number.
+GstPadProbeReturn fit_frames(GstPad*, GstPadProbeInfo* info, gpointer data) {
+  GstEvent* event = GST_PAD_PROBE_INFO_EVENT(info);
+  if (GST_EVENT_TYPE(event) != GST_EVENT_CAPS) return GST_PAD_PROBE_OK;
+  GstCaps* caps = nullptr;
+  gst_event_parse_caps(event, &caps);
+  GstVideoInfo video;
+  if (!gst_video_info_from_caps(&video, caps)) return GST_PAD_PROBE_OK;
+  const auto* fit = static_cast<const FrameFit*>(data);
+  const int width = static_cast<int>(gst_util_uint64_scale_int(
+      static_cast<guint64>(GST_VIDEO_INFO_WIDTH(&video)), GST_VIDEO_INFO_PAR_N(&video),
+      GST_VIDEO_INFO_PAR_D(&video)));
+  const Size size = video_fit({width, GST_VIDEO_INFO_HEIGHT(&video)}, fit->cap, fit->step);
+  GstCaps* old = nullptr;
+  g_object_get(fit->filter, "caps", &old, nullptr);
+  GstCaps* exact = gst_caps_copy(old);
+  gst_caps_set_simple(exact, "width", G_TYPE_INT, size.width, "height", G_TYPE_INT, size.height, nullptr);
+  g_object_set(fit->filter, "caps", exact, nullptr);
+  gst_caps_unref(exact);
+  gst_caps_unref(old);
+  return GST_PAD_PROBE_OK;
+}
+
+// Clips that needed NV12, so they open straight away the next time round.
+// Used on the render thread.
+std::set<std::filesystem::path>& nv12_clips() {
+  static std::set<std::filesystem::path> clips;
+  return clips;
+}
+
+VideoRoute route_for(const std::filesystem::path& file) {
+  return nv12_clips().contains(file) ? VideoRoute::isp_nv12 : VideoSource::first_route();
 }
 
 }  // namespace
@@ -54,16 +101,42 @@ Size video_cap_for(Size panel, Size board) {
   return {std::min(panel.width, board.width), std::min(panel.height, board.height)};
 }
 
-VideoSource::VideoSource(const std::filesystem::path& file, Size cap, bool paused) : paused_(paused) {
+Size video_fit(Size video, Size cap, int step) {
+  if (video.width <= 0 || video.height <= 0) return cap;
+  constexpr int smallest = 32;  // the ISP's
+  const int64_t w = video.width, h = video.height;
+  int width = static_cast<int>(std::min({w, int64_t{cap.width}, cap.height * w / h}));
+  width = std::max(width / step * step, smallest);
+  const int height = static_cast<int>(std::min<int64_t>((2 * width * h + w) / (2 * w), cap.height));
+  return {width, std::max(height / 2 * 2, smallest)};
+}
+
+std::optional<VideoAttempt> next_attempt(VideoRoute route, bool stalled, bool lowered, bool smaller) {
+  if (route == VideoRoute::isp_nv12) return VideoAttempt{VideoRoute::software, true};
+  if (route == VideoRoute::isp && !stalled) return VideoAttempt{VideoRoute::isp_nv12, lowered};
+  if (!lowered && (stalled || smaller)) return VideoAttempt{route, true};
+  return std::nullopt;
+}
+
+VideoRoute VideoSource::first_route() {
   start_gstreamer();
-  const bool isp = has_element("v4l2convert");
-  const std::string convert = isp ? "v4l2convert output-io-mode=dmabuf-import capture-io-mode=dmabuf ! "
-                                    "video/x-raw,format=BGRx"
-                                  : "videoconvert ! videoscale method=lanczos ! video/x-raw,format=RGBA";
+  return has_element("v4l2convert") ? VideoRoute::isp : VideoRoute::software;
+}
+
+VideoSource::VideoSource(const std::filesystem::path& file, Size cap, bool paused, VideoRoute route)
+    : paused_(paused) {
+  start_gstreamer();
+  const bool isp = route != VideoRoute::software;
+  const std::string convert =
+      std::string(route == VideoRoute::isp_nv12 ? "video/x-raw,format=NV12 ! " : "") +
+      (isp ? "v4l2convert name=convert output-io-mode=dmabuf-import capture-io-mode=dmabuf ! "
+             "capsfilter name=fit caps=\"video/x-raw,format=BGRx"
+           : "videoconvert name=convert ! videoscale method=lanczos ! "
+             "capsfilter name=fit caps=\"video/x-raw,format=RGBA");
   const std::string description =
       "uridecodebin name=source caps=video/x-raw(ANY) expose-all-streams=false ! " + convert + ",width=[2," +
       std::to_string(cap.width) + "],height=[2," + std::to_string(cap.height) +
-      "],pixel-aspect-ratio=1/1 ! appsink name=sink sync=false max-buffers=1 drop=false "
+      "],pixel-aspect-ratio=1/1\" ! appsink name=sink sync=false max-buffers=1 drop=false "
       "enable-last-sample=false";
   GError* failure = nullptr;
   pipeline_ = gst_parse_launch(description.c_str(), &failure);
@@ -78,6 +151,18 @@ VideoSource::VideoSource(const std::filesystem::path& file, Size cap, bool pause
   g_object_set(source, "uri", uri, nullptr);
   g_free(uri);
   gst_object_unref(source);
+  GstElement* converter = gst_bin_get_by_name(GST_BIN(pipeline_), "convert");
+  GstPad* frames = gst_element_get_static_pad(converter, "sink");
+  gst_pad_add_probe(
+      frames, GST_PAD_PROBE_TYPE_EVENT_DOWNSTREAM, fit_frames,
+      new FrameFit{gst_bin_get_by_name(GST_BIN(pipeline_), "fit"), cap, isp ? isp_width_step : 2},
+      [](gpointer data) {
+        auto* fit = static_cast<FrameFit*>(data);
+        gst_object_unref(fit->filter);
+        delete fit;
+      });
+  gst_object_unref(frames);
+  gst_object_unref(converter);
   sink_ = gst_bin_get_by_name(GST_BIN(pipeline_), "sink");
   if (gst_element_set_state(pipeline_, paused ? GST_STATE_PAUSED : GST_STATE_PLAYING) ==
       GST_STATE_CHANGE_FAILURE) {
@@ -288,7 +373,8 @@ bool VideoTexture::show(GstSample* sample) {
 Video::Video(std::filesystem::path file, Size cap, bool paused)
     : file_(std::move(file)),
       cap_(cap),
-      source_(std::make_unique<VideoSource>(file_, cap_, paused)),
+      route_(route_for(file_)),
+      source_(std::make_unique<VideoSource>(file_, cap_, paused, route_)),
       paused_(paused) {}
 
 void Video::play() {
@@ -299,12 +385,28 @@ void Video::play() {
   source_->play();
 }
 
+void Video::retry(bool stalled) {
+  const Size lower = video_cap_for(cap_, {1280, 720});
+  const bool smaller = lower.width < cap_.width || lower.height < cap_.height;
+  const auto next = next_attempt(route_, stalled, reopened_, smaller);
+  std::fprintf(stderr, "video %s: %s; %s\n", file_.filename().c_str(),
+               stalled ? "stalled" : source_->error().c_str(), next ? "trying again" : "giving up");
+  source_.reset();
+  if (!next) return;
+  route_ = next->route;
+  learning_ = route_ == VideoRoute::isp_nv12;
+  reopened_ = next->lower;
+  source_ = std::make_unique<VideoSource>(file_, next->lower ? lower : cap_, paused_, route_);
+  last_picture_ = Clock::now();
+}
+
 bool Video::update(Clock::time_point display) {
   if (!source_) return false;
   if (GstSample* sample = source_->frame_for(display)) {
     if (texture_.show(sample)) {
       last_picture_ = Clock::now();
       preroll_ready_ = paused_;
+      if (std::exchange(learning_, false)) nv12_clips().insert(file_);
       return true;
     }
   }
@@ -312,16 +414,7 @@ bool Video::update(Clock::time_point display) {
   const bool failed = source_->state() == VideoSource::State::failed;
   const bool stalled =
       !preroll_ready_ && state() != VideoSource::State::ended && now - last_picture_ > stall_after;
-  if (failed || stalled) {
-    const Size fallback = video_cap_for(cap_, {1280, 720});
-    const bool smaller = fallback.width < cap_.width || fallback.height < cap_.height;
-    source_.reset();
-    if (!reopened_ && (stalled || smaller)) {
-      source_ = std::make_unique<VideoSource>(file_, fallback, paused_);
-      reopened_ = true;
-      last_picture_ = now;
-    }
-  }
+  if (failed || stalled) retry(!failed);
   return false;
 }
 

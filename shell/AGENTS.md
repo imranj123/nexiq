@@ -121,6 +121,12 @@ Until Buildroot packages the shell (Task 8), run it on Raspberry Pi OS Lite, 64-
 - **GStreamer's GL on macOS runs on the main thread** when the window pumps events, and leaves its own
   context current: the next frame drew black. The window display makes ours current again after events.
 
+- **A 9:16 clip needs NV12 on a Pi 3.** The decoder (`bcm2835-codec`) pads planar rows to 32 bytes and
+  the ISP takes them only in 64, so a 720-wide clip (736 against 768) failed with "cannot import buffers
+  from upstream" and never started; 1280 and 1080 wide fit both. In NV12 both use 32. A failed clip is
+  opened again in NV12, then converted in software. Frames are asked for in widths of 16: with other
+  widths VC4 copies every frame on the CPU, in the render thread.
+
 - **`mediump` can be 16-bit.** Mesa runs it as fp16, where values over 65504 overflow to infinity. A
   dither hash on raw `gl_FragCoord` went black over a third of the screen. Keep shader inputs small
   (`mod` them) or ask for `highp` where it's needed.
