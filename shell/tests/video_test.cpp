@@ -55,17 +55,57 @@ TEST(VideoCap, NeverLargerThanThePanel) {
   EXPECT_EQ(portrait.height, 1280);
 }
 
+TEST(VideoFit, KeepsTheClipsShapeInsideTheCap) {
+  const auto fit = [](Size video, Size cap, int step) {
+    const Size s = video_fit(video, cap, step);
+    return std::pair{s.width, s.height};
+  };
+  EXPECT_EQ(fit({1280, 720}, {1280, 720}, 16), std::pair(1280, 720));
+  EXPECT_EQ(fit({1920, 1080}, {1280, 720}, 16), std::pair(1280, 720));
+  EXPECT_EQ(fit({640, 360}, {1280, 720}, 16), std::pair(640, 360)) << "never enlarged";
+  EXPECT_EQ(fit({720, 1280}, {1280, 720}, 16), std::pair(400, 710)) << "a 9:16 clip on a landscape TV";
+  EXPECT_EQ(fit({720, 1280}, {720, 1280}, 16), std::pair(720, 1280)) << "and on a portrait one";
+  // Every zone width: a whole step wide, inside the zone, the clip's own shape.
+  for (const Size video : {Size{1280, 720}, Size{720, 1280}, Size{1080, 1080}}) {
+    for (int width = 200; width <= 1280; ++width) {
+      const Size s = video_fit(video, {width, 720}, 16);
+      ASSERT_EQ(s.width % 16, 0) << width;
+      ASSERT_EQ(s.height % 2, 0) << width;
+      ASSERT_LE(s.width, width);
+      ASSERT_LE(s.height, 720);
+      const double stretch =
+          static_cast<double>(s.width) * video.height / (static_cast<double>(s.height) * video.width);
+      ASSERT_NEAR(stretch, 1, 0.02) << video.width << " wide clip in " << width;
+    }
+  }
+}
+
+TEST(VideoAttempt, TriesTheOtherRoutesBeforeGivingUp) {
+  using enum VideoRoute;
+  // A 9:16 clip on a Pi: its rows don't fit the ISP, NV12's do.
+  EXPECT_EQ(next_attempt(isp, false, false, false), (VideoAttempt{isp_nv12, false}));
+  EXPECT_EQ(next_attempt(isp_nv12, false, false, false), (VideoAttempt{software, true}));
+  EXPECT_EQ(next_attempt(isp_nv12, true, false, false), (VideoAttempt{software, true}));
+  EXPECT_EQ(next_attempt(software, false, true, true), std::nullopt);
+  // A stall is retried once, at the lower budget.
+  EXPECT_EQ(next_attempt(isp, true, false, false), (VideoAttempt{isp, true}));
+  EXPECT_EQ(next_attempt(isp, true, true, false), std::nullopt);
+}
+
 // Encodes a short clip with whatever encoder this machine has.
-std::filesystem::path make_clip(int seconds_tenths) {
+std::filesystem::path make_clip(int seconds_tenths, Size size = {640, 360}) {
   gst_init(nullptr, nullptr);
-  const auto path = std::filesystem::temp_directory_path() / "nexiq-clip.mp4";
+  const auto path = std::filesystem::temp_directory_path() /
+                    ("nexiq-clip-" + std::to_string(size.width) + "x" + std::to_string(size.height) + ".mp4");
   for (const char* encoder : {"x264enc", "avenc_mpeg4", "vtenc_h264"}) {
     GstElementFactory* factory = gst_element_factory_find(encoder);
     if (!factory) continue;
     gst_object_unref(factory);
     const std::string description = "videotestsrc num-buffers=" + std::to_string(seconds_tenths * 3) +
-                                    " ! video/x-raw,width=640,height=360,framerate=30/1 ! videoconvert ! " +
-                                    encoder + " ! mp4mux ! filesink location=" + path.string();
+                                    " ! video/x-raw,width=" + std::to_string(size.width) +
+                                    ",height=" + std::to_string(size.height) +
+                                    ",framerate=30/1 ! videoconvert ! " + encoder +
+                                    " ! mp4mux ! filesink location=" + path.string();
     GstElement* pipeline = gst_parse_launch(description.c_str(), nullptr);
     if (!pipeline) continue;
     gst_element_set_state(pipeline, GST_STATE_PLAYING);
@@ -104,6 +144,26 @@ TEST(VideoSource, PlaysAClipFittedInsideTheCapToTheEnd) {
   EXPECT_GE(frames, 25) << "about a second at 30 fps, taken at vsync";
   EXPECT_EQ(size.width, 320);
   EXPECT_EQ(size.height, 180) << "its own shape, square pixels";
+}
+
+TEST(VideoSource, AnUprightClipKeepsItsShape) {
+  const auto clip = make_clip(5, {360, 640});
+  if (clip.empty()) GTEST_SKIP() << "no H.264 or MPEG-4 encoder here";
+  VideoSource source(clip, {500, 180}, false, VideoRoute::software);
+  Size size;
+  const auto deadline = VideoSource::Clock::now() + 10s;
+  while (size.width == 0 && source.state() != VideoSource::State::failed &&
+         VideoSource::Clock::now() < deadline) {
+    if (GstSample* sample = source.frame_for(VideoSource::Clock::now())) {
+      GstVideoInfo info;
+      gst_video_info_from_caps(&info, gst_sample_get_caps(sample));
+      size = {GST_VIDEO_INFO_WIDTH(&info), GST_VIDEO_INFO_HEIGHT(&info)};
+      gst_sample_unref(sample);
+    }
+    std::this_thread::sleep_for(10ms);
+  }
+  EXPECT_EQ(size.width, 100) << source.error();
+  EXPECT_EQ(size.height, 178);
 }
 
 TEST(VideoSource, AMissingFileFails) {
