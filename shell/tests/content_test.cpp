@@ -65,6 +65,38 @@ TEST(Slides, TheSignatureFollowsWhatPlays) {
   EXPECT_NE(signature_of(program(j)), a);
 }
 
+TEST(Slides, TheSignatureFollowsWhatALayoutsZonesShow) {
+  const auto board = [](Json content) {
+    return Json{{"target", {{"kind", "layout"}, {"ref", "ly"}}},
+                {"layouts", {{"ly", {{"name", "Board"}, {"zones", {{{"id", "z1"}, {"content", content}}}}}}}},
+                {"assets",
+                 {{"v1", {{"kind", "video"}, {"url", "u"}, {"cached", false}}},
+                  {"a1", {{"kind", "image"}, {"url", "u"}, {"path", "/c/a1"}, {"cached", true}}}}}};
+  };
+
+  Json media = board({{"kind", "media"}, {"ref", "v1"}});
+  auto before = signature_of(program(media));
+  media["manifest_version"] = 3;
+  EXPECT_EQ(signature_of(program(media)), before) << "a new manifest, the same layout";
+  media["assets"]["v1"]["path"] = "/c/v1";
+  media["assets"]["v1"]["cached"] = true;
+  EXPECT_NE(signature_of(program(media)), before) << "the zone's file arrived";
+
+  Json list = board({{"kind", "playlist"}, {"ref", "pl"}});
+  list["playlists"] = {{"pl", {{"name", "Specials"}, {"items", {{{"asset", "a1"}}}}}}};
+  before = signature_of(program(list));
+  list["playlists"]["pl"]["items"][0]["duration_ms"] = 4000;
+  EXPECT_NE(signature_of(program(list)), before) << "the zone's playlist changed";
+
+  Json menu = board({{"kind", "widget"}, {"ref", "w"}});
+  menu["widgets"] = {{"w", {{"type", "menu"}, {"config", {{"menu", {{"name", "Lunch"}}}}}}}};
+  before = signature_of(program(menu));
+  menu["widgets"]["other"] = {{"type", "clock"}};
+  EXPECT_EQ(signature_of(program(menu)), before) << "a widget this layout doesn't show";
+  menu["widgets"]["w"]["config"]["menu"]["name"] = "Dinner";
+  EXPECT_NE(signature_of(program(menu)), before) << "the zone's menu changed";
+}
+
 TEST(Slides, PlaysAreReportedAsTheApiSays) {
   PlayRecord p{.started = std::chrono::system_clock::from_time_t(1792670400),
                .duration_ms = 8000,
@@ -257,6 +289,60 @@ TEST(ContentApp, DrawsALayoutsZonesInPlace) {
     EXPECT_EQ(at(640, 360)[0], 255) << "the badge is on top";
     EXPECT_NE(root.find("left"), nullptr);
     compositor.reset();
+  }
+}
+
+// The program comes before its files do: nexiqd sends it, then downloads.
+TEST(ContentApp, ShowsALayoutsPictureOnceItsFileArrives) {
+  auto display = open_display(Backend::headless, {16, 16});
+  Fonts fonts(assets_dir());
+  Images images(8u << 20);
+  Icons icons(assets_dir() / "icons");
+  Animator animator;
+  Recorder daemon;
+  {
+    Layer root;
+    root.set_frame({0, 0, 1280, 720});
+    Layer& stage = root.add();
+    stage.set_frame({0, 0, 1280, 720});
+    ContentApp app(stage, fonts, images, icons, animator, &daemon);
+    app.resize({1280, 720}, 1);
+    auto now = ContentApp::Clock::now();
+    const auto run = [&] {
+      for (int i = 0; i < 150; ++i) {
+        now += 16ms;
+        animator.tick(now);
+        images.upload(8u << 20);
+        app.update(now);
+        std::this_thread::sleep_for(1ms);
+      }
+    };
+    const auto picture_shown = [&] {
+      Layer* zone = root.find("left");
+      return zone && zone->find("item") != nullptr;
+    };
+    Json j{{"target", {{"kind", "layout"}, {"ref", "ly"}}},
+           {"layouts",
+            {{"ly",
+              {{"name", "Board"},
+               {"zones", {{{"id", "left"}, {"content", {{"kind", "media"}, {"ref", "a1"}}}}}}}}}},
+           {"assets", {{"a1", {{"kind", "image"}, {"url", "u"}, {"cached", false}}}}}};
+    DeviceState state;
+    state.setup_complete = true;
+    DaemonNews news;
+    news.state = state;
+    news.program = program(j);
+    app.news(news, now);
+    run();
+    EXPECT_FALSE(picture_shown()) << "still downloading";
+
+    j["assets"]["a1"]["path"] = picture("nexiq-late.jpg", 90).string();
+    j["assets"]["a1"]["cached"] = true;
+    news.state.reset();
+    news.program = program(j);
+    app.news(news, now);
+    run();
+    EXPECT_TRUE(picture_shown()) << "without a refresh from the cloud";
   }
 }
 #endif
