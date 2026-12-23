@@ -60,6 +60,7 @@ import { useMe } from "@/lib/session";
 import { useQueryFlag } from "@/lib/use-query-flag";
 import { cn } from "@/lib/utils";
 import { PublishState } from "./publish-state";
+import { ShowOnScreens } from "./show-on-screens";
 import {
   byVersion,
   publishable,
@@ -519,6 +520,14 @@ function Editor({ playlist }: { playlist: Playlist }) {
               >
                 Save
               </Button>
+              {publisher && (
+                <ShowOnScreens
+                  kind="playlist"
+                  id={playlist.id}
+                  name={playlist.name}
+                  disabled={publishable(playlist, dirty)}
+                />
+              )}
               {publisher ? (
                 <Button
                   onClick={() => publish.mutate(undefined, done)}
