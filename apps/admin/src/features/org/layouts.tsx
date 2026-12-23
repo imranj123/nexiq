@@ -40,6 +40,7 @@ import { can } from "@/lib/permissions";
 import { useMe } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { PublishState } from "./publish-state";
+import { ShowOnScreens } from "./show-on-screens";
 import {
   inferZoneContentKind,
   mediaForPromo,
@@ -527,6 +528,14 @@ function Editor({ layout }: { layout: Layout }) {
               >
                 Save
               </Button>
+              {publisher && (
+                <ShowOnScreens
+                  kind="layout"
+                  id={layout.id}
+                  name={layout.name}
+                  disabled={publishable(layout, dirty)}
+                />
+              )}
               {publisher ? (
                 <Button
                   onClick={() => publish.mutate(undefined, done)}
