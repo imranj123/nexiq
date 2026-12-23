@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <ctime>
 
+#include "content/layout.h"
+
 namespace nexiq {
 
 std::vector<Slide> slides_of(const ContentProgram& p) {
@@ -51,7 +53,11 @@ std::vector<Slide> playable(const std::vector<Slide>& slides) {
 
 std::string signature_of(const ContentProgram& p) {
   Json sig = Json::array({p.target_kind, p.target_ref});
-  for (const Slide& s : slides_of(p)) sig.push_back({s.item_id, s.asset_id, s.duration_ms, s.layout, s.path});
+  for (const Slide& s : slides_of(p)) {
+    // What the zones show lives outside the layout: files, playlists, widgets.
+    const Json shown = s.kind == "layout" ? expand_layout(s.layout, p) : s.layout;
+    sig.push_back({s.item_id, s.asset_id, s.duration_ms, shown, s.path});
+  }
   return sig.dump();
 }
 
